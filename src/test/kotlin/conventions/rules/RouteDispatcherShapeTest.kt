@@ -18,6 +18,9 @@ class RouteDispatcherShapeTest {
                 if (enabled) debugRoutes(service)
             }
             support.debugRoutes?.invoke(this)
+            this.itemRoutes()
+            support.debugRoutes(this)
+            this.route("/v2") { this.itemRoutes() }
             """.trimIndent()
         assertEquals(emptyList<String>(), routing(body))
     }
@@ -30,12 +33,14 @@ class RouteDispatcherShapeTest {
             "route(\"/api\") { get(\"/x\") { list() } }",
             "println(1)",
             "if (enabled) debugRoutes() else otherRoutes()",
+            "this.get(\"/x\") { list() }",
+            "this.route(\"/api\") { support.install(this) }",
         ).forEach { assertEquals(listOf(expected), routing(it), it) }
     }
 
     @Test
     fun acceptsVerbsThatCallOnePrivateHandler() {
-        val body = "get(\"/items\") { list(service) }\nroute(\"/nested\") {\n    post { list(service) }\n}"
+        val body = "get(\"/items\") { list(service) }\nroute(\"/nested\") {\n    post { this.list(service) }\n}"
         assertEquals(emptyList<String>(), messages("fun Route.itemRoutes(service: Service) {\n$body\n}\n$HANDLERS"))
     }
 
@@ -48,10 +53,28 @@ class RouteDispatcherShapeTest {
             "shared(service)",
             "helper(service)",
             "elsewhere(service)",
+            "service.list()",
         ).forEach {
             val code = "fun Route.itemRoutes(service: Service) {\n    get(\"/items\") {\n$it\n    }\n}\n$HANDLERS"
             assertEquals(listOf("the body of `get` must be one call to a private `RoutingContext` function in this file"), messages(code), it)
         }
+    }
+
+    @Test
+    fun findsHandlersInEnclosingClassesOnly() {
+        val route = "fun Route.itemRoutes() {\n    get(\"/items\") { list() }\n}"
+        val handler = "private suspend fun RoutingContext.list() = Unit"
+        listOf(
+            "class Items {\n$route\n$handler\n}",
+            "object Items {\n$route\n$handler\n}",
+            "class Items {\n$route\ncompanion object {\n$handler\n}\n}",
+            "class Items {\ninner class Nested {\n$route\n}\n$handler\n}",
+            "class Items {\n$route\n}\n$handler",
+        ).forEach { assertEquals(emptyList<String>(), messages(it), it) }
+        listOf(
+            "class Items {\n$route\n}\nclass Orders {\n$handler\n}",
+            "$route\nclass Orders {\n$handler\n}",
+        ).forEach { assertEquals(1, messages(it).size, it) }
     }
 
     @Test

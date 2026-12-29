@@ -107,9 +107,14 @@ gradlePlugin {
         id = "conventions.migrations"
         implementationClass = "conventions.MigrationsPlugin"
     }
+    plugins.register("claude-setup") {
+        id = "conventions.claude-setup"
+        implementationClass = "conventions.ClaudeSetupPlugin"
+    }
 }
 
 dependencies {
+    implementation("com.google.code.gson:gson:2.14.0")
     implementation("org.ec4j.core:ec4j-core:1.1.1")
     "kotestConfigCompileOnly"(conventions.kotest.runner.junit5)
     compileOnly("dev.detekt:detekt-api:2.0.0-alpha.7")
@@ -121,9 +126,14 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
+tasks.validatePlugins {
+    enableStricterValidation = true
+    failOnWarning = true
+}
+
 tasks.test {
     useJUnitPlatform()
-    inputs.files("build.gradle.kts", "settings.gradle.kts", "README.md", "gradle/conventions.versions.toml")
+    inputs.files(".claude/settings.json", "build.gradle.kts", "settings.gradle.kts", "README.md", "gradle/conventions.versions.toml")
         .withPropertyName("producerBuild")
         .withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.files("src/main", "src/kotestConfig")

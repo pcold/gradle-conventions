@@ -8,12 +8,16 @@ import dev.detekt.api.config
 import org.jetbrains.kotlin.lexer.KtTokens
 import org.jetbrains.kotlin.psi.KtBlockExpression
 import org.jetbrains.kotlin.psi.KtCallExpression
+import org.jetbrains.kotlin.psi.KtDeclarationContainer
 import org.jetbrains.kotlin.psi.KtExpression
 import org.jetbrains.kotlin.psi.KtFile
 import org.jetbrains.kotlin.psi.KtIfExpression
 import org.jetbrains.kotlin.psi.KtNamedFunction
+import org.jetbrains.kotlin.psi.KtObjectDeclaration
 import org.jetbrains.kotlin.psi.KtQualifiedExpression
+import org.jetbrains.kotlin.psi.KtThisExpression
 import org.jetbrains.kotlin.psi.psiUtil.collectDescendantsOfType
+import org.jetbrains.kotlin.psi.psiUtil.parents
 
 class RouteDispatcherShape(config: Config) :
     Rule(config, "Routing mounts route functions, and each of those has one line per verb.") {
@@ -34,36 +38,48 @@ class RouteDispatcherShape(config: Config) :
     override fun visitNamedFunction(function: KtNamedFunction) {
         super.visitNamedFunction(function)
         if (function.receiverTypeReference?.text != "Route" || function.name?.endsWith(routeFunctionSuffix) != true) return
-        val handlers = function.containingKtFile.declarations.filterIsInstance<KtNamedFunction>()
-            .filter { it.hasModifier(KtTokens.PRIVATE_KEYWORD) && it.receiverTypeReference?.text == "RoutingContext" }
-            .mapNotNull { it.name }
+        val handlers = function.handlersInScope()
         function.collectDescendantsOfType<KtCallExpression> { it.calleeName() in verbs && it.lambdaArguments.isNotEmpty() }
-            .filterNot { call -> call.lambdaStatements().singleOrNull()?.calleeName() in handlers }
+            .filterNot { call -> call.lambdaStatements().singleOrNull()?.withoutThis()?.calleeName() in handlers }
             .forEach { call ->
                 val message = "the body of `${call.calleeName()}` must be one call to a private `RoutingContext` function in this file"
                 report(Finding(Entity.from(call), message))
             }
     }
 
-    private fun unmounted(statement: KtExpression): List<KtExpression> = when {
-        statement.mountedName()?.endsWith(routeFunctionSuffix) == true -> emptyList()
-        statement is KtCallExpression && statement.calleeName() == "route" -> statement.lambdaStatements().flatMap(::unmounted)
-        statement is KtIfExpression && statement.`else` == null -> statement.then?.let(::unmounted).orEmpty()
-        statement is KtBlockExpression -> statement.statements.flatMap(::unmounted)
-        else -> listOf(statement)
+    private fun unmounted(statement: KtExpression): List<KtExpression> {
+        val call = statement.call()
+        return when {
+            statement.mountedName()?.endsWith(routeFunctionSuffix) == true -> emptyList()
+            call?.calleeName() == "route" -> call.lambdaStatements().flatMap(::unmounted)
+            statement is KtIfExpression && statement.`else` == null -> statement.then?.let(::unmounted).orEmpty()
+            statement is KtBlockExpression -> statement.statements.flatMap(::unmounted)
+            else -> listOf(statement)
+        }
     }
 }
 
 private val verbs = setOf("get", "post", "put", "patch", "delete", "head", "options")
 
+private fun KtExpression.call(): KtCallExpression? =
+    (if (this is KtQualifiedExpression) selectorExpression else this) as? KtCallExpression
+
 private fun KtExpression.calleeName(): String? = (this as? KtCallExpression)?.calleeExpression?.text
+
+private fun KtExpression.withoutThis(): KtExpression? =
+    if (this is KtQualifiedExpression && receiverExpression is KtThisExpression) selectorExpression else this
 
 private fun KtCallExpression.lambdaStatements(): List<KtExpression> =
     lambdaArguments.firstOrNull()?.getLambdaExpression()?.bodyExpression?.statements.orEmpty()
 
-private fun KtExpression.mountedName(): String? =
-    if (this is KtQualifiedExpression && selectorExpression?.calleeName() == "invoke") {
-        receiverExpression.text.substringAfterLast('.')
-    } else {
-        calleeName()
-    }
+private fun KtExpression.mountedName(): String? {
+    val name = call()?.calleeName()
+    return if (this is KtQualifiedExpression && name == "invoke") receiverExpression.text.substringAfterLast('.') else name
+}
+
+private fun KtNamedFunction.handlersInScope(): Set<String> =
+    parents.filterIsInstance<KtDeclarationContainer>().flatMap { it.declarations }
+        .flatMap { if (it is KtObjectDeclaration && it.isCompanion()) it.declarations else listOf(it) }
+        .filterIsInstance<KtNamedFunction>()
+        .filter { it.hasModifier(KtTokens.PRIVATE_KEYWORD) && it.receiverTypeReference?.text == "RoutingContext" }
+        .mapNotNull { it.name }.toSet()

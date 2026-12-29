@@ -1,7 +1,7 @@
 package conventions
 
+import conventions.harness.ConsumerBuild
 import org.gradle.testkit.runner.BuildResult
-import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -81,7 +81,7 @@ class TestingPluginTest {
         val checkouts = ProducerCheckout(tempDir)
         val checkout = checkouts.clone(checkouts.tagged("0.1.0"), "0.1.0", tempDir.resolve("gradle-conventions"))
         writeModule(pluginSource = "includeBuild(\"$checkout\")")
-        val result = GradleRunner.create().withProjectDir(projectDir.toFile()).withArguments("test", "--configuration-cache").build()
+        val result = ConsumerBuild(projectDir).succeeds("test")
         assertEquals(specs.size * TESTS, order(result).size, result.output)
         assertEquals(1, seeds(result).size, result.output)
     }
@@ -309,22 +309,25 @@ class TestingPluginTest {
     }
 
     private fun build(vararg arguments: String, environment: Map<String, String> = emptyMap()): BuildResult =
-        runner(arguments, environment).build()
+        consumer(environment, arguments.toSet()).succeeds(*arguments, "-Duser.home=$home")
 
     private fun assertFails(message: String, vararg arguments: String, environment: Map<String, String> = emptyMap()) {
-        val output = runner(arguments, environment).buildAndFail().output
-        assertTrue(output.contains(message), output)
+        consumer(environment).fails(message, *arguments, "-Duser.home=$home")
     }
 
-    private fun runner(arguments: Array<out String>, environment: Map<String, String>): GradleRunner = GradleRunner.create()
-        .withProjectDir(projectDir.toFile())
-        .withPluginClasspath()
-        .withEnvironment(System.getenv() - controlled + environment)
-        .withArguments(*arguments, "--configuration-cache", "-Duser.home=$home")
+    private fun consumer(environment: Map<String, String>, arguments: Set<String> = emptySet()) = ConsumerBuild(
+        projectDir,
+        injectPlugins = true,
+        environment = environment,
+        alwaysRuns = printingTasks.filterKeys { it in arguments } +
+            if ("--rerun" in arguments) mapOf("test" to "The arguments include --rerun.") else emptyMap(),
+        unsetVariables = controlled,
+    )
 
     private companion object {
         const val TESTS = 8
         const val JAVA_8_CLASS_FILE = 52
+        val printingTasks = listOf("describe", "launch", "modules").associateWith { "It prints values and has no outputs." }
         val specs = listOf("SampleA", "SampleB", "SampleC", "SampleD")
         val controlled = setOf(
             "GITHUB_ACTIONS", "KOTEST_ORDER_SEED", "TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX",
