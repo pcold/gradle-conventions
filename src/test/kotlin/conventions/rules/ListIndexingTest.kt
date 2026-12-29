@@ -18,6 +18,24 @@ class ListIndexingTest {
     }
 
     @Test
+    fun reportsEveryKindOfIntIndex() {
+        listOf(
+            "fun platform(items: List<Int>) = items[Integer.valueOf(0)]",
+            "fun cast(items: List<Int>, index: Any) = if (index is Int) items[index] else 0",
+            "fun compound(items: MutableList<Int>) {\n    items[0] += 1\n}",
+        ).forEach { assertEquals(1, messages(it).size, it) }
+    }
+
+    @Test
+    fun acceptsCustomGetOperators() {
+        listOf(
+            "operator fun List<Int>.get(name: String) = name.length\nfun probe(items: List<Int>) = items[\"a\"]",
+            "operator fun List<Int>.get(range: IntRange) = slice(range)\nfun probe(items: List<Int>) = items[0..1]",
+            "operator fun List<List<Int>>.get(row: Int, column: Int) = row + column\nfun probe(items: List<List<Int>>) = items[0, 1]",
+        ).forEach { assertEquals(emptyList<String>(), messages(it), it) }
+    }
+
+    @Test
     fun acceptsMapsArraysStringsAndGetOrNull() {
         listOf(
             "fun map(items: Map<Int, Int>) = items[0]",
