@@ -74,9 +74,7 @@ Apply `conventions.migrations` in each module that owns versioned SQL migrations
 
 The plugin adds one task per directory to `check`, such as `checkMainMigrations`. The task fails when a migration that landed before the branch was edited, deleted or renamed, in the current commit or in the working tree, and when a new migration has a malformed name, a version that is already taken or a version that is not above the landed ones. Names must have the form `V<integer>__<description>.sql`. The history of `baseRef` must be available, so fetch it in full in CI.
 
-Apply `conventions.version-literals` to the root project to fail `check` on dependency and plugin versions in tracked Gradle scripts. A version passes only when it is read directly from a version catalog. A plugin version may also come from `providers.gradleProperty("name").get()`, because a settings script cannot use a catalog in its `plugins` block. Anything else fails, including variables and `ext` maps. For these conventions only, the pinned version and any variable are allowed too.
-
-The `versionLiterals` extension configures the check:
+Apply `conventions.version-literals` to the root project to fail `check` on dependency and plugin versions in tracked Gradle scripts. A version passes only when it is read directly from a version catalog. A plugin version may also come from `providers.gradleProperty("name").get()`, because a settings script cannot use a catalog in its `plugins` block. Anything else fails, including variables and `ext` maps. For these conventions only, the pinned version and any variable are allowed too. The `versionLiterals` extension configures the check:
 
 - `includePatterns` and `excludePatterns` are git glob patterns relative to the repository root. By default every `.gradle` and `.gradle.kts` file is scanned.
 - `allowlistFile` defaults to `version-literal-allowlist.txt`. Each line is `path:literal` as printed in the failure, once per occurrence. Lines that start with `#` are ignored.

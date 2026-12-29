@@ -7,9 +7,7 @@ internal data class Node(val kind: Kind, val text: String, val range: IntRange, 
 internal class ScriptParser(private val source: String, private val kotlin: Boolean) {
     private var position = 0
 
-    fun parse(): List<Node> = nodes(null)
-
-    private fun nodes(close: Char?): List<Node> {
+    fun nodes(close: Char? = null): List<Node> {
         val nodes = mutableListOf<Node>()
         while (position < source.length) {
             val start = position
@@ -22,17 +20,13 @@ internal class ScriptParser(private val source: String, private val kotlin: Bool
                 char != '\n' && char.isWhitespace() -> position++
                 char == '"' || char == '\'' -> nodes += string(char)
                 char.isWordPart() -> nodes += word()
-                char == '`' -> {
-                    position++
-                    skipWhile { it != '`' }
-                    nodes += Node(Kind.WORD, source.substring(start + 1, position), start..position++)
-                }
+                char == '`' -> nodes += string(char).copy(kind = Kind.WORD, children = emptyList())
                 char in "([{" -> {
                     position++
                     val children = nodes(")]}"["([{".indexOf(char)])
-                    nodes += Node(Kind.BLOCK, char.toString(), start until position, children)
+                    nodes += Node(Kind.BLOCK, "$char", start until position, children)
                 }
-                else -> nodes += Node(Kind.SYMBOL, char.toString(), start..position++)
+                else -> nodes += Node(Kind.SYMBOL, "$char", start..position++)
             }
         }
         return nodes
@@ -40,8 +34,8 @@ internal class ScriptParser(private val source: String, private val kotlin: Bool
 
     private fun string(quote: Char): Node {
         val start = position
-        val multiline = at(quote.toString().repeat(3))
-        val delimiter = quote.toString().repeat(if (multiline) 3 else 1)
+        val multiline = at("$quote$quote$quote")
+        val delimiter = "$quote".repeat(if (multiline) 3 else 1)
         val parts = mutableListOf<Node>()
         position += delimiter.length
         while (position < source.length && !at(delimiter) && (multiline || source[position] != '\n')) {
@@ -52,8 +46,7 @@ internal class ScriptParser(private val source: String, private val kotlin: Bool
                 val code = if (next == '{') nodes('}') else reference()
                 parts += Node(Kind.BLOCK, "$", partStart until position, code)
             } else {
-                position += if (source[position] == '\\' && !(kotlin && multiline)) 2 else 1
-                position = position.coerceAtMost(source.length)
+                position = (position + if (source[position] == '\\' && !(kotlin && multiline)) 2 else 1).coerceAtMost(source.length)
                 parts += Node(Kind.WORD, source.substring(partStart, position), partStart until position)
             }
         }
@@ -62,13 +55,12 @@ internal class ScriptParser(private val source: String, private val kotlin: Bool
         return Node(Kind.STRING, parts.joinToString("") { it.text }, start until position, parts)
     }
 
-    private fun reference(): List<Node> {
-        val nodes = mutableListOf(word())
+    private fun reference(): List<Node> = buildList {
+        add(word())
         while (!kotlin && at(".") && source.getOrElse(position + 1) { ' ' }.isLetter()) {
-            nodes += Node(Kind.SYMBOL, ".", position..position++)
-            nodes += word()
+            add(Node(Kind.SYMBOL, ".", position..position++))
+            add(word())
         }
-        return nodes
     }
 
     private fun word(): Node {

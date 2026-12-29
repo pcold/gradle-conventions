@@ -10,20 +10,19 @@ internal class VersionLiterals(
     private val found = mutableListOf<String>()
 
     fun find(): List<String> {
-        statements(ScriptParser(source, kotlin).parse()).forEach { inspect(it, emptySet(), null) }
+        statements(ScriptParser(source, kotlin).nodes()).forEach { inspect(it, emptySet(), null) }
         return found
     }
 
     private fun statements(nodes: List<Node>): List<List<Node>> {
         val statements = mutableListOf(mutableListOf<Node>())
         nodes.forEachIndexed { index, node ->
-            val previous = statements.last().lastOrNull()
+            val (operand, previous) = (listOf(null, null) + statements.last()).takeLast(2)
             val next = nodes.subList(index, nodes.size).firstOrNull { !it.isSymbol("\n") }
-            val continues = previous.isSymbol("+=,.:?(<&|") || previous.isWord("version") || next.isSymbol(".?")
-            when {
-                node.isSymbol(";") || (node.isSymbol("\n") && !continues) -> statements += mutableListOf<Node>()
-                !node.isSymbol("\n") -> statements.last() += node
-            }
+            val infix = previous.isWord("version") && operand != null && operand.kind != Kind.SYMBOL
+            val continues = infix || previous.isSymbol("+=,.:?(<&|") || next.isSymbol(".?")
+            if (node.isSymbol(";") || (node.isSymbol("\n") && !continues)) statements += mutableListOf<Node>()
+            if (!node.isSymbol("\n;")) statements.last() += node
         }
         return statements.filter { it.isNotEmpty() }
     }
@@ -41,13 +40,13 @@ internal class VersionLiterals(
                 else -> null
             }
             val fromProperty = "plugins" in here || "eachPlugin" in here
-            if (!version.isNullOrEmpty() && !isAllowed(version, fromProperty, isShared(firstText(nodes)))) {
+            if (!version.isNullOrEmpty() && !isAllowed(version, fromProperty, shared.matches(firstText(nodes).orEmpty()))) {
                 val call = listOf(following.firstOrNull(), node).firstOrNull { it.isBlock("(") }
                 report(outer ?: start..(call ?: version.last()).range.last)
             }
             when {
                 node.kind == Kind.STRING -> {
-                    inspectCoordinate(node, following)
+                    inspectCoordinate(node, following, here)
                     node.children.forEach { inspect(it.children, here, outer ?: node.range) }
                 }
                 node.isBlock("{") -> statements(node.children).forEach { inspect(it, here, null) }
@@ -89,26 +88,25 @@ internal class VersionLiterals(
         val name = callee?.text.orEmpty()
         val arguments = arguments(call.children)
         val version = arguments.getOrNull(if (name == "kotlin") 1 else 2) ?: return null
-        val names = arguments.take(2).map { it.singleOrNull() }
-        val isCoordinate = names.all { it?.kind == Kind.STRING && module.matches(it.text) } && name != "files" &&
-            !name.endsWith("Of", ignoreCase = true) && (version.first().kind != Kind.STRING || isVersion(version.first().text))
+        val isCoordinate = arguments.take(2).all { it[0].kind == Kind.STRING && moduleText.matches(it[0].text) } && name != "files" &&
+            !name.endsWith("Of", ignoreCase = true) && (version.first().kind != Kind.STRING || versionText.matches(version.first().text))
         return version.takeIf { !it.getOrNull(1).isSymbol("=:") && (name == "kotlin" || isCoordinate) }
     }
 
-    private fun inspectCoordinate(string: Node, following: List<Node>) {
+    private fun inspectCoordinate(string: Node, following: List<Node>, scope: Set<String>) {
         val joined = if (following.firstOrNull().isSymbol("+")) following.takeWhile { !it.isSymbol(",") } else emptyList()
         val operands = split(joined, "+").filter { it.isNotEmpty() }
         val parts = string.children + operands.flatMap { operand ->
             val only = operand.singleOrNull()
             if (only?.kind == Kind.STRING) only.children else listOf(Node(Kind.BLOCK, "$", operand.first().range, operand))
         }
-        val segments = split(parts, ":")
+        var segments = split(parts, ":")
+        if (segments.size == 2 && "dependencies" in scope && segments[0].singleOrNull()?.kind == Kind.BLOCK) segments = listOf(segments[0]) + segments
         if (segments.size < 3) return
-        val (group, name, rest) = segments.map { segment -> segment.joinToString("") { it.text } }
         val version = segments[2].takeWhile { it.text != "@" }
-        if (!owner.matches(group) || !module.matches(name) || !isVersion(rest.substringBefore('@'))) return
-        val value = Node(Kind.STRING, rest.substringBefore('@'), string.range, version)
-        if (!isAllowed(listOf(value), false, isShared(group))) {
+        val (group, name, text) = listOf(segments[0], segments[1], version).map { segment -> segment.joinToString("") { it.text } }
+        if (!groupText.matches(group) || !moduleText.matches(name) || !versionText.matches(text)) return
+        if (!isAllowed(listOf(Node(Kind.STRING, text, string.range, version)), false, shared.matches(group))) {
             report(string.range.first..(operands.lastOrNull()?.last() ?: string).range.last)
         }
     }
@@ -159,11 +157,6 @@ internal class VersionLiterals(
     private fun firstText(nodes: List<Node>): String? =
         nodes.firstNotNullOfOrNull { if (it.kind == Kind.STRING) it.text else firstText(it.children) }
 
-    private fun isShared(name: String?): Boolean =
-        name == "conventions" || name == "gradle-conventions" || name.orEmpty().startsWith("conventions.")
-
-    private fun isVersion(text: String): Boolean = version.matches(text)
-
     private fun report(range: IntRange) {
         found += source.substring(range).replace(Regex("""\s+"""), " ")
     }
@@ -176,8 +169,9 @@ internal class VersionLiterals(
 
     private companion object {
         val setters = setOf("useVersion", "useJUnit", "useJUnitJupiter", "useKotlinTest", "useSpock", "useTestNG")
-        val owner = Regex("""[A-Za-z_$][\w.$-]*""")
-        val module = Regex("""[\w.$-]*[A-Za-z_$][\w.$-]*""")
-        val version = Regex("""[^\s/]*[\d$+%][^\s/]*|[\[(\]][^/]*\d[^/]*|latest\..*|(?i:latest|release)""")
+        val shared = Regex("""(gradle-)?conventions|conventions\..*""")
+        val groupText = Regex("""[A-Za-z_$][\w.$-]*""")
+        val moduleText = Regex("""[\w.$-]*[A-Za-z_$][\w.$-]*""")
+        val versionText = Regex("""[^\s/]*[\d$+%][^\s/]*|[\[(\]][^/]*\d[^/]*|latest\..*|(?i:latest|release)""")
     }
 }

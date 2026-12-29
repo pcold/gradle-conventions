@@ -63,7 +63,10 @@ class VersionLiteralsPluginTest {
                 id("conventions.version-literals")
             }
             versionLiterals { baseRef = "main" }
-            dependencies { implementation(conventions.jooq) }
+            dependencies {
+                implementation(conventions.jooq)
+                implementation("org.jooq:jooq:${'$'}{conventions.versions.jooq.get()}")
+            }
             """.trimIndent() + "\n",
         )
         stage()
@@ -82,6 +85,15 @@ class VersionLiteralsPluginTest {
         write("other/build.gradle.kts", "plugins { id(\"conventions.placeholder\") version \"7.7.7\" }\n")
         assertFails("other/build.gradle.kts:id(\"conventions.placeholder\") version \"7.7.7\" is a version literal")
         write("build.gradle.kts", plugin("sharedVersion = providers.gradleProperty(\"tooling.pin\")"))
+        assertPasses()
+    }
+
+    @Test
+    fun allowsOnlyKnownCatalogs() {
+        val version = "\"com.example:lib:${'$'}{tools.versions.lib.get()}\""
+        write("other/build.gradle.kts", "dependencies { implementation($version) }\n")
+        assertFails("other/build.gradle.kts:$version is a version literal")
+        write("build.gradle.kts", plugin("catalogNames.add(\"tools\")"))
         assertPasses()
     }
 
@@ -157,7 +169,7 @@ class VersionLiteralsPluginTest {
         write("app/build.gradle.kts", app(1))
         write("version-literal-allowlist.txt", entry())
         write("build.gradle.kts", plugin("baseRef = \"absent\""))
-        assertFails("version-literals cannot resolve base ref 'absent'.")
+        assertFails("version-literals cannot find the merge base with 'absent'.")
     }
 
     @Test

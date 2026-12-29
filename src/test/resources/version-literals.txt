@@ -76,7 +76,7 @@ pluginManagement {
     }
 }
 ---
-useVersion("1.0")
+if (requested.id.id == "com.example.a") useVersion("1.0")
 "com.example:tool:1.0"
 === kotlin coordinates
 dependencies {
@@ -140,6 +140,9 @@ dependencies {
     implementation("com.example:lib:" + libVersion)
     implementation("com.example" + ":lib:" + "1.0")
     implementation("com.example:lib:%s".format(libVersion))
+    implementation("com.example:lib:${"1.0"}")
+    implementation("${libs.lib.get().module}:1.0")
+    implementation("${libs.lib.get().module}:${libs.versions.lib.get()}")
 }
 ---
 "com.example:lib:$libVersion"
@@ -153,6 +156,8 @@ dependencies {
 "com.example:lib:" + libVersion
 "com.example" + ":lib:" + "1.0"
 "com.example:lib:%s"
+"com.example:lib:${"1.0"}"
+"${libs.lib.get().module}:1.0"
 === kotlin catalog interpolation
 val catalog = extensions.getByType<VersionCatalogsExtension>().named("libs")
 val typed: VersionCatalog = versionCatalogs.find("libs").get()
@@ -357,6 +362,8 @@ dependencies {
     implementation(files("a1", "b1", "c1"))
     listOf("core", "json", "jdk8").forEach { implementation("com.example:lib-$it") }
     implementation(libs.lib) { exclude(group = "com.example", module = "other") }
+    val current = project.version
+    implementation(libs.other)
 }
 tasks.processResources { expand("group" to group, "name" to name, "version" to version) }
 tasks.register("up") { ports("127.0.0.1:5432:5432"); url = "jdbc:postgresql://db1:5432/app" }
