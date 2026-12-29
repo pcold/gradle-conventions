@@ -7,7 +7,7 @@ class UiNoCommentsPlugin : ConventionPlugin() {
         val extension = project.extensions.create("uiNoComments", UiNoCommentsExtension::class.java)
         extension.directory.convention(project.layout.projectDirectory.dir("ui"))
         extension.nodeExecutable.convention("node")
-        extension.generated.convention(listOf("**/generated/**", "dist/**", "coverage/**"))
+        extension.generated.set(listOf("**/generated/**", "dist/**", "coverage/**"))
         project.pluginManager.apply("base")
         project.tasks.withType(UiNoCommentsTask::class.java).configureEach {
             directory.set(extension.directory)

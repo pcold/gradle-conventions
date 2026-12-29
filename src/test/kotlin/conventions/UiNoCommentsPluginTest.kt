@@ -146,7 +146,9 @@ class UiNoCommentsPluginTest {
     fun honorsTheConfiguredDirectoryAndGeneratedGlobs() {
         configure("uiNoComments { directory = file(\"web\"); generated.add(\"**/*.gen.ts\") }")
         Files.move(projectDir.resolve("ui"), projectDir.resolve("web"))
-        write("src/routes.gen.ts", "// hidden\nexport {};\n", "web")
+        listOf("src/routes.gen.ts", "src/generated/client.ts", "dist/bundle.d.ts", "coverage/report.ts").forEach {
+            write(it, "// hidden\nexport {};\n", "web")
+        }
         write("src/App.ts", "export {};\n", "web")
         assertPasses(runner("check").build())
         write("src/App.ts", "// hidden\nexport {};\n", "web")
