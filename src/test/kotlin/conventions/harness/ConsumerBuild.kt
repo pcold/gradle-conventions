@@ -37,11 +37,11 @@ class ConsumerBuild(
         requireNoChangesDuringConfiguration(arguments)
         val (first, second) = buildTwice(arguments)
         val (upToDate, rerun) = second.tasks.partition { it.outcome in settled }
-        val unexplained = rerun.filterNot { names(it).any((alwaysRuns + gradleAlwaysRuns)::containsKey) }
+        val unexplained = rerun.filterNot { taskName(it) in alwaysRuns + gradleAlwaysRuns }
         verify(unexplained.isEmpty(), second) { "Tasks were not up to date on the second run: $unexplained" }
-        val skipped = upToDate.filter { names(it).any(alwaysRuns::containsKey) }
+        val skipped = upToDate.filter { taskName(it) in alwaysRuns }
         verify(skipped.isEmpty(), second) { "Tasks declared as always running did not run again: $skipped" }
-        val missing = alwaysRuns.keys - second.tasks.flatMap(::names).toSet()
+        val missing = alwaysRuns.keys - second.tasks.map(::taskName).toSet()
         verify(missing.isEmpty(), second) { "Tasks declared as always running were not in the build: $missing" }
         return first
     }
@@ -76,7 +76,7 @@ class ConsumerBuild(
         return strictFailures.filter { it in output && !(it == STORING_PROBLEM && expectedStopsStoring) }
     }
 
-    private fun names(task: BuildTask): List<String> = listOf(task.path, task.path.substringAfterLast(':'))
+    private fun taskName(task: BuildTask): String = task.path.substringAfterLast(':')
 
     private fun buildTwice(arguments: Array<out String>): Pair<BuildResult, BuildResult> {
         val first = build(arguments)

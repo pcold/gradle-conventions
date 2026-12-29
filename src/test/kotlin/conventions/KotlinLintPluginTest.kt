@@ -290,9 +290,7 @@ class KotlinLintPluginTest {
         write("shared/sample/Shared.kt", "package sample\n\nclass Shared {\n    val  value: Int = 1\n}\n")
         listOf("a", "b").forEach { writeModule("kotlinLint { additionalSources(\"main\").from(\"../shared\") }\n", it) }
         val arguments = arrayOf(":b:ktlintCheck", ":b:detekt", ":a:ktlintCheck", ":b:ktlintFormat", ":a:ktlintFormat", "--parallel")
-        val reformats = listOf(":a:runKtlintFormatOverMainSourceSet", ":a:ktlintMainSourceSetFormat", ":a:ktlintFormat")
-            .associateWith { "The first run rewrites the sources it reads." }
-        val result = build(*arguments, alwaysRuns = editorConfigCheck + reformats)
+        val result = consumer().succeedsFromClean(*arguments)
         val order = result.tasks.map { it.path }
         val format = "runKtlintFormatOverMainSourceSet"
         val lastFormat = order.indexOf(":b:$format")
@@ -301,6 +299,7 @@ class KotlinLintPluginTest {
             assertTrue(order.indexOf(it) > lastFormat, result.output)
         }
         assertTrue(projectDir.resolve("shared/sample/Shared.kt").readText().contains("val value"))
+        build(*arguments)
     }
 
     private fun writeModules() {
