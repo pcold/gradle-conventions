@@ -1,0 +1,9 @@
+# Rules for changes
+
+- This repository is public. Keep code, docs, and commits generic. Do not name a product or a company.
+- Do not add code comments of any kind. License headers are the only exception.
+- Keep a pull request to about 200 non-test lines. 400 non-test lines is the hard cap.
+- Open one pull request per ticket.
+- Never rebase or force-push.
+- Merge `main` only to resolve a conflict.
+- Before you push, run `./gradlew check`.

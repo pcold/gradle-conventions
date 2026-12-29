@@ -1,0 +1,16 @@
+name: Gradle
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  gradle:
+    uses: pcold/actions/.github/workflows/gradle-ci.yml@main
+    with:
+      java-version: "21"
