@@ -88,6 +88,34 @@ class MigrationsPluginTest {
     }
 
     @Test
+    fun committedModeChangeFailsWhenTheWorkingFileKeepsItsMode() {
+        git("config", "core.fileMode", "false")
+        git("update-index", "--chmod=+x", "db/migration/V2__b.sql")
+        git("commit", "-m", "mode")
+        assertViolation(fail(), "db/migration/V2__b.sql has landed and only its file mode changed")
+    }
+
+    @Test
+    fun committedEditFailsWhenCheckoutConversionRestoresTheLandedBytes() {
+        git("checkout", "main")
+        write("db/migration/V11__d.sql", "select 1;\r\n")
+        write("db/latest", "V11__d.sql\n")
+        commit("land")
+        git("checkout", "-B", "work")
+        write("db/migration/V11__d.sql", "select 1;\n")
+        commit("convert")
+        write("db/migration/V11__d.sql", "select 1;\r\n")
+        assertViolation(fail(), "db/migration/V11__d.sql has landed and was edited")
+    }
+
+    @Test
+    fun committedDeletionFailsWhenTheFileRemainsOnDisk() {
+        git("rm", "--cached", "db/migration/V2__b.sql")
+        git("commit", "-m", "delete")
+        assertViolation(fail(), "db/migration/V2__b.sql has landed and was deleted or renamed")
+    }
+
+    @Test
     fun modeOnlyChangePassesWhenAllowedButAnEditStillFails() {
         write(
             "build.gradle.kts",
@@ -212,6 +240,8 @@ class MigrationsPluginTest {
         assertViolation(fail(), "migrations has no configured directory.")
         write("build.gradle.kts", buildScript(directory = "db/missing"))
         assertViolation(fail(), "migrations directory 'db/missing' must exist")
+        write("build.gradle.kts", buildScript(directory = file("db/migration").toRealPath().toString()))
+        assertViolation(fail(), "must exist, be relative to the repository root")
         write("build.gradle.kts", buildScript(baseRef = "origin/missing"))
         assertViolation(fail(), "migrations cannot resolve base ref 'origin/missing'.")
         git("checkout", "--orphan", "unrelated")

@@ -32,7 +32,10 @@ abstract class CheckMigrationsTask : DefaultTask() {
             ?: throw GradleException("migrations requires a git repository.")
         val relative = Path.of(directory.get())
         val folder = root.toPath().resolve(relative)
-        if (directory.get().isBlank() || !Files.isDirectory(folder) || folder.toRealPath() != root.toPath().toRealPath().resolve(relative)) {
+        if (
+            directory.get().isBlank() || relative.isAbsolute || !Files.isDirectory(folder) ||
+            folder.toRealPath() != root.toPath().toRealPath().resolve(relative)
+        ) {
             throw GradleException(
                 "migrations directory '${directory.get()}' must exist, be relative to the repository root and contain no symbolic links.",
             )
@@ -57,11 +60,12 @@ abstract class CheckMigrationsTask : DefaultTask() {
     private fun landedViolations(prefix: String, history: MigrationHistory, versioned: Map<String, Path>): List<String> =
         history.landed.mapNotNull { (name, landed) ->
             val file = versioned[name]
+            val head = history.head[name]
             when {
-                file == null -> "$prefix/$name has landed and was deleted or renamed; restore it and add a new migration."
-                !sameContent(file, landed, history.head[name]) -> "$prefix/$name has landed and was edited; restore it and add a new migration."
-                modeChangePolicy.get() == ModeChangePolicy.REJECT && executable(file, history.head[name]) != landed.executable ->
-                    "$prefix/$name has landed and only its file mode changed; restore the mode."
+                file == null || head == null -> "$prefix/$name has landed and was deleted or renamed; $RESTORE"
+                !sameContent(file, landed, head) -> "$prefix/$name has landed and was edited; $RESTORE"
+                modeChangePolicy.get() == ModeChangePolicy.REJECT && (head.executable != landed.executable || modeDiffers(file, landed)) ->
+                    "$prefix/$name has landed and only its file mode changed; restore the mode and commit it."
                 else -> null
             }
         }
@@ -87,10 +91,11 @@ abstract class CheckMigrationsTask : DefaultTask() {
     }
 
     private fun sameContent(file: Path, expected: MigrationHistory.Entry, head: MigrationHistory.Entry?): Boolean {
+        if (head != null && head.id != expected.id) return false
         val bytes = Files.readAllBytes(file)
         val unconverted = String(bytes, Charsets.ISO_8859_1).replace("\r\n", "\n").toByteArray(Charsets.ISO_8859_1)
         return blobId(bytes, expected.id.length) == expected.id ||
-            (head?.id == expected.id && blobId(unconverted, expected.id.length) == expected.id)
+            (head != null && blobId(unconverted, expected.id.length) == expected.id)
     }
 
     private fun blobId(bytes: ByteArray, length: Int): String {
@@ -99,10 +104,11 @@ abstract class CheckMigrationsTask : DefaultTask() {
         return HexFormat.of().formatHex(digest.digest(bytes))
     }
 
-    private fun executable(file: Path, head: MigrationHistory.Entry?): Boolean =
-        if ("posix" in file.fileSystem.supportedFileAttributeViews()) {
-            PosixFilePermission.OWNER_EXECUTE in Files.getPosixFilePermissions(file)
-        } else {
-            head?.executable == true
-        }
+    private fun modeDiffers(file: Path, landed: MigrationHistory.Entry): Boolean =
+        "posix" in file.fileSystem.supportedFileAttributeViews() &&
+            (PosixFilePermission.OWNER_EXECUTE in Files.getPosixFilePermissions(file)) != landed.executable
+
+    private companion object {
+        const val RESTORE = "restore it, commit that and add a new migration."
+    }
 }
