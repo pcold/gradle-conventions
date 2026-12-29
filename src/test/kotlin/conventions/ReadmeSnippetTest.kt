@@ -1,9 +1,8 @@
 package conventions
 
-import org.gradle.testkit.runner.GradleRunner
+import conventions.harness.ConsumerBuild
 import org.gradle.testkit.runner.TaskOutcome
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
@@ -31,17 +30,8 @@ class ReadmeSnippetTest {
         val checkout = consumer.resolve(includeBuildPath(snippets[0])).normalize()
         checkouts.clone(producer, cloneBranch(readme), checkout)
 
-        val result = GradleRunner.create()
-            .withProjectDir(consumer.toFile())
-            .withArguments("help", "--configuration-cache")
-            .build()
+        val result = ConsumerBuild(consumer).succeeds("help")
         assertEquals(TaskOutcome.SUCCESS, result.task(":help")!!.outcome)
-        val reused = GradleRunner.create()
-            .withProjectDir(consumer.toFile())
-            .withArguments("help", "--configuration-cache")
-            .build()
-        assertEquals(TaskOutcome.SUCCESS, reused.task(":help")!!.outcome)
-        assertTrue(reused.output.contains("Configuration cache entry reused."))
     }
 
     @Test
@@ -65,11 +55,8 @@ class ReadmeSnippetTest {
         val checkout = consumer.resolve(includeBuildPath(snippets[0])).normalize()
         checkouts.clone(producer, "0.2.0", checkout)
 
-        val result = GradleRunner.create()
-            .withProjectDir(consumer.toFile())
-            .withArguments("help")
-            .buildAndFail()
-        assertTrue(result.output.contains("gradle-conventions checkout is at tag 0.2.0 but the build requests 0.1.0."))
+        ConsumerBuild(consumer)
+            .fails("gradle-conventions checkout is at tag 0.2.0 but the build requests 0.1.0.", "help")
     }
 
     private fun kotlinSnippets(readme: String): List<String> = fenced(readme, "kotlin")

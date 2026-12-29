@@ -1,7 +1,7 @@
 package conventions
 
+import conventions.harness.ConsumerBuild
 import org.gradle.testkit.runner.BuildResult
-import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -96,29 +96,25 @@ class KotlinLintPluginTest {
         writeModule(bench)
         write("src/bench/kotlin/sample/Bench.kt", "package sample\n\nclass Bench {\n    fun  run() {}\n}\n")
         listOf("check", "test").forEach { task ->
-            val failed = buildAndFail(task, "--continue")
+            val failed = buildAndFail("[EmptyFunctionBlock]", task, "--continue")
             assertEquals(TaskOutcome.FAILED, failed.task(":detektBench")!!.outcome, failed.output)
-            assertTrue(failed.output.contains("[EmptyFunctionBlock]"), failed.output)
             assertTrue(failed.output.contains("Unnecessary long whitespace"), failed.output)
             assertEquals(null, failed.task(":test"), failed.output)
         }
 
         writeModule("$bench\nkotlinLint {\n    testDependsOnDetekt = false\n    testDependsOnKtlint = false\n}\n")
-        val test = build("test")
+        val test = build("test", alwaysRuns = emptyMap())
         assertEquals(null, test.task(":detekt"), test.output)
         assertEquals(null, test.task(":ktlintCheck"), test.output)
-        val check = buildAndFail("check", "--continue").output
-        assertTrue(check.contains("[EmptyFunctionBlock]"), check)
+        val check = buildAndFail("[EmptyFunctionBlock]", "check", "--continue").output
         assertTrue(check.contains("Unnecessary long whitespace"), check)
 
         writeModule("$bench\nkotlinLint { analyzedSourceSets = setOf(\"main\") }\n")
         assertEquals(null, build("check").task(":detektBench"))
         writeModule("kotlinLint { analyzedSourceSets = setOf(\"main\", \"bench\") }\n")
-        val unknown = buildAndFail("check").output
-        assertTrue(unknown.contains("are not analyzed source sets: [bench]."), unknown)
+        buildAndFail("are not analyzed source sets: [bench].", "check")
         writeModule("kotlinLint { additionalSources(\"tset\").from(\"extra\") }\n")
-        val misnamed = buildAndFail("check").output
-        assertTrue(misnamed.contains("are not analyzed source sets: [tset]."), misnamed)
+        buildAndFail("are not analyzed source sets: [tset].", "check")
     }
 
     @Test
@@ -129,8 +125,8 @@ class KotlinLintPluginTest {
             tasks.withType<dev.detekt.gradle.DetektCreateBaselineTask>().configureEach { classpath.setFrom("missing") }
             """,
         )
-        val output = buildAndFail("detekt", "detektBaseline", "--continue").output
-        assertTrue(output.contains(":detektMain has no classpath, so detekt would skip"), output)
+        val message = ":detektMain has no classpath, so detekt would skip"
+        val output = buildAndFail(message, "detekt", "detektBaseline", "--continue").output
         assertTrue(output.contains(":detektBaselineMain has no classpath, so detekt would skip"), output)
     }
 
@@ -139,7 +135,7 @@ class KotlinLintPluginTest {
         writeModules()
         write("b/extra/sample/Extra.kt", kotlinClass("Extra", "val value: Int = missing()"))
         writeModule("kotlinLint { additionalSources(\"main\").from(\"extra\") }\n", "b")
-        val failed = buildAndFail("detekt", "detektBaseline", "--parallel", "--continue")
+        val failed = buildAndFail("found code that does not resolve", "detekt", "detektBaseline", "--parallel", "--continue")
         listOf("detektMain", "detektBaselineMain").forEach {
             assertEquals(TaskOutcome.SUCCESS, failed.task(":a:$it")!!.outcome, failed.output)
             assertEquals(TaskOutcome.FAILED, failed.task(":b:$it")!!.outcome, failed.output)
@@ -169,7 +165,7 @@ class KotlinLintPluginTest {
         listOf("main" to "Commented", "bench" to "Bench").forEach { (set, name) ->
             write("src/$set/kotlin/sample/$name.kt", "package sample\n\n// note\nclass $name {\n    fun run() {}\n}\n")
         }
-        val failed = buildAndFail("check", "--continue")
+        val failed = buildAndFail("NoComments: comment is not allowed.", "check", "--continue")
         listOf(":detektMain", ":detektBench", ":noComments").forEach {
             assertEquals(TaskOutcome.FAILED, failed.task(it)!!.outcome, failed.output)
         }
@@ -190,7 +186,7 @@ class KotlinLintPluginTest {
             """,
             plugins = "id(\"conventions.no-comments\")",
         )
-        val shared = buildAndFail("detekt", "--continue")
+        val shared = buildAndFail("[EmptyFunctionBlock]", "detekt", "--continue")
         assertEquals(TaskOutcome.UP_TO_DATE, shared.task(":detektMain")!!.outcome, shared.output)
         assertEquals(TaskOutcome.FAILED, shared.task(":detektBench")!!.outcome, shared.output)
         build("detektBaselineBench")
@@ -214,8 +210,7 @@ class KotlinLintPluginTest {
         build("ktlintCheck")
         write("src/main/kotlin/.editorconfig", "[*.kt]\nktlint_standard_no-unit-return = disabled\n")
         listOf("ktlintCheck", "ktlintFormat").forEach {
-            val conflict = buildAndFail(it).output
-            assertTrue(conflict.contains("ktlint_standard_no-unit-return is disabled instead of enabled for "), conflict)
+            val conflict = buildAndFail("ktlint_standard_no-unit-return is disabled instead of enabled for ", it).output
             assertFalse(conflict.contains("max_line_length"), conflict)
         }
         writeModule("kotlinLint { formattingOverrides.put(\"ktlint_standard_no-unit-return\", \"disabled\") }\n")
@@ -244,7 +239,7 @@ class KotlinLintPluginTest {
         )
         val rules = listOf("no-unused-imports", "no-unit-return", "function-expression-body")
         val messages = listOf("Unused import", "Unnecessary \"Unit\" return type", "Function body should be replaced with body expression")
-        val failed = buildAndFail("ktlintCheck").output
+        val failed = buildAndFail(messages.first(), "ktlintCheck").output
         messages.forEach { assertTrue(failed.contains(it), failed) }
         val overrides = rules.joinToString("\n") { "    formattingOverrides.put(\"ktlint_standard_$it\", \"disabled\")" }
         writeModule("kotlinLint {\n$overrides\n}\n")
@@ -254,23 +249,20 @@ class KotlinLintPluginTest {
     @Test
     fun layersConsumerConfigOverSharedRules() {
         write("src/main/kotlin/sample/Inferred.kt", "package sample\n\nclass Inferred {\n    fun now() = System.nanoTime()\n}\n")
-        val shared = buildAndFail("detekt").output
-        assertTrue(shared.contains("[LibraryCodeMustSpecifyReturnType]"), shared)
+        buildAndFail("[LibraryCodeMustSpecifyReturnType]", "detekt")
 
         write("detekt.yml", "conventions:\n  active: true\nlibraries:\n  LibraryCodeMustSpecifyReturnType:\n    active: false\n")
         writeModule("kotlinLint { detektConfig.from(\"detekt.yml\") }\n")
         build("detekt")
         write("src/main/kotlin/sample/Empty.kt", "package sample\n\nclass Empty {\n    fun run() {}\n}\n")
-        val defaults = buildAndFail("detekt").output
-        assertTrue(defaults.contains("[EmptyFunctionBlock]"), defaults)
+        buildAndFail("[EmptyFunctionBlock]", "detekt")
     }
 
     @Test
     fun rejectsReplacingSharedRules() {
         listOf("detekt { config.setFrom(\"detekt.yml\") }", "ktlint { additionalEditorconfig = mapOf() }").forEach {
             writeModule(it)
-            val output = buildAndFail("help").output
-            assertTrue(output.contains("cannot be changed any further"), output)
+            buildAndFail("cannot be changed any further", "help")
         }
     }
 
@@ -297,7 +289,8 @@ class KotlinLintPluginTest {
         writeModules()
         write("shared/sample/Shared.kt", "package sample\n\nclass Shared {\n    val  value: Int = 1\n}\n")
         listOf("a", "b").forEach { writeModule("kotlinLint { additionalSources(\"main\").from(\"../shared\") }\n", it) }
-        val result = build(":b:ktlintCheck", ":b:detekt", ":a:ktlintCheck", ":b:ktlintFormat", ":a:ktlintFormat", "--parallel")
+        val arguments = arrayOf(":b:ktlintCheck", ":b:detekt", ":a:ktlintCheck", ":b:ktlintFormat", ":a:ktlintFormat", "--parallel")
+        val result = consumer().succeedsFromClean(*arguments)
         val order = result.tasks.map { it.path }
         val format = "runKtlintFormatOverMainSourceSet"
         val lastFormat = order.indexOf(":b:$format")
@@ -306,6 +299,7 @@ class KotlinLintPluginTest {
             assertTrue(order.indexOf(it) > lastFormat, result.output)
         }
         assertTrue(projectDir.resolve("shared/sample/Shared.kt").readText().contains("val value"))
+        build(*arguments)
     }
 
     private fun writeModules() {
@@ -346,15 +340,24 @@ class KotlinLintPluginTest {
         file.writeText(text)
     }
 
-    private fun build(vararg arguments: String): BuildResult = runner(*arguments).build()
+    private fun build(vararg arguments: String, alwaysRuns: Map<String, String> = alwaysRuns(arguments)): BuildResult =
+        consumer(alwaysRuns).succeeds(*arguments)
 
-    private fun buildAndFail(vararg arguments: String): BuildResult = runner(*arguments).buildAndFail()
+    private fun alwaysRuns(arguments: Array<out String>): Map<String, String> {
+        if ("--dry-run" in arguments) return emptyMap()
+        val lints = "check" in arguments || "test" in arguments || arguments.any { "ktlint" in it }
+        return (if (lints) editorConfigCheck else emptyMap()) +
+            if ("check" in arguments) KotlinJvmPluginTest.ALWAYS_RUNS else emptyMap()
+    }
 
-    private fun runner(vararg arguments: String): GradleRunner = GradleRunner.create()
-        .withProjectDir(projectDir.toFile())
-        .withArguments(*arguments, "--configuration-cache")
+    private fun buildAndFail(message: String, vararg arguments: String): BuildResult = consumer().fails(message, *arguments)
+
+    private fun consumer(alwaysRuns: Map<String, String> = emptyMap()) =
+        ConsumerBuild(projectDir, alwaysRuns = alwaysRuns, daemonArguments = null)
 
     private companion object {
+        val editorConfigCheck = mapOf("checkEditorConfig" to "It reads .editorconfig files that Gradle does not track.")
+
         @TempDir
         @JvmStatic
         lateinit var checkoutDir: Path
