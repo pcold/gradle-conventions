@@ -1,5 +1,6 @@
 package conventions.harness
 
+import conventions.ClaudeSetupPluginTest
 import conventions.DiffSizePluginTest
 import conventions.KotlinJvmPluginTest
 import conventions.MigrationsPluginTest
@@ -14,6 +15,7 @@ import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.nameWithoutExtension
+import kotlin.io.path.readText
 
 class ConsumerMatrixTest {
     @TempDir
@@ -64,6 +66,13 @@ class ConsumerMatrixTest {
             files = mapOf("db/migration/V1__first.sql" to "select 1;\n"),
         ),
         PluginUnderTest("conventions.settings", appliesToSettings = true),
+        PluginUnderTest(
+            "conventions.claude-setup",
+            alwaysRuns = ClaudeSetupPluginTest.ALWAYS_RUNS,
+            files = listOf("", "services/backend/").associate {
+                "$it.claude/settings.json" to Path.of(".claude/settings.json").readText()
+            },
+        ),
     )
 
     @Test

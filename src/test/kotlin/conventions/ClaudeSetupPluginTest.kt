@@ -1,6 +1,6 @@
 package conventions
 
-import org.gradle.testkit.runner.GradleRunner
+import conventions.harness.ConsumerBuild
 import org.gradle.testkit.runner.TaskOutcome
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -30,18 +30,15 @@ class ClaudeSetupPluginTest {
     @Test
     fun settingsOfThisRepositoryPassAndReuseTheConfigurationCache() {
         settings(Path.of(System.getProperty("user.dir"), ".claude/settings.json").readText())
-        val result = runner("check", "--configuration-cache").build()
+        val result = consumer().succeeds("check")
         assertEquals(TaskOutcome.SUCCESS, result.task(":checkClaudeSetup")!!.outcome)
         settings("{ $marketplaceKey }")
-        val broken = runner("check", "--configuration-cache").buildAndFail()
-        assertTrue(broken.output.contains("Configuration cache entry reused."))
-        assertTrue(broken.output.contains(pstackKey))
+        assertTrue(fail(pstackKey).contains("Configuration cache entry reused."))
     }
 
     @Test
     fun missingFileFailsAndNamesEveryKey() {
-        val output = fail()
-        assertTrue(output.contains(".claude/settings.json does not exist."))
+        val output = fail(".claude/settings.json does not exist.")
         assertTrue(output.contains(marketplaceKey))
         assertTrue(output.contains(pstackKey))
     }
@@ -51,11 +48,11 @@ class ClaudeSetupPluginTest {
         val valid = "{ $marketplaceKey, $pstackKey }"
         listOf("{", valid.replace("true }", "true, }"), "$valid x", "$valid }", "// comment\n$valid").forEach { text ->
             settings(text)
-            assertTrue(fail().contains(".claude/settings.json is not valid JSON: "), text)
+            fail(".claude/settings.json is not valid JSON: ")
         }
         listOf("", "[]").forEach { text ->
             settings(text)
-            assertTrue(fail().contains(".claude/settings.json must contain a JSON object."), text)
+            fail(".claude/settings.json must contain a JSON object.")
         }
     }
 
@@ -70,8 +67,7 @@ class ClaudeSetupPluginTest {
             """, "enabledPlugins": { "pstack@cursor-plugins": "true" }""",
         ).forEach { plugins ->
             settings("{ $marketplaceKey$plugins }")
-            val output = fail()
-            assertTrue(output.contains(pstackKey), plugins)
+            val output = fail(pstackKey)
             assertFalse(output.contains(marketplaceKey), plugins)
         }
     }
@@ -85,8 +81,7 @@ class ClaudeSetupPluginTest {
             "${marketplaceKey.replace("\"cursor-plugins\"", "\"plugins\"")}, ",
         ).forEach { marketplaces ->
             settings("{ $marketplaces$pstackKey }")
-            val output = fail()
-            assertTrue(output.contains(marketplaceKey), marketplaces)
+            val output = fail(marketplaceKey)
             assertFalse(output.contains(pstackKey), marketplaces)
         }
     }
@@ -95,13 +90,11 @@ class ClaudeSetupPluginTest {
     fun requiredPluginsAreConfigurable() {
         settings("{ $marketplaceKey }")
         buildScript("claudeSetup { requiredPlugins.add(\"other@example\") }")
-        val added = fail()
-        assertTrue(added.contains(pstackKey))
+        val added = fail(pstackKey)
         assertTrue(added.contains(""""enabledPlugins": { "other@example": true }"""))
         buildScript("claudeSetup { requiredPlugins.set(listOf(\"other@example\")) }")
-        val replaced = fail()
+        val replaced = fail(""""enabledPlugins": { "other@example": true }""")
         assertFalse(replaced.contains(pstackKey))
-        assertTrue(replaced.contains(""""enabledPlugins": { "other@example": true }"""))
     }
 
     private fun buildScript(configuration: String) {
@@ -112,11 +105,14 @@ class ClaudeSetupPluginTest {
         projectDir.resolve(".claude").createDirectories().resolve("settings.json").writeText(text)
     }
 
-    private fun fail(): String = runner("check").buildAndFail().output
+    private fun fail(message: String): String = consumer().fails(message, "check").output
 
-    private fun runner(vararg args: String): GradleRunner =
-        GradleRunner.create()
-            .withProjectDir(projectDir.toFile())
-            .withPluginClasspath()
-            .withArguments(*args)
+    private fun consumer() = ConsumerBuild(projectDir, injectPlugins = true, alwaysRuns = ALWAYS_RUNS)
+
+    companion object {
+        val ALWAYS_RUNS = mapOf(
+            "checkClaudeSetup" to "It has no outputs.",
+            "check" to "It depends on checkClaudeSetup, which always runs.",
+        )
+    }
 }
