@@ -80,6 +80,27 @@ Apply `conventions.kotlin-lint` in each Kotlin module, next to the Kotlin plugin
 
 `detekt` runs one task per source set, such as `detektMain`. `detektBaseline` writes one baseline per source set, such as `detekt-baseline-main.xml`. A source set without its own file uses `baseline`. The build fails when a module changes `detekt.config` or `ktlint.additionalEditorconfig` directly, because that would drop the shared rules.
 
+The shared detekt configuration turns on these rules in the `conventions` rule set:
+
+| Rule | Reports | Options |
+| --- | --- | --- |
+| `FullyQualifiedReference` | a type or function written with its package instead of an import | `allowedReferences`: qualified names that may be written in full, such as `java.sql.Date` |
+| `NonLocalReturn` | an unlabeled `return` that leaves the enclosing function from inside a lambda, unless it is the lambda's only statement | |
+| `ThrowingCast` | `as` instead of `as?`, except in `src/test`, `src/*Test` and `src/testFixtures` | |
+| `TypeEncodedName` | a property, parameter or variable whose name starts or ends with its type, such as `nameList` for a list, or starts with `m_` | `additionalPrefixes`, `additionalSuffixes`: more words to report, as `date=java.time.LocalDate` for values of that type or as `tmp` for any value |
+
+Each rule also takes detekt's `active` and `excludes` options. An `excludes` list replaces the shared one, so `excludes: []` turns `ThrowingCast` on in tests:
+
+```yaml
+conventions:
+  NonLocalReturn:
+    excludes: ['**/src/bench/**']
+  ThrowingCast:
+    excludes: []
+  TypeEncodedName:
+    additionalSuffixes: ['date=java.time.LocalDate']
+```
+
 ktlint gets the shared formatting rules without an `.editorconfig` file. When an `.editorconfig` file sets one of them to another value, `checkEditorConfig` fails.
 
 Apply `conventions.testing` in each module with Kotest specs. It adds the `kotest` bundle to `testImplementation`, runs every `Test` task on the JUnit Platform with full exception logging, and passes `-Dkotest.filter.specs` and `-Dkotest.filter.tests` on to the tests. The `testConventions` extension belongs to that module only. Set it before anything creates the tasks, because a value cannot change once a task has read it.

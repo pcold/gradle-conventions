@@ -308,6 +308,72 @@ class KotlinLintPluginTest {
         assertTrue(projectDir.resolve("shared/sample/Shared.kt").readText().contains("val value"))
     }
 
+    @Test
+    fun failsCheckOnEachSharedRuleAndAcceptsTheAlternative() {
+        writeModule(plugins = "id(\"conventions.no-comments\")")
+        writeRuleSamples("main", violations)
+        val failed = buildAndFail("check", "--continue")
+        violations.keys.forEach { assertTrue(failed.output.contains("[$it]"), failed.output) }
+        assertEquals(TaskOutcome.FAILED, failed.task(":detektMain")!!.outcome, failed.output)
+        assertEquals(TaskOutcome.SUCCESS, failed.task(":noComments")!!.outcome, failed.output)
+
+        writeRuleSamples(
+            "main",
+            mapOf(
+                "FullyQualifiedReference" to "fun sample(): UUID = UUID.randomUUID()",
+                "NonLocalReturn" to "fun sample(ids: List<Int>): List<Int> = ids.map { if (it > 1) return@map it else 0 }",
+                "ThrowingCast" to "fun sample(id: Any): Int? = id as? Int",
+                "TypeEncodedName" to "fun sample(ids: List<Int>): Int = ids.size",
+            ),
+        )
+        writeRuleSamples("test", violations.filterKeys { it == "ThrowingCast" })
+        writeRuleSamples("integrationTest", violations.filterKeys { it == "ThrowingCast" })
+        writeModule("sourceSets.create(\"integrationTest\")", plugins = "id(\"conventions.no-comments\")")
+        val passed = build("check", "-x", "test")
+        listOf("Main", "Test", "IntegrationTest").forEach {
+            assertEquals(TaskOutcome.SUCCESS, passed.task(":detekt$it")!!.outcome, passed.output)
+        }
+        assertTrue(build("check", "-x", "test").output.contains("Configuration cache entry reused."))
+    }
+
+    @Test
+    fun honorsOptionsActiveAndExcludesOfSharedRules() {
+        writeRuleSamples("main", violations)
+        writeRuleSamples("test", violations.filterKeys { it == "ThrowingCast" })
+        write("src/main/kotlin/sample/Due.kt", kotlinClass("Due", "fun sample(dueLong: Long): Long = dueLong"))
+        val options =
+            """
+            conventions:
+              FullyQualifiedReference:
+                allowedReferences: ['java.util.UUID']
+              NonLocalReturn:
+                excludes: ['**/src/main/**']
+              ThrowingCast:
+                excludes: ['**/src/main/**']
+              TypeEncodedName:
+                excludes: ['**/TypeEncodedName.kt']
+                additionalSuffixes: ['long=kotlin.Long']
+            """.trimIndent() + "\n"
+        write("detekt.yml", options)
+        writeModule("kotlinLint { detektConfig.from(\"detekt.yml\") }\n")
+        val output = buildAndFail("detekt", "--continue").output
+        val findings = Regex("""(\w+)\.kt:\d+:\d+ .*\[(\w+)]""").findAll(output).map { it.groupValues.drop(1) }.toSet()
+        assertEquals(setOf(listOf("ThrowingCast", "ThrowingCast"), listOf("Due", "TypeEncodedName")), findings, output)
+
+        write("detekt.yml", options.replace("long=kotlin.Long", "long=Long"))
+        val malformed = buildAndFail("detektMain", "--stacktrace").output
+        assertTrue(malformed.contains("needs `word` or `word=qualified.Type`, not `long=Long`."), malformed)
+
+        val inactive = violations.keys.joinToString("") { "  $it:\n    active: false\n" }
+        write("detekt.yml", "conventions:\n$inactive")
+        build("detekt")
+    }
+
+    private fun writeRuleSamples(sourceSet: String, samples: Map<String, String>) = samples.forEach { (rule, function) ->
+        val imports = if (function.contains(": UUID")) "import java.util.UUID\n\n" else ""
+        write("src/$sourceSet/kotlin/sample/$rule.kt", "package sample\n\n${imports}internal class $rule {\n    $function\n}\n")
+    }
+
     private fun writeModules() {
         write(
             "build.gradle.kts",
@@ -355,6 +421,13 @@ class KotlinLintPluginTest {
         .withArguments(*arguments, "--configuration-cache")
 
     private companion object {
+        val violations = mapOf(
+            "FullyQualifiedReference" to "fun sample(): java.util.UUID = java.util.UUID.randomUUID()",
+            "NonLocalReturn" to "fun sample(ids: List<Int>): List<Int> = ids.map { if (it > 1) return emptyList() else it }",
+            "ThrowingCast" to "fun sample(id: Any): Int = id as Int",
+            "TypeEncodedName" to "fun sample(idList: List<Int>): Int = idList.size",
+        )
+
         @TempDir
         @JvmStatic
         lateinit var checkoutDir: Path

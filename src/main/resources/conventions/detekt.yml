@@ -1,5 +1,17 @@
 conventions:
   active: true
+  FullyQualifiedReference:
+    active: true
+    allowedReferences: []
+  NonLocalReturn:
+    active: true
+  ThrowingCast:
+    active: true
+    excludes: ['**/src/test/**', '**/src/*Test/**', '**/src/testFixtures/**']
+  TypeEncodedName:
+    active: true
+    additionalPrefixes: []
+    additionalSuffixes: []
 
 NoComments:
   active: false
