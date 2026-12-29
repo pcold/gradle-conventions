@@ -53,9 +53,21 @@ class CoverageThresholdsTest {
             "export default { thresholds: { lines: 80 }, coverage: { thresholds: { lines: 80 } } }",
             "export default { plugins: [budget({ thresholds: { lines: 80 } })], test: { thresholds: { lines: 80 } } }",
             "export default { test: { coverage: { lines: 80, watermarks: { thresholds: { lines: 80 } } } } }",
-            "export default { groups: [{ test: /vendor/ }, { test: 'x' }, { test: (id) => id }, { test: function (id) { return id } }] }",
+            "export default { groups: [{ name: 'vendor', test: vendorPattern }, { test: new RegExp('x') }, { test: /x/ }] }",
+            "const groups = [{ name: 'vendor', test: vendorPattern }];\nexport default defineConfig({ build: { groups } })",
+            "export default { plugins: [{ config() { return { test: shared } } }] }",
         )
         sources.forEach { assertEquals(emptyMap<String, String>(), read(it), it) }
+    }
+
+    @Test
+    fun readsDeclaredConfigurations() {
+        val sources = listOf(
+            "const config = { test: { coverage: { thresholds: { lines: 80 } } } } satisfies UserConfig;\nexport default config;",
+            "export default mergeConfig(viteConfig, defineConfig({ test: { coverage: { thresholds: { lines: 80 } } } }))",
+            "module.exports = async () => { const port = 1; return { test: { coverage: { thresholds: { lines: 80 } } } } }",
+        )
+        sources.forEach { assertEquals(mapOf("lines" to "80"), read(it), it) }
     }
 
     @Test
@@ -81,9 +93,11 @@ class CoverageThresholdsTest {
             "export default { test: { coverage: { thresholds } } }" to "must be object literals",
             "export default { test: { coverage: { thresholds: { lines: 80 }, ...shared } } }" to "must be object literals",
             "export default { test: { coverage: shared } }" to "must be object literals",
-            config("lines: 80") + "mergeConfig(base, { test: { coverage: shared } })" to "must be object literals",
-            config("lines: 80") + "mergeConfig(base, { test: { coverage: { ...shared } } })" to "must be object literals",
+            config("lines: 80") + "mergeConfig(base, { test: { coverage: shared } })" to "more than once",
+            config("lines: 80") + "mergeConfig(base, { test: { coverage: { ...shared } } })" to "more than once",
             "export default { test: mode === 'ci' ? { coverage: { thresholds: { lines: 80 } } } : {} }" to "must be object literals",
+            "const config: UserConfig = { test: shared };\nexport default config" to "must be object literals",
+            "const config = defineConfig(() => { return { test: shared } });\nmodule.exports = config" to "must be object literals",
             "export default { test }" to "must be object literals",
         )
         sources.forEach { (source, reason) ->

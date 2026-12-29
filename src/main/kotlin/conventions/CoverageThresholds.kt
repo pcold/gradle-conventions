@@ -11,22 +11,44 @@ internal object CoverageThresholds {
         """\s+|//[^\n]*|/\*[\s\S]*?\*/|"[^"\\\n]*+(?:\\[\s\S][^"\\\n]*+)*+"|'[^'\\\n]*+(?:\\[\s\S][^'\\\n]*+)*+'|""" +
             """`[^`\\]*+(?:\\[\s\S][^`\\]*+)*+`|\.\.\.|=>|\.?\d[\w.]*|[\p{L}_$][\p{L}\w$]*|[\s\S]""",
     )
-    private val unrelated = Regex("""[/'"`\d].*|true|false|function|async""", RegexOption.DOT_MATCHES_ALL)
+    private val factories = setOf("defineConfig", "mergeConfig", "defineProject")
+    private val exports = setOf("default", "exports")
+    private val declarations = setOf("const", "let", "var")
 
     fun read(source: String): Map<String, BigDecimal> {
-        val tests = objects(parse(source)).filter { node -> entries(node).any { it.key == "test" } }
-            .mapNotNull { find(it, "test") }
-            .filter { value -> value.none { it.text == "=>" } && !unrelated.matches(value.firstOrNull()?.text.orEmpty()) }
-        val coverage = tests.mapNotNull { inside(it, "coverage") }
-        val thresholds = coverage.mapNotNull { inside(it, "thresholds") }
-        val overrides = coverage.filter { it.isNotEmpty() }.mapNotNull { inside(it, "thresholds") }
-        val literals = thresholds.mapNotNull(::literal)
-        if (literals.size > 1) throw UnreadableThresholds("test.coverage.thresholds is set more than once")
-        if ((literals.isEmpty() && thresholds.isNotEmpty()) || overrides.any { literal(it) == null }) {
-            throw UnreadableThresholds("test, coverage and thresholds must be object literals without a later spread")
-        }
-        return literals.firstOrNull()?.let { limits(it, null) }.orEmpty()
+        val thresholds = objects(parse(source).children)
+            .filter { (node) -> entries(node).any { it.key == "test" } }
+            .mapNotNull { (node, exported) -> find(node, "test")?.takeIf { exported || literal(it) != null } }
+            .mapNotNull { inside(it, "coverage") }
+            .mapNotNull { inside(it, "thresholds") }
+        if (thresholds.size > 1) throw UnreadableThresholds("test.coverage.thresholds is set more than once")
+        val value = thresholds.firstOrNull() ?: return emptyMap()
+        val node = literal(value)
+            ?: throw UnreadableThresholds("test, coverage and thresholds must be object literals without a later spread")
+        return limits(node, null)
     }
+
+    private fun objects(file: List<Node>): List<Pair<Node, Boolean>> {
+        val (declared, exported) = file.indexOfFirst { it.text in exports }.let { if (it < 0) file to emptyList() else file.take(it) to file.drop(it) }
+        val names = names(exported)
+        val cuts = listOf(0) + declared.indices.filter { declared[it].text in declarations } + declared.size
+        return cuts.zipWithNext().flatMap { (from, to) ->
+            declared.subList(from, to).let { objects(it, it.getOrNull(1)?.text in names) }
+        } + objects(exported, true)
+    }
+
+    private fun objects(nodes: List<Node>, exported: Boolean): List<Pair<Node, Boolean>> =
+        nodes.flatMapIndexed { index, node ->
+            val inner = exported || nodes.getOrNull(index - 1)?.text in factories
+            when (node.text) {
+                "{" -> listOf(node to inner) + entries(node).filterNot { it.property }.flatMap { objects(it.value, inner) }
+                "(", "[" -> objects(node.children, inner)
+                else -> emptyList()
+            }
+        }
+
+    private fun names(nodes: List<Node>): Set<String> =
+        nodes.flatMap { if (it.text == "{") emptySet() else names(it.children) + it.text }.toSet()
 
     private fun limits(node: Node, glob: String?): Map<String, BigDecimal> {
         val prefix = glob?.let { "'$it' " }.orEmpty()
@@ -65,9 +87,6 @@ internal object CoverageThresholds {
     private fun literal(value: List<Node>): Node? =
         value.firstOrNull()?.takeIf { it.text == "{" && (value.size == 1 || value[1].text in setOf("as", "satisfies")) }
 
-    private fun objects(node: Node): List<Node> =
-        node.children.flatMap(::objects) + listOfNotNull(node.takeIf { it.text == "{" })
-
     private fun entries(node: Node): List<Entry> {
         val parts = node.children.fold(listOf(emptyList<Node>())) { parts, next ->
             if (next.text == ",") parts + listOf(emptyList()) else parts.dropLast(1) + listOf(parts.last() + next)
@@ -76,7 +95,7 @@ internal object CoverageThresholds {
             val first = part.first().text
             when {
                 first == "..." || first == "[" -> Entry(null, part)
-                part.getOrNull(1)?.text == ":" -> Entry(first.removeSurrounding("'").removeSurrounding("\""), part.drop(2))
+                part.getOrNull(1)?.text == ":" -> Entry(first.removeSurrounding("'").removeSurrounding("\""), part.drop(2), true)
                 else -> Entry(first, part)
             }
         }
@@ -110,7 +129,7 @@ internal object CoverageThresholds {
 
     private class Node(val text: String, val children: MutableList<Node> = mutableListOf())
 
-    private data class Entry(val key: String?, val value: List<Node>)
+    private data class Entry(val key: String?, val value: List<Node>, val property: Boolean = false)
 }
 
 internal class UnreadableThresholds(reason: String) : Exception(reason)

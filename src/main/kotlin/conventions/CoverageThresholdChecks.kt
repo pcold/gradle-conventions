@@ -25,7 +25,8 @@ internal class CoverageThresholdChecks(private val project: Project, private val
     }
 
     private fun check(name: String, file: Provider<RegularFile>, previous: Provider<RegularFile>) {
-        val main = frontend.previousCoverageConfigFile
+        val main = frontend.coverageConfigFile
+        val previousMain = frontend.previousCoverageConfigFile
         val others = frontend.coverageConfigs
         val task = project.tasks.register(name, CheckCoverageThresholdsTask::class.java) {
             group = "verification"
@@ -33,8 +34,10 @@ internal class CoverageThresholdChecks(private val project: Project, private val
             configFile.set(file)
             previousConfigFile.set(previous)
             defaultConfigFile.set(defaultFile)
-            configuredFiles.from(project.provider { others.map { it.configFile } })
-            previousFiles.from(project.provider { (others.map { it.previousConfigFile } + main).mapNotNull { it.orNull } })
+            configuredFiles.from(project.provider { others.map { it.configFile } + main })
+            previousFiles.from(project.provider { (others.map { it.previousConfigFile } + previousMain).mapNotNull { it.orNull } })
+            moduleDirectories.from(project.projectDir, frontend.directory)
+            nestedModules.from(project.provider { project.subprojects.map { it.projectDir } })
             baseRef.set(frontend.coverageBaseRef)
         }
         project.tasks.named("check").configure { dependsOn(task) }

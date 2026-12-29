@@ -14,6 +14,7 @@ import java.nio.file.Path
 import kotlin.io.path.createDirectories
 import kotlin.io.path.deleteExisting
 import kotlin.io.path.moveTo
+import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
 class CoverageThresholdChecksTest {
@@ -116,7 +117,7 @@ class CoverageThresholdChecksTest {
         file("web").createDirectories()
         file(CONFIG).moveTo(file("web/vite.config.ts"))
         configure("directory = file(\"web\")")
-        assertMessage(fail(), "web/vite.config.ts is new, but ui/vite.config.ts lost its coverage thresholds.")
+        assertMessage(fail(), "ui/vite.config.ts has landed with coverage thresholds that are no longer checked.")
         val previous = "directory = file(\"web\"); previousCoverageConfigFile = file(\"ui/vite.config.ts\")"
         configure(previous)
         runner("check").build()
@@ -140,6 +141,8 @@ class CoverageThresholdChecksTest {
         write("ui/vitest.config.ts", thresholds("lines: 80"))
         write("ui/unit.config.ts", thresholds("lines: 60"))
         assertMessage(fail(), "vitest.config.ts instead of")
+        configure("coverageConfigFile = directory.file(\"vitest.config.ts\")")
+        assertMessage(fail(), "ui/vite.config.ts has landed with coverage thresholds that are no longer checked.")
         val main = "coverageConfigFile = directory.file(\"vitest.config.ts\"); previousCoverageConfigFile = directory.file(\"vite.config.ts\")"
         val unit = "coverageConfigs.register(\"unit\") { configFile = directory.file(\"unit.config.ts\") }"
         configure("$main\n$unit")
@@ -150,6 +153,52 @@ class CoverageThresholdChecksTest {
         assertMessage(fail(), "ui/unit.config.ts: lines was lowered from 60 to 50.")
         file("ui/unit.config.ts").deleteExisting()
         assertMessage(fail(), "unit.config.ts does not exist.")
+    }
+
+    @Test
+    fun replacedConfigurationFailsWhenTheOldOrNewFileAlreadyExists() {
+        val vitest = "coverageConfigFile = directory.file(\"vitest.config.ts\")"
+        configure(vitest)
+        write(CONFIG, "export default {};\n")
+        write("ui/vitest.config.ts", thresholds("lines: 80"))
+        land()
+        file("ui/vitest.config.ts").deleteExisting()
+        configure()
+        write(CONFIG, thresholds("lines: 10"))
+        assertMessage(fail(), "ui/vitest.config.ts has landed with coverage thresholds that are no longer checked.")
+        configure("previousCoverageConfigFile = directory.file(\"vitest.config.ts\")")
+        assertMessage(fail(), "ui/vite.config.ts: lines was lowered from 80 to 10.")
+        write(CONFIG, thresholds("lines: 80"))
+        land()
+        configure(vitest)
+        write("ui/vitest.config.ts", thresholds("lines: 10"))
+        assertMessage(fail(), "ui/vite.config.ts has landed with coverage thresholds that are no longer checked.")
+    }
+
+    @Test
+    fun configurationThatVitestPrefersFails() {
+        configure("coverageConfigFile = directory.file(\"vite.config.mts\")")
+        write("ui/vite.config.mts", thresholds("lines: 80"))
+        land()
+        runner("check").build()
+        write("ui/vitest.config.ts", "export default {};\n")
+        assertMessage(fail(), "vitest.config.ts instead of")
+        file("ui/vitest.config.ts").moveTo(file(CONFIG))
+        assertMessage(fail(), "vite.config.ts instead of")
+        file(CONFIG).moveTo(file("ui/vite.config.js"))
+        runner("check").build()
+    }
+
+    @Test
+    fun configurationsOfNestedModulesBelongToThem() {
+        write("settings.gradle.kts", file("settings.gradle.kts").readText() + "\ninclude(\"admin\")\n")
+        write("admin/build.gradle.kts", file("build.gradle.kts").readText())
+        write("admin/ui/vite.config.ts", thresholds("lines: 60"))
+        write(CONFIG, thresholds("lines: 80"))
+        land()
+        runner("check", "--configuration-cache").build()
+        write("admin/ui/vite.config.ts", thresholds("lines: 50"))
+        assertMessage(fail(), "admin/ui/vite.config.ts: lines was lowered from 60 to 50.")
     }
 
     @Test

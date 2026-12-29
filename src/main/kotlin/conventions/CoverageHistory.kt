@@ -24,7 +24,8 @@ internal class CoverageHistory(private val root: File, baseRef: String) {
     private fun fixedOptions(): Array<String> =
         arrayOf("--no-replace-objects", "--git-dir=${root.resolve(".git").absolutePath}")
 
-    private companion object {
-        val vitestConfig = Regex("(vite|vitest)\\.(.+\\.)?config\\.[cm]?[jt]s")
+    companion object {
+        val lookupOrder = listOf("vitest", "vite").flatMap { name -> listOf("ts", "mts", "cts", "js", "mjs", "cjs").map { "$name.config.$it" } }
+        private val vitestConfig = Regex("(vite|vitest)\\.(.+\\.)?config\\.[cm]?[jt]s")
     }
 }

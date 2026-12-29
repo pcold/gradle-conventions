@@ -18,15 +18,15 @@ abstract class CheckCoverageThresholdsTask : DefaultTask() {
     @get:Internal abstract val defaultConfigFile: RegularFileProperty
     @get:Internal abstract val configuredFiles: ConfigurableFileCollection
     @get:Internal abstract val previousFiles: ConfigurableFileCollection
+    @get:Internal abstract val moduleDirectories: ConfigurableFileCollection
+    @get:Internal abstract val nestedModules: ConfigurableFileCollection
     @get:Internal abstract val baseRef: Property<String>
 
     @TaskAction
     fun checkThresholds() {
         val file = configFile.get().asFile
-        when {
-            file == defaultConfigFile.get().asFile -> requireNoOtherConfig(file)
-            !file.isFile -> throw GradleException("Coverage configuration $file does not exist.")
-        }
+        if (!file.isFile && file != defaultConfigFile.get().asFile) throw GradleException("Coverage configuration $file does not exist.")
+        requirePreferred(file)
         val current = readCurrent(file)
         val root = generateSequence(file.canonicalFile.parentFile) { it.parentFile }.firstOrNull { it.resolve(".git").exists() }
         if (root == null) {
@@ -40,8 +40,9 @@ abstract class CheckCoverageThresholdsTask : DefaultTask() {
         if (previous != null && sources.isEmpty()) {
             throw GradleException("Neither $path nor the previous coverage configuration $previous exists at the merge base with '${baseRef.get()}'.")
         }
-        if (sources.isEmpty()) requireNoMove(root, path, history)
-        val violations = sources.flatMap { (source, text) -> violations(path, readLanded(source, text!!), current) }.distinct()
+        val landed = sources.map { (source, text) -> readLanded(source, text!!) }
+        requireNoneReplaced(root, path, history, landed.all { it.isEmpty() })
+        val violations = landed.flatMap { violations(path, it, current) }.distinct()
         if (violations.isNotEmpty()) {
             throw GradleException(violations.joinToString("\n", prefix = "Coverage thresholds must not be lowered or removed:\n"))
         }
@@ -75,20 +76,28 @@ abstract class CheckCoverageThresholdsTask : DefaultTask() {
     private fun lowered(old: BigDecimal, new: BigDecimal): Boolean =
         if (old.signum() != 0 && (old.signum() < 0) != (new.signum() < 0)) new < BigDecimal(100) else old.signum() != 0 && new < old
 
-    private fun requireNoOtherConfig(file: File) {
-        val names = if (file.isFile) Regex("vitest\\.config\\.[cm]?[jt]s") else Regex("(vite|vitest)\\.config\\.[cm]?[jt]s")
-        val other = file.parentFile.listFiles().orEmpty().sorted().firstOrNull { names.matches(it.name) && it !in configuredFiles.files }
-            ?: return
-        throw GradleException("Vitest can read $other instead of $file. Set frontend.coverageConfigFile or add it to frontend.coverageConfigs.")
+    private fun requirePreferred(file: File) {
+        val index = CoverageHistory.lookupOrder.indexOf(file.name)
+        if (index < 0) return
+        val preferred = CoverageHistory.lookupOrder.take(if (file.isFile) index else CoverageHistory.lookupOrder.size)
+            .map(file::resolveSibling).firstOrNull { it.isFile && it !in configuredFiles.files } ?: return
+        throw GradleException("Vitest reads $preferred instead of $file. Set frontend.coverageConfigFile or add it to frontend.coverageConfigs.")
     }
 
-    private fun requireNoMove(root: File, path: String, history: CoverageHistory) {
-        val claimed = previousFiles.files.map { path(root, it) }
-        val moved = (history.vitestConfigs() - claimed).firstOrNull { candidate ->
+    private fun requireNoneReplaced(root: File, path: String, history: CoverageHistory, introduced: Boolean) {
+        val known = (configuredFiles + previousFiles).files.filter { it.canonicalFile.startsWith(root) }.map { path(root, it) }
+        val owned = moduleDirectories.files.map { it.canonicalFile }
+        val nested = nestedModules.files.map { it.canonicalFile }
+        val replaced = (history.vitestConfigs() - known).firstOrNull { candidate ->
             val file = root.resolve(candidate)
-            readLanded(candidate, history.source(candidate)!!).isNotEmpty() && (!file.isFile || readCurrent(file).isEmpty())
+            val inModule = owned.any(file::startsWith) && nested.none(file::startsWith)
+            (inModule || introduced) && readLanded(candidate, history.source(candidate)!!).isNotEmpty() &&
+                (inModule || !file.isFile || readCurrent(file).isEmpty())
         } ?: return
-        throw GradleException("$path is new, but $moved lost its coverage thresholds. Set the previous coverage configuration file of $path to $moved.")
+        throw GradleException(
+            "$replaced has landed with coverage thresholds that are no longer checked. Set the previous coverage configuration " +
+                "file of $path to it, or add it to frontend.coverageConfigs if both are in use.",
+        )
     }
 
     private fun path(root: File, file: File): String {
