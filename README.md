@@ -45,7 +45,7 @@ Apply `conventions.frontend` next to `alias(conventions.plugins.node.gradle)` fo
 | `extraInputs` | empty; files or file trees that every script reads |
 | `ignoredFiles` | `.eslintcache`; names of files that scripts write directly into the front-end directory |
 | `build`, `test`, `lint`, `formatCheck` | `script` is `build`, `test:coverage`, `lint` or `format:check`; `inputs` is empty |
-| `outputDir` | `dist` in the front-end directory |
+| `outputDir` | `dist` in the front-end directory; `uiBuild` clears it before the script runs |
 | `resourcePath` | unset; set it to bundle `outputDir` into the main resources under that path |
 | `lcovReport` | `coverage/lcov.info` in the front-end directory; `uiTest` fails if the script does not write it |
 | `additionalTestOutputs` | empty; other directories the tests write, such as `ui/test-report` |

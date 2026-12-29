@@ -193,6 +193,26 @@ class FrontendPluginTest {
     }
 
     @Test
+    fun clearsEarlierBundleBeforeBuilding() {
+        build("uiBuild")
+        write("ui/dist/stale.js", "stale\n")
+        write("ui/eslint.config.js", "\n")
+        build("uiBuild").assertOutcome("uiBuild", TaskOutcome.SUCCESS)
+        assertFalse(projectDir.resolve("ui/dist/stale.js").exists())
+        assertTrue(projectDir.resolve("ui/dist/greeting.js").exists())
+    }
+
+    @Test
+    fun refusesToClearInputs() {
+        listOf("directory", "directory.dir(\"src\")").forEach { output ->
+            writeBuild("frontend { outputDir = $output }")
+            val result = buildAndFail("uiBuild")
+            assertTrue(result.output.contains("contains inputs of uiBuild."), result.output)
+            assertTrue(projectDir.resolve("ui/src/greeting.js").exists())
+        }
+    }
+
+    @Test
     fun reinstallsAfterInstallInputChange() {
         writeBuild("frontend { installInputs.from(\"ui/patches\") }")
         write("ui/patches/fix.patch", "first\n")

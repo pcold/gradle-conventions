@@ -6,6 +6,7 @@ import org.gradle.api.Task
 import org.gradle.api.file.Directory
 import org.gradle.api.file.FileCollection
 import org.gradle.api.file.FileSystemLocation
+import org.gradle.api.file.FileSystemOperations
 import org.gradle.api.file.RegularFile
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.ListProperty
@@ -14,7 +15,12 @@ import org.gradle.api.tasks.TaskProvider
 import org.gradle.kotlin.dsl.withGroovyBuilder
 import org.gradle.language.jvm.tasks.ProcessResources
 
-internal class FrontendTasks(private val project: Project, private val frontend: FrontendExtension, nodePlugin: String) {
+internal class FrontendTasks(
+    private val project: Project,
+    private val frontend: FrontendExtension,
+    private val fileOperations: FileSystemOperations,
+    nodePlugin: String,
+) {
     private val prefix = FrontendTaskNames.claimPrefix(project)
     private val npmTask = project.plugins.getPlugin(nodePlugin).javaClass.classLoader
         .loadClass("com.github.gradle.node.npm.task.NpmTask")
@@ -96,14 +102,17 @@ internal class FrontendTasks(private val project: Project, private val frontend:
             .filter { it.name !in ignored.get() && it.extension != "tsbuildinfo" && it != report.get().asFile }
 
     private fun requireWritten(task: Task, output: Provider<out FileSystemLocation>, setting: String) {
-        val started = project.layout.buildDirectory.file("tmp/${task.name}/started")
+        val files = fileOperations
         task.doFirst {
-            started.get().asFile.apply { parentFile.mkdirs() }.writeText("")
+            val location = output.get().asFile
+            if (inputs.files.any { it.startsWith(location) }) {
+                throw GradleException("$location contains inputs of $name. Set frontend.$setting to a path that holds only output.")
+            }
+            files.delete { delete(location) }
         }
         task.doLast {
-            val start = started.get().asFile.lastModified()
             val location = output.get().asFile
-            if (location.walk().none { it.isFile && it.lastModified() >= start }) {
+            if (location.walk().none { it.isFile }) {
                 throw GradleException("$name did not write $location. Set frontend.$setting to the path the script writes.")
             }
         }

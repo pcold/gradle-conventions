@@ -2,9 +2,11 @@ package conventions
 
 import org.gradle.api.GradleException
 import org.gradle.api.Project
+import org.gradle.api.file.FileSystemOperations
 import java.lang.module.ModuleDescriptor.Version
+import javax.inject.Inject
 
-class FrontendPlugin : ConventionPlugin() {
+class FrontendPlugin @Inject constructor(private val fileOperations: FileSystemOperations) : ConventionPlugin() {
     override fun applyConvention(project: Project) {
         val catalog = SharedCatalog.of(project)
         val floors = catalog.versionAliases
@@ -31,7 +33,7 @@ class FrontendPlugin : ConventionPlugin() {
                 set(frontend.nodeVersion)
                 disallowChanges()
             }
-            FrontendTasks(project, frontend, NODE_PLUGIN).register()
+            FrontendTasks(project, frontend, fileOperations, NODE_PLUGIN).register()
         }
         project.afterEvaluate {
             if (!pluginManager.hasPlugin(NODE_PLUGIN)) {
