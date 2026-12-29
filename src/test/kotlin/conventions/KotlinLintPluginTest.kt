@@ -311,7 +311,7 @@ class KotlinLintPluginTest {
         write("src/main/kotlin/sample/Dropping.kt", catching("Dropping", "log.warn { \"failed\" }"))
         write("src/main/kotlin/sample/Waived.kt", kotlinClass("Waived", "@Suppress(\"VarInProduction\")\n    var count: Int = 0"))
         write("src/main/kotlin/sample/WaivedFile.kt", "@file:Suppress(\"all\")\n\n" + kotlinClass("WaivedFile", "var count: Int = 0"))
-        val failed = buildAndFail("check", "--continue")
+        val failed = buildAndFail("[VarInProduction]", "check", "--continue")
         assertEquals(TaskOutcome.SUCCESS, failed.task(":noComments")!!.outcome, failed.output)
         val expected = setOf(
             "Counter" to "VarInProduction",
@@ -367,24 +367,24 @@ class KotlinLintPluginTest {
         shared.keys.forEach { disabled ->
             write("detekt.yml", "conventions:\n  $disabled:\n    active: false\n")
             val remaining = (shared - disabled).flatMap { (rule, files) -> files.map { it to rule } }.toSet()
-            val failed = buildAndFail("detekt")
+            val failed = buildAndFail("[${(shared.keys - disabled).first()}]", "detekt")
             assertEquals(remaining, findings(failed), failed.output)
         }
 
         fun moneyFiles(options: String): Set<String> {
             write("detekt.yml", "conventions:\n  MoneyAsBinaryFloat:\n    $options\n")
-            return findings(buildAndFail("detekt")).filter { it.second == "MoneyAsBinaryFloat" }.map { it.first }.toSet()
+            return findings(buildAndFail("[MoneyAsBinaryFloat]", "detekt")).filter { it.second == "MoneyAsBinaryFloat" }.map { it.first }.toSet()
         }
         assertEquals(setOf("Invoice", "Payroll"), moneyFiles("additionalMoneyTokens: ['payout']"))
         assertEquals(setOf("Bonus"), moneyFiles("moneyTokens: ['bonus']"))
 
         write("detekt.yml", "conventions:\n  ForbiddenSuppress/Waiver:\n    additionalRuleSetIds: ['libraries', 'style']\n")
         write("src/main/kotlin/sample/Alias.kt", kotlinClass("Alias", "@Suppress(\"unused\")\n    private val hidden: Int = 0"))
-        val waivers = findings(buildAndFail("detekt")).filter { it.second == "ForbiddenSuppress/Waiver" }.map { it.first }.toSet()
+        val waivers = findings(buildAndFail("[ForbiddenSuppress/Waiver]", "detekt"))
+            .filter { it.second == "ForbiddenSuppress/Waiver" }.map { it.first }.toSet()
         assertEquals(setOf("Waived", "Library", "Style", "Alias"), waivers)
         write("detekt.yml", "conventions:\n  ForbiddenSuppress/Waiver:\n    additionalRuleSetIds: ['missing']\n")
-        val unknown = buildAndFail("detektMain", "--stacktrace").output
-        assertTrue(unknown.contains("Waiver found no rule set `missing` from additionalRuleSetIds"), unknown)
+        buildAndFail("Waiver found no rule set `missing` from additionalRuleSetIds", "detektMain")
     }
 
     @Test
