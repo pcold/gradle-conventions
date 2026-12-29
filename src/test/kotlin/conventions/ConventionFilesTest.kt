@@ -9,7 +9,9 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
+import kotlin.io.path.createDirectories
 import kotlin.io.path.deleteExisting
+import kotlin.io.path.moveTo
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
@@ -70,6 +72,19 @@ class ConventionFilesTest {
     fun failsForDescriptorWithoutDoc() {
         doc("placeholder").deleteExisting()
         failsCheck("conventions.placeholder has no docs/conventions/conventions.placeholder.md.")
+    }
+
+    @Test
+    fun failsForDocInSubdirectory() {
+        val nested = producer.resolve("docs/conventions/nested").createDirectories()
+        doc("placeholder").moveTo(nested.resolve("conventions.placeholder.md"))
+        failsCheck("conventions.placeholder has no docs/conventions/conventions.placeholder.md.")
+    }
+
+    @Test
+    fun failsForDocWithoutDescriptor() {
+        doc("removed").writeText("Apply `conventions.removed`.\n")
+        failsCheck("docs/conventions/conventions.removed.md has no descriptor in src/main/plugins.")
     }
 
     @Test

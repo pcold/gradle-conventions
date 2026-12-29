@@ -114,13 +114,14 @@ abstract class CheckConventionFiles : DefaultTask() {
     fun check() {
         val declared = descriptors.get()
         val implemented = pluginClasses()
-        val documented = docs.files.map { it.name }.toSet()
+        val documented = docs.files.map { it.nameWithoutExtension }.toSet()
         val current = readme.get().asFile.readText()
         val problems = (implemented - declared.values.toSet()).map { "$it has no descriptor in src/main/plugins." } +
             declared.filterValues { it !in implemented }.map { (id, name) ->
                 "src/main/plugins/$id.properties names '$name', which is not a plugin class."
             } +
-            declared.keys.filterNot { "$it.md" in documented }.map { "$it has no docs/conventions/$it.md." } +
+            (declared.keys - documented).map { "$it has no docs/conventions/$it.md." } +
+            (documented - declared.keys).map { "docs/conventions/$it.md has no descriptor in src/main/plugins." } +
             listOf("The index in README.md is stale. Run ./gradlew updateConventionIndex.")
                 .filter { ConventionIndex.update(current, declared.keys) != current }
         if (problems.isNotEmpty()) throw GradleException(problems.joinToString("\n"))
@@ -155,7 +156,7 @@ val checkConventionFiles = tasks.register<CheckConventionFiles>("checkConvention
     mustRunAfter(updateConventionIndex)
     descriptors = conventionPlugins
     readme = file("README.md")
-    docs.from(fileTree("docs/conventions"))
+    docs.from(fileTree("docs/conventions") { include("*.md") })
     classes.from(sourceSets.main.map { it.output.classesDirs })
     libraries.from(configurations.compileClasspath)
     outputs.upToDateWhen { true }
