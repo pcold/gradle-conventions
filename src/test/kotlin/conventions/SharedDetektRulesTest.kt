@@ -1,0 +1,446 @@
+package conventions
+
+import org.gradle.testkit.runner.GradleRunner
+import org.gradle.testkit.runner.TaskOutcome
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeAll
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Path
+import kotlin.io.path.createDirectories
+import kotlin.io.path.readText
+import kotlin.io.path.writeText
+
+class SharedDetektRulesTest {
+    @TempDir
+    lateinit var projectDir: Path
+
+    @BeforeEach
+    fun writeBuild() {
+        write("gradle.properties", "conventions.version=0.1.0\norg.gradle.jvmargs=-Xmx2g\n")
+        writeSettings(checkout)
+        writeModule()
+        write("src/main/kotlin/sample/Compliant.kt", compliant)
+    }
+
+    @Test
+    fun passesCompliantCode() {
+        write("src/test/kotlin/sample/TestOnly.kt", testOnly)
+        val result = runner("detekt").build()
+        listOf(":detektMain", ":detektTest").forEach { assertEquals(TaskOutcome.SUCCESS, result.task(it)!!.outcome, result.output) }
+        assertTrue(runner("detekt").build().output.contains("Configuration cache entry reused."))
+    }
+
+    @Test
+    fun reportsEveryForbiddenImport() {
+        writeForbiddenImports()
+        assertEquals(forbiddenImports, forbidden("import"))
+
+        writeModule("enableKtorRules = false")
+        assertEquals(forbiddenImports.filterNot { it.first == "ktor" }.toSet(), forbidden("import"))
+    }
+
+    @Test
+    fun reportsEveryForbiddenMethodCall() {
+        write("src/main/kotlin/sample/Calls.kt", calls)
+        write("src/main/kotlin/sample/Transactions.kt", transactions)
+        assertEquals(forbiddenCalls + forbiddenTransactions, forbidden("method"))
+
+        writeModule("enableJooqRules = false")
+        assertEquals(forbiddenCalls, forbidden("method"))
+    }
+
+    @Test
+    fun reportsGeneralRules() {
+        write("src/main/kotlin/sample/Violations.kt", violations)
+        write("src/test/kotlin/sample/NotNull.kt", "package sample\n\nclass NotNull {\n    fun size(value: String?): Int = value!!.length\n}\n")
+        val expected = setOf(
+            "CanBeNonNullable", "CouldBeSequence", "DataClassShouldBeImmutable", "ElseCaseInsteadOfExhaustiveWhen",
+            "ForbiddenAnnotation/java", "ForbiddenAnnotation/throws", "GlobalCoroutineUsage", "InjectDispatcher", "LateinitUsage",
+            "LibraryCodeMustSpecifyReturnType", "LongMethod", "LongParameterList", "MultilineLambdaItParameter",
+            "SuspendFunSwallowedCancellation", "TooGenericExceptionCaught", "UnnecessaryLet", "UnsafeCallOnNullableType", "UseDataClass",
+        )
+        val output = runner("detekt", "--continue").buildAndFail().output
+        assertEquals(expected, ids(output).filterNot { it.startsWith("ForbiddenMethodCall") }.toSet(), output)
+    }
+
+    @Test
+    fun overlayExtendsAndRelaxesSharedRules() {
+        writeForbiddenImports()
+        write("src/main/kotlin/sample/Calls.kt", calls)
+        write("src/main/kotlin/sample/Violations.kt", violations)
+        write("src/main/kotlin/sample/Added.kt", added)
+        write("src/test/kotlin/sample/Large.kt", large)
+        write("detekt.yml", overlay)
+        assertTrue("LargeClass" in ids(runner("detekt", "--continue").buildAndFail().output))
+
+        writeModule("detektConfig.from(\"detekt.yml\")")
+        val output = runner("detekt", "--continue").buildAndFail().output
+        assertEquals(forbiddenImports.filterNot { it.first == "arrow" }.toSet() + ("local" to "java.util.Vector"), forbidden("import", output))
+        assertEquals(forbiddenCalls + ("local" to "kotlin.io.println"), forbidden("method", output))
+        assertTrue(output.contains("The annotation `kotlin.Deprecated` has been forbidden: Delete it. [ForbiddenAnnotation/local]"), output)
+        assertTrue(output.contains("Dispatcher IO is used without dependency injection."), output)
+        val relaxed = setOf("LargeClass", "LateinitUsage", "LongMethod")
+        assertEquals(emptySet<String>(), ids(output).intersect(relaxed), output)
+        assertTrue(ids(output).containsAll(setOf("ForbiddenAnnotation/java", "ForbiddenAnnotation/throws")), output)
+    }
+
+    @Test
+    fun failsWhenBundledConfigNamesUnloadedRules() {
+        val checkouts = ProducerCheckout(projectDir)
+        val broken = checkouts.clone(checkout, "0.1.0", projectDir.resolve("broken/gradle-conventions"))
+        val config = broken.resolve("src/main/resources/conventions/detekt.yml")
+        config.writeText(config.readText().replace("ForbiddenImport/arrow:", "ForbiddenImports/arrow:") + "\nunloaded:\n  active: true\n")
+        checkouts.git(broken, "tag", "-d", "0.1.0")
+        checkouts.commitAndTag(broken, "0.1.0")
+        writeSettings(broken)
+        val output = runner("check", "--continue").buildAndFail().output
+        listOf("unloaded", "style>ForbiddenImports/arrow").forEach {
+            assertTrue(output.contains("Property '$it' is misspelled or does not exist."), output)
+        }
+    }
+
+    private fun forbidden(kind: String, output: String = runner("detekt", "--continue").buildAndFail().output): Set<Pair<String, String>> =
+        Regex("The $kind `(\\S+)` has been forbidden: .+ \\[Forbidden\\w+/(\\w+)]").findAll(output)
+            .map { it.groupValues[2] to it.groupValues[1] }.toSet()
+
+    private fun ids(output: String): Set<String> =
+        Regex("\\.kt:\\d+:\\d+ .* \\[([\\w/]+)]").findAll(output).map { it.groupValues[1] }.toSet()
+
+    private fun writeForbiddenImports() {
+        val stubs = forbiddenImports.map { it.second }.filter { it.endsWith(".Stub") }
+        stubs.forEach {
+            val type = it.removeSuffix(".Stub")
+            write("src/main/java/${type.replace('.', '/')}/Stub.java", "package $type;\n\npublic class Stub {}\n")
+        }
+        val assertions = "package org.junit.jupiter.api;\n\npublic class Assertions {\n    public static void fail() {}\n}\n"
+        write("src/main/java/org/junit/jupiter/api/Assertions.java", assertions)
+        val imports = forbiddenImports.withIndex().joinToString("\n") { (index, entry) -> "import ${entry.second} as Name$index" }
+        write("src/main/kotlin/sample/Imports.kt", "package sample\n\n$imports\n\nclass Imports\n")
+    }
+
+    private fun writeSettings(plugins: Path) {
+        write(
+            "settings.gradle.kts",
+            """
+            pluginManagement { includeBuild("$plugins") }
+
+            plugins {
+                id("conventions.settings")
+                id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
+            }
+
+            dependencyResolutionManagement { repositories { mavenCentral() } }
+            """.trimIndent(),
+        )
+    }
+
+    private fun writeModule(lint: String = "") {
+        write(
+            "build.gradle.kts",
+            """
+            plugins {
+                alias(conventions.plugins.kotlin.jvm)
+                alias(conventions.plugins.detekt)
+                alias(conventions.plugins.ktlint)
+                id("conventions.kotlin-jvm")
+                id("conventions.kotlin-lint")
+            }
+
+            dependencies {
+                implementation(conventions.jooq)
+                implementation(conventions.kotest.assertions.core)
+                implementation(conventions.kotlinx.coroutines.core)
+            }
+
+            kotlinLint { $lint }
+            """.trimIndent(),
+        )
+    }
+
+    private fun write(path: String, text: String) {
+        val file = projectDir.resolve(path)
+        file.parent.createDirectories()
+        file.writeText(text)
+    }
+
+    private fun runner(vararg arguments: String): GradleRunner = GradleRunner.create()
+        .withProjectDir(projectDir.toFile())
+        .withArguments(*arguments, "--configuration-cache")
+
+    private companion object {
+        @TempDir
+        @JvmStatic
+        lateinit var checkoutDir: Path
+
+        lateinit var checkout: Path
+
+        @BeforeAll
+        @JvmStatic
+        fun checkOutPlugins() {
+            val checkouts = ProducerCheckout(checkoutDir)
+            checkout = checkouts.clone(checkouts.tagged("0.1.0"), "0.1.0", checkoutDir.resolve("gradle-conventions"))
+        }
+
+        val forbiddenImports = setOf(
+            "spring" to "org.springframework.stereotype.Stub",
+            "jackson" to "com.fasterxml.jackson.databind.Stub",
+            "jackson" to "tools.jackson.databind.Stub",
+            "arrow" to "arrow.core.Stub",
+            "jpa" to "javax.persistence.Stub",
+            "jpa" to "jakarta.persistence.Stub",
+            "koin" to "org.koin.core.Stub",
+            "kodein" to "org.kodein.di.Stub",
+            "dagger" to "dagger.hilt.Stub",
+            "dagger" to "com.google.dagger.hilt.Stub",
+            "inject" to "com.google.inject.Stub",
+            "inject" to "javax.inject.Stub",
+            "inject" to "jakarta.inject.Stub",
+            "assertions" to "org.junit.jupiter.api.Assertions.fail",
+            "assertions" to "kotlin.test.Stub",
+            "assertions" to "org.assertj.core.api.Stub",
+            "reflection" to "kotlin.reflect.full.Stub",
+            "reflection" to "kotlin.reflect.jvm.Stub",
+            "reflection" to "java.lang.reflect.Method",
+            "concurrency" to "java.util.concurrent.CompletableFuture",
+            "concurrency" to "java.util.concurrent.Executors",
+            "ktor" to "io.ktor.serialization.gson.Stub",
+            "ktor" to "io.ktor.serialization.jackson.Stub",
+            "ktor" to "io.ktor.serialization.jackson3.Stub",
+            "ktor" to "io.ktor.server.plugins.di.Stub",
+        )
+
+        val forbiddenCalls = setOf(
+            "runBlocking" to "kotlinx.coroutines.runBlocking",
+            "runCatching" to "kotlin.runCatching",
+            "concurrency" to "kotlin.concurrent.thread",
+            "concurrency" to "kotlinx.coroutines.CoroutineScope",
+            "elements" to "kotlin.collections.first",
+            "elements" to "kotlin.collections.single",
+            "elements" to "kotlin.sequences.first",
+            "elements" to "kotlin.sequences.single",
+        )
+
+        val forbiddenTransactions = setOf(
+            "jooq" to "org.jooq.DSLContext.transaction",
+            "jooq" to "org.jooq.DSLContext.transactionResult",
+            "jooq" to "org.jooq.DSLContext.transactionAsync",
+            "jooq" to "org.jooq.DSLContext.transactionResultAsync",
+            "jooq" to "org.jooq.DSLContext.transactionPublisher",
+            "jooq" to "org.jooq.DSLContext.startTransaction",
+            "jooq" to "org.jooq.impl.DSL.startTransaction",
+        )
+
+        val compliant =
+            """
+            package sample
+
+            import io.kotest.matchers.nulls.shouldNotBeNull
+            import java.lang.reflect.Type
+            import kotlinx.coroutines.Dispatchers
+            import kotlinx.coroutines.coroutineScope
+            import kotlinx.coroutines.launch
+            import kotlinx.coroutines.runBlocking
+            import kotlinx.coroutines.withContext
+
+            class Compliant(private val type: Type, private val handler: (() -> Unit)?) {
+                fun name(): String = type.typeName
+
+                fun assertHandler() {
+                    handler.shouldNotBeNull()
+                }
+
+                fun head(values: List<Int>): Int? = values.firstOrNull()
+
+                @Suppress("ForbiddenMethodCall/runBlocking")
+                fun block(): Unit = runBlocking { }
+
+                suspend fun read(path: java.nio.file.Path): String = withContext(Dispatchers.IO) { path.toFile().readText() }
+
+                suspend fun run(action: suspend () -> Unit) {
+                    coroutineScope { launch { action() } }
+                }
+            }
+            """.trimIndent() + "\n"
+
+        val testOnly =
+            """
+            package sample
+
+            import java.lang.reflect.Method
+            import java.util.concurrent.CompletableFuture
+            import java.util.concurrent.Executors
+            import kotlinx.coroutines.runBlocking
+
+            class TestOnly {
+                fun first(values: List<Int>): Int = runBlocking { values.first() }
+
+                fun methods(): List<Method> = TestOnly::class.java.methods.toList()
+
+                fun future(): CompletableFuture<Int> = CompletableFuture.supplyAsync({ 1 }, Executors.newSingleThreadExecutor())
+            }
+            """.trimIndent() + "\n"
+
+        val calls =
+            """
+            package sample
+
+            import kotlinx.coroutines.CoroutineScope
+            import kotlinx.coroutines.runBlocking
+            import kotlin.concurrent.thread
+            import kotlin.coroutines.CoroutineContext
+
+            class Calls {
+                fun block(): Unit = runBlocking { }
+
+                fun attempt(): Result<Int> = runCatching { 1 }
+
+                fun start(): Thread = thread { }
+
+                fun scope(context: CoroutineContext): CoroutineScope = CoroutineScope(context)
+
+                fun elements(list: List<Int>, sequence: Sequence<Int>): List<Int> =
+                    listOf(list.first(), list.single(), sequence.first(), sequence.single())
+            }
+            """.trimIndent() + "\n"
+
+        val transactions =
+            """
+            package sample
+
+            import org.jooq.DSLContext
+            import org.jooq.Publisher
+            import org.jooq.RowCountQuery
+            import org.jooq.impl.DSL
+            import java.util.concurrent.CompletionStage
+
+            class Transactions(private val dsl: DSLContext) {
+                fun run(): Unit = dsl.transaction { _ -> }
+
+                fun result(): Int = dsl.transactionResult { _ -> 1 }
+
+                fun runAsync(): CompletionStage<Void> = dsl.transactionAsync { _ -> }
+
+                fun resultAsync(): CompletionStage<Int> = dsl.transactionResultAsync { _ -> 1 }
+
+                fun publish(publisher: Publisher<Int>): Publisher<Int> = dsl.transactionPublisher { _ -> publisher }
+
+                fun start(): List<RowCountQuery> = listOf(dsl.startTransaction(), DSL.startTransaction())
+            }
+            """.trimIndent() + "\n"
+
+        val added =
+            """
+            package sample
+
+            import java.util.Vector
+            import kotlinx.coroutines.Dispatchers
+            import kotlinx.coroutines.withContext
+
+            @Deprecated("old")
+            class Added(private val values: Vector<Int>) {
+                suspend fun print() {
+                    withContext(Dispatchers.IO) { println(values) }
+                }
+            }
+            """.trimIndent() + "\n"
+
+        val violations =
+            """
+            package sample
+
+            import kotlinx.coroutines.Dispatchers
+            import kotlinx.coroutines.GlobalScope
+            import kotlinx.coroutines.delay
+            import kotlinx.coroutines.launch
+            import kotlinx.coroutines.withContext
+            import java.io.IOException
+
+            enum class Level { LOW, HIGH }
+
+            data class Mutable(var value: Int)
+
+            class Holder(val value: Int)
+
+            @java.lang.Deprecated
+            class Violations {
+                lateinit var name: String
+
+                fun inferred() = System.nanoTime()
+
+                fun launchGlobally() {
+                    GlobalScope.launch { delay(1) }
+                }
+
+                suspend fun compute(): Int = withContext(Dispatchers.Default) { 1 }
+
+                suspend fun swallow(): Result<Unit> = runCatching { delay(1) }
+
+                @Throws(IOException::class)
+                fun read(): Int = System.`in`.read()
+
+                fun attempt(action: () -> Unit): Boolean =
+                    try {
+                        action()
+                        true
+                    } catch (failure: Exception) {
+                        throw IllegalStateException("failed", failure)
+                    }
+
+                fun label(level: Level): String =
+                    when (level) {
+                        Level.LOW -> "low"
+                        else -> "high"
+                    }
+
+                fun chain(values: List<Int>): List<Int> = values.map { -it }.filter { it > 1 }.map { -it }.filter { it < 9 }
+
+                fun text(value: Int): String = value.let { it.toString() }
+
+                fun lines(values: List<Int>): List<Int> =
+                    values.map {
+                        val next = it + 1
+                        next * 2
+                    }
+
+                fun many(${('a'..'l').joinToString { "$it: Int" }}): Int =
+                    ${('a'..'l').joinToString(" + ")}
+
+                fun long() {
+            ${(1..51).joinToString("\n") { "        println($it)" }.prependIndent("            ").trimIndent().prependIndent("        ")}
+                }
+            }
+            """.trimIndent() + "\n"
+
+        val large = "package sample\n\nclass Large {\n" + (1..601).joinToString("") { "    val value$it: Int = $it\n" } + "}\n"
+
+        val overlay =
+            """
+            complexity:
+              LargeClass:
+                excludes: ['**/test/**']
+              LongMethod:
+                allowedLines: 60
+            coroutines:
+              InjectDispatcher:
+                dispatcherNames: [IO]
+            potential-bugs:
+              LateinitUsage:
+                active: false
+            style:
+              ForbiddenAnnotation/local:
+                active: true
+                annotations: [{ value: kotlin.Deprecated, reason: Delete it. }]
+              ForbiddenImport/arrow:
+                active: false
+              ForbiddenImport/local:
+                active: true
+                forbiddenImports: [{ value: java.util.Vector, reason: Use a list. }]
+              ForbiddenMethodCall/local:
+                active: true
+                methods: [{ value: kotlin.io.println, reason: Use a logger. }]
+            """.trimIndent() + "\n"
+    }
+}

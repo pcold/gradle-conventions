@@ -62,6 +62,8 @@ private class KotlinLint(private val project: Project) {
                 .map { it.member<String>("target") },
         )
         lint.baseline.convention(project.layout.projectDirectory.file("detekt-baseline.xml"))
+        lint.enableKtorRules.convention(true)
+        lint.enableJooqRules.convention(true)
         lint.testDependsOnDetekt.convention(true)
         lint.testDependsOnKtlint.convention(true)
         configureDetekt()
@@ -76,10 +78,13 @@ private class KotlinLint(private val project: Project) {
     private fun configureDetekt() {
         val sharedConfig = project.layout.buildDirectory.file("conventions/detekt.yml")
         val generate = project.tasks.register("generateDetektConfig") {
-            val content = KotlinLintPlugin::class.java.getResource("/conventions/detekt.yml")!!.readText()
+            val template = KotlinLintPlugin::class.java.getResource("/conventions/detekt.yml")!!.readText()
+            val content = lint.enableKtorRules.zip(lint.enableJooqRules) { ktor, jooq ->
+                template.replace("enableKtorRules", "$ktor").replace("enableJooqRules", "$jooq")
+            }
             inputs.property("content", content)
             outputs.file(sharedConfig)
-            doLast { sharedConfig.get().asFile.writeText(content) }
+            doLast { sharedConfig.get().asFile.writeText(content.get()) }
         }
         val detekt = project.extensions.getByName("detekt")
         val config = detekt.member<ConfigurableFileCollection>("config")
