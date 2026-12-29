@@ -95,6 +95,10 @@ gradlePlugin {
         id = "conventions.kotlin-jvm"
         implementationClass = "conventions.KotlinJvmPlugin"
     }
+    plugins.register("application") {
+        id = "conventions.application"
+        implementationClass = "conventions.ApplicationPlugin"
+    }
     plugins.register("testing") {
         id = "conventions.testing"
         implementationClass = "conventions.TestingPlugin"
