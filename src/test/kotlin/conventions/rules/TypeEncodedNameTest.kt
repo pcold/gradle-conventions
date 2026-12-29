@@ -18,6 +18,8 @@ class TypeEncodedNameTest {
             "val EMPLOYEE_LIST = listOf(1)",
             "val employeeSSNList = listOf(1)",
             "val employéList = listOf(1)",
+            "val 顧客List = listOf(1)",
+            "val id2List = listOf(1)",
             "val _employeeList = listOf(1)",
             "val lstEmployee = listOf(1)",
             "val rateMap = mapOf(1 to 2)",

@@ -43,7 +43,7 @@ class TypeEncodedName(config: Config) :
 
 private class Affix(val words: List<String>, val describes: KaSession.(KaType) -> Boolean)
 
-private val wordBoundary = Regex("""_|(?<=[\p{Ll}\d])(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}\p{Ll})""")
+private val wordBoundary = Regex("""_|(?<=\P{Lu})(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}\p{Ll})""")
 
 private val affixFormat = Regex("""(?U)\p{L}\w*(=\w+(\.\w+)+)?""")
 
