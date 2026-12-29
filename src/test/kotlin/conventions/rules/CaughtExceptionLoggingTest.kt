@@ -37,7 +37,9 @@ class CaughtExceptionLoggingTest {
             "kotlinLog.atWarn { cause = e }",
             "kotlinLog.atWarn { this.cause = e }",
             "kotlinLog.at(Level.WARN) { cause = e }",
+            "kotlinLog.at(marker = \"audit\", level = Level.WARN) { cause = e }",
             "kotlinLog.catching(e)",
+            "println(kotlinLog.throwing(e))",
             "slf4j.warn(\"failed\", e)",
             "slf4j.warn(\"{} failed\", \"id\", e)",
             "slf4j.atLevel(Level.ERROR).setCause(e).log(\"failed\")",
@@ -91,8 +93,8 @@ class CaughtExceptionLoggingTest {
             "package io.github.oshai.kotlinlogging\n\nclass Event { var cause: Throwable? = null }\ninterface KLogger {\n" +
                 "    fun debug(failure: Throwable?, message: () -> Any?)\n    fun warn(message: () -> Any?)\n" +
                 "    fun warn(failure: Throwable?, message: () -> Any?)\n    fun error(failure: Throwable?, message: () -> Any?)\n" +
-                "    fun atWarn(block: Event.() -> Unit)\n    fun at(level: Any, block: Event.() -> Unit)\n" +
-                "    fun info(message: () -> Any?)\n    fun catching(failure: Throwable)\n}\n"
+                "    fun atWarn(block: Event.() -> Unit)\n    fun at(level: Any, marker: Any? = null, block: Event.() -> Unit)\n" +
+                "    fun info(message: () -> Any?)\n    fun catching(failure: Throwable)\n    fun throwing(failure: Throwable): Throwable\n}\n"
 
         const val SLF4J =
             "package org.slf4j\n\ninterface Builder {\n    fun setCause(failure: Throwable): Builder\n    fun log(message: String)\n}\n" +

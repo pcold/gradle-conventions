@@ -65,8 +65,11 @@ private fun KtElement.runsIn(catchClause: KtCatchClause): Boolean = catchClause 
 }
 
 private fun KtCallExpression.level(): String? = when (val name = calleeExpression?.text) {
-    "at", "atLevel" -> valueArguments.firstOrNull()?.getArgumentExpression()?.text?.substringAfterLast('.')
-    "catching" -> "error"
+    "at", "atLevel" -> {
+        val argument = valueArguments.find { it.getArgumentName()?.asName?.asString() == "level" } ?: valueArguments.firstOrNull()
+        argument?.getArgumentExpression()?.text?.substringAfterLast('.')
+    }
+    "catching", "throwing" -> "error"
     else -> name?.removePrefix("at")
 }?.lowercase()
 
