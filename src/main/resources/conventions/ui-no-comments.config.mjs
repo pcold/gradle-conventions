@@ -6,6 +6,7 @@ const { parser } = createRequire(join(process.cwd(), "package.json"))("typescrip
 const licenseMarker =
   /SPDX-License-Identifier|SPDX-FileCopyrightText|\bcopyright\b.*(?:\d{4}|\(c\)|©)|(?:\(c\)|©).*\bcopyright\b/i;
 const licenseLine = /^[\s*!]*(?:SPDX-|copyright\b|licensed\b|all rights reserved\b|permission is hereby\b)/i;
+const starredLine = /\n\s*\*/;
 const todo = /\b(?:TODO|FIXME)\b/i;
 const blankLine = /\n\s*\n/;
 
@@ -30,9 +31,9 @@ function headerComments(sourceCode, comments) {
   return header.some(({ value }) => licenseMarker.test(value)) ? header : [];
 }
 
-function isLicense({ type, value }) {
+function isLicense({ value }) {
   if (todo.test(value)) return false;
-  return licenseLine.test(value) || (type === "Block" && licenseMarker.test(value));
+  return licenseLine.test(value) || (starredLine.test(value) && licenseMarker.test(value));
 }
 
 const noComments = {

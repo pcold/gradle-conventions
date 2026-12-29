@@ -26,4 +26,4 @@ plugins {
 }
 ```
 
-`conventions.ui-no-comments` fails `check` on comments in the TypeScript under `ui/`. It runs the ESLint (9.24 or later) and `typescript-eslint` installed there, so make `uiNoComments` depend on the task that installs them. `uiNoCommentsBaseline` records existing comments in `ui-no-comments-baseline.json`.
+`conventions.ui-no-comments` fails `check` on comments in the TypeScript under `ui/`. It runs the ESLint (9.24 or later) and `typescript-eslint` installed there, so make `uiNoComments` depend on the task that installs them. `uiNoCommentsBaseline` records the number of existing comments per file in `ui-no-comments-baseline.json`. Add globs for generated files to `uiNoComments.generated`.

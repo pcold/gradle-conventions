@@ -40,6 +40,7 @@ class UiNoCommentsPluginTest {
             "spdx-pair.ts" to "// SPDX-FileCopyrightText: 2026 Example\n// SPDX-License-Identifier: MIT\nexport {};\n",
             "copyright-lines.ts" to "// Copyright 2026 Example\n// Licensed under the MIT license\nexport {};\n",
             "copyright-block.tsx" to "/*\n * Sample\n * Copyright (c) Example\n */\nexport const a = <p />;\n",
+            "copyright-unstarred.ts" to "/*\nCopyright 2026 Example\nMore terms\n*/\nexport {};\n",
             "shebang.ts" to "#!/usr/bin/env node\n// SPDX-License-Identifier: MIT\nexport {};\n",
             "disable-next-line.ts" to "// eslint-disable-next-line no-console -- startup banner\nconsole.log(1);\n",
             "disable-line.ts" to "console.log(1); // eslint-disable-line -- startup banner\n",
@@ -72,10 +73,11 @@ class UiNoCommentsPluginTest {
             "after-regex.ts" to "export const r = /\\/\\//; // hidden\n",
             "reference.ts" to "/// <reference types=\"node\" />\nexport {};\n",
             "copyright-prose.ts" to "// Copyright Example\nexport {};\n",
+            "copyright-block-prose.ts" to "/* retry because of the copyright 2026 server */\nexport {};\n",
             "license-below-code.ts" to "export {};\n// Copyright 2026 Example\n",
             "license-then-gap.ts" to "// SPDX-License-Identifier: MIT\n\n// Licensed code below\nexport {};\n",
             "license-then-prose.ts" to "// SPDX-License-Identifier: MIT\n/**\n * hidden\n */\nexport {};\n",
-            "license-then-todo.ts" to "// SPDX-License-Identifier: MIT\n// TODO: hidden\nexport {};\n",
+            "license-with-todo.ts" to "// Copyright 2026 Example TODO: hidden\nexport {};\n",
             "disable-bare.ts" to "// eslint-disable-next-line no-console\nconsole.log(1);\n",
             "disable-empty-reason.ts" to "// eslint-disable-next-line no-console -- .\nconsole.log(1);\n",
             "disable-block-bare.ts" to "/* eslint-disable */\nexport {};\n",
@@ -116,7 +118,7 @@ class UiNoCommentsPluginTest {
         write("src/App.ts", "export {};\n")
         val stale = runner("check").buildAndFail()
         assertTrue(stale.output.contains("run uiNoCommentsBaseline"), stale.output)
-        assertPasses(runner("uiNoCommentsBaseline", "check").build())
+        assertPasses(runner("check", "uiNoCommentsBaseline").build())
         assertEquals(emptyMap<String, Int>(), baselineCounts())
     }
 
@@ -150,6 +152,13 @@ class UiNoCommentsPluginTest {
         val failed = runner("check").buildAndFail()
         assertTrue(failed.output.contains("App.ts"), failed.output)
         assertFalse(failed.output.contains("routes.gen.ts"), failed.output)
+    }
+
+    @Test
+    fun passesWhenEveryTypeScriptFileIsGenerated() {
+        write("src/generated/client.ts", "// hidden\nexport {};\n")
+        assertPasses(runner("check", "uiNoCommentsBaseline").build())
+        assertEquals(emptyMap<String, Int>(), baselineCounts())
     }
 
     @Test

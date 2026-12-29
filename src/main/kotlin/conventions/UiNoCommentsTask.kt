@@ -37,7 +37,8 @@ abstract class UiNoCommentsTask @Inject constructor(private val execOperations: 
 
         val result = execOperations.exec {
             workingDir = ui
-            commandLine(nodeExecutable.get(), eslint.path, "**/*.{ts,tsx,mts,cts}", "--no-inline-config")
+            commandLine(nodeExecutable.get(), eslint.path, "**/*.{ts,tsx,mts,cts}")
+            args("--no-inline-config", "--no-error-on-unmatched-pattern")
             args("--config", config.path, "--suppressions-location", suppressions.path)
             generated.get().forEach { args("--ignore-pattern", it) }
             if (update) args("--suppress-all")
@@ -45,7 +46,7 @@ abstract class UiNoCommentsTask @Inject constructor(private val execOperations: 
         }
         if (result.exitValue != 0) {
             throw GradleException(
-                "The front-end comment check failed. Delete the comments reported above. " +
+                "The front-end comment check failed; see the ESLint output above. Delete any comments it reports. " +
                     "If you deleted comments that the baseline lists, run uiNoCommentsBaseline.",
             )
         }
