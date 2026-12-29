@@ -8,6 +8,8 @@ git clone --branch 0.1.0 https://github.com/pcold/gradle-conventions.git ../grad
 
 ```properties
 conventions.version=0.1.0
+daemonHeapFloor=2g
+org.gradle.jvmargs=-Xmx2g
 ```
 
 `settings.gradle.kts`:
@@ -19,6 +21,7 @@ pluginManagement {
 
 plugins {
     id("conventions.settings")
+    id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
 }
 ```
 
@@ -26,11 +29,34 @@ plugins {
 
 ```kotlin
 plugins {
-    id("conventions.placeholder")
     alias(conventions.plugins.kotlin.jvm)
+    id("conventions.kotlin-jvm")
+}
+
+kotlinJvm {
+    contextParameters = true
 }
 ```
 
 The settings plugin imports the shared version catalog as `conventions`. To use another name, set `conventions.catalog` in `gradle.properties`.
+
+Apply `conventions.kotlin-jvm` in each Kotlin module, next to the Kotlin plugin. The `kotlinJvm` extension belongs to that module only:
+
+| Setting | Default |
+| --- | --- |
+| `javaVersion` | `25` |
+| `languageVersion` | `"2.3"` |
+| `apiVersion` | the language version |
+| `contextParameters` | `false` |
+| `compilerFlags`, `disabledCompilerFlags` | empty |
+| `explicitApi()`, `serialization()` | not called |
+| `daemonHeapFloor` | `"2g"`; `daemonHeapFloor` in `gradle.properties` takes precedence |
+| `daemonHeapCheckEnabled` | `true`, or `daemonHeapCheckEnabled` in `gradle.properties` |
+
+The toolchain resolver downloads the JDK for `javaVersion` when it is not installed.
+
+The plugin adds `checkDaemonHeap` to `check`. It fails when the root `gradle.properties` has no `-Xmx` in `org.gradle.jvmargs`, or when that value or the running daemon's heap is below the floor. It runs once per build, so without a floor in `gradle.properties` the highest `daemonHeapFloor` of any module applies.
+
+`serialization()` needs `alias(conventions.plugins.kotlin.serialization) apply false` in the `plugins` block.
 
 `conventions.no-comments` fails `check` on comments in the Kotlin code under `src/`. `noCommentsFix` deletes them and removes them from `no-comments-baseline.xml`. License headers stay, and so do `ktlint-disable` and `detekt:disable` comments with a reason. A one-line reason that starts with `--`, `—`, `:` or `because` stays directly after or below a `@Suppress` that is alone on its line. The task first writes each `TODO`, `FIXME`, `HACK` and workaround comment to a new `build/reports/no-comments/todos-<n>.md`. Run `./gradlew noCommentsFix --preview` to list the comments and write `todos-preview.md` without changing the code.
