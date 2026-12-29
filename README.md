@@ -47,6 +47,7 @@ testConventions {
 
 <!-- conventions:begin -->
 <!-- conventions:a -->
+- [`conventions.application`](docs/conventions/conventions.application.md)
 <!-- conventions:b -->
 - [`conventions.build-id`](docs/conventions/conventions.build-id.md)
 <!-- conventions:c -->
