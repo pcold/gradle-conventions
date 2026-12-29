@@ -56,6 +56,11 @@ class ConsumerMatrixTest {
             violation = Violation("class Broken", "SampleSpec found a broken class"),
             moduleFiles = mapOf("src/test/kotlin/SampleSpec.kt" to SAMPLE_SPEC),
         ),
+        PluginUnderTest(
+            "conventions.application",
+            configuration = "applicationConventions { mainClass = \"SampleKt\" }",
+            requiredPlugins = mapOf("com.gradleup.shadow" to "shadow"),
+        ),
         PluginUnderTest("conventions.build-id", tasks = listOf("jar", "check")),
         PluginUnderTest("conventions.frontend"),
         PluginUnderTest(

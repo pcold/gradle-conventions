@@ -43,14 +43,19 @@ abstract class ApplicationConventionsExtension @Inject constructor(project: Proj
 }
 
 private fun requireIgnored(file: File) {
-    if (Git.run(file.parentFile, "check-ignore", "--quiet", "--", file.name).code == 1) {
-        throw GradleException("$file is not ignored by Git. Add it to .gitignore, and remove it from the index if it is tracked.")
+    val directory = file.parentFile.canonicalFile
+    if (generateSequence(directory) { it.parentFile }.none { it.resolve(".git").exists() }) return
+    val result = Git.run(directory, "check-ignore", "--quiet", "--", file.name)
+    when (result.code) {
+        0 -> return
+        1 -> throw GradleException("$file is not ignored by Git. Add it to .gitignore, and remove it from the index if it is tracked.")
+        else -> throw GradleException("Git cannot tell whether $file is ignored: ${result.error.trim()}")
     }
 }
 
 internal fun readProperties(file: File, emptyValues: EmptyPropertyBehavior): Map<String, String> {
     val properties = Properties()
-    file.bufferedReader().use(properties::load)
+    file.readText().removePrefix("\uFEFF").reader().use(properties::load)
     return properties.stringPropertyNames().associateWith(properties::getProperty)
         .filterValues { it.isNotEmpty() || emptyValues == EmptyPropertyBehavior.PASS_THROUGH }
 }

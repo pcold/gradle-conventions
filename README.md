@@ -140,7 +140,7 @@ Apply `conventions.application` next to the Shadow plugin, `alias(conventions.pl
 
 `zip64` and `mergeServiceFiles` apply to every `ShadowJar` task in the module. With the Ktor plugin, `shadowJar` and `buildFatJar` produce the same file, and the name and Zip64 settings in `ktor.fatJar` cannot be changed.
 
-The `run` task gets the entries of the development properties file as environment variables. They replace inherited variables. The file is read as UTF-8 and may be missing. The task fails if Git does not ignore the file. For another `JavaExec` task, call `applicationConventions.loadDevelopmentEnvironment(this)` in its configuration.
+The `run` task gets the entries of the development properties file as environment variables. They replace inherited variables. The file is read as UTF-8 and may be missing. In a Git repository, the task fails unless Git confirms that the file is ignored. Outside a repository, the file is loaded without that check. For another `JavaExec` task, call `applicationConventions.loadDevelopmentEnvironment(this)` in its configuration.
 
 Apply `conventions.migrations` in each module that owns versioned SQL migrations. Register every migrations directory by name in the `migrations` block, for example `register("main") { directory.set("db/migration") }`. Paths are relative to the root of the Git repository:
 

@@ -1,7 +1,7 @@
 package conventions
 
+import conventions.harness.ConsumerBuild
 import org.gradle.testkit.runner.BuildResult
-import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -48,12 +48,22 @@ class ApplicationPluginTest {
     }
 
     @Test
+    fun acceptsSettingsAfterTasksAreRealized() {
+        writeProject(before = eagerAccess, settings = "zip64 = false")
+        assertTrue(build("check", "describe").output.contains("zip64 {shadowJar=false}"))
+        assertEquals(services, serviceLines(libs.resolve("app-all.jar")))
+        writeProject(before = eagerAccess, settings = "mergeServiceFiles = false")
+        build("check")
+        assertEquals(1, serviceLines(libs.resolve("app-all.jar")).size)
+    }
+
+    @Test
     fun sharesOneArchiveWithKtorPlugin() {
         val ktor = "alias(conventions.plugins.kotlin.jvm)\nalias(conventions.plugins.ktor)"
         val convention = "id(\"conventions.application\")"
         listOf("$ktor\n$convention", "$convention\n$ktor").forEach { plugins ->
             libs.toFile().deleteRecursively()
-            writeProject(plugins, "archiveFileName = \"deployed.jar\"\nfatJarTask = \"buildFatJar\"")
+            writeProject(plugins, "archiveFileName = \"deployed.jar\"\nfatJarTask = \"buildFatJar\"\nzip64 = true", before = eagerAccess)
             val result = build("check", "describe")
             assertEquals(TaskOutcome.SUCCESS, result.task(":app:buildFatJar")!!.outcome)
             assertTrue(result.output.contains("zip64 {shadowJar=true}"), result.output)
@@ -91,9 +101,11 @@ class ApplicationPluginTest {
 
     @Test
     fun readsDevelopmentPropertiesAsUtf8() {
-        write("dev.properties", "SAMPLE_FILLED=größe\nSAMPLE_EMPTY=")
         val file = projectDir.resolve("dev.properties").toFile()
-        assertEquals(mapOf("SAMPLE_FILLED" to "größe"), readProperties(file, EmptyPropertyBehavior.IGNORE))
+        listOf("", "\uFEFF").forEach { mark ->
+            write("dev.properties", "${mark}SAMPLE_FILLED=größe\nSAMPLE_EMPTY=")
+            assertEquals(mapOf("SAMPLE_FILLED" to "größe"), readProperties(file, EmptyPropertyBehavior.IGNORE))
+        }
     }
 
     @Test
@@ -107,6 +119,15 @@ class ApplicationPluginTest {
         assertTrue(build("run").output.contains("filled=secret"))
         checkouts.git(projectDir, "add", "--force", "dev.properties")
         assertFails("dev.properties is not ignored by Git.", "run")
+    }
+
+    @Test
+    fun rejectsDevelopmentPropertiesThatGitCannotCheck() {
+        writeProject()
+        write("dev.properties", "SAMPLE_FILLED=secret")
+        write(".gitignore", "dev.properties")
+        write(".git", "gitdir: missing")
+        assertFails("dev.properties is ignored: fatal: ", "run")
     }
 
     @Test
@@ -150,6 +171,7 @@ class ApplicationPluginTest {
         plugins: String = "alias(conventions.plugins.shadow)\nid(\"conventions.application\")",
         settings: String = "",
         extra: String = "",
+        before: String = "",
         mainClass: String = "mainClass = \"sample.Main\"",
     ) {
         write("gradle.properties", "conventions.version=0.1.0\nkotlin.internal.collectFUSMetrics=false")
@@ -176,6 +198,7 @@ class ApplicationPluginTest {
             "app/build.gradle.kts",
             listOf(
                 "import conventions.EmptyPropertyBehavior\nplugins {\n$plugins\n}",
+                before,
                 "applicationConventions {\n$mainClass\n$settings\n}",
                 "dependencies {\nimplementation(project(\":alpha\"))\nimplementation(project(\":beta\"))\n}",
                 describe,
@@ -191,20 +214,23 @@ class ApplicationPluginTest {
     }
 
     private fun build(vararg arguments: String, environment: Map<String, String> = emptyMap()): BuildResult =
-        runner(arguments, environment).build()
+        consumer(environment, printingTasks.filterKeys { it in arguments }).succeeds(*arguments)
 
     private fun assertFails(message: String, vararg arguments: String) {
-        val output = runner(arguments, emptyMap()).buildAndFail().output
-        assertTrue(output.contains(message), output)
+        consumer().fails(message, *arguments)
     }
 
-    private fun runner(arguments: Array<out String>, environment: Map<String, String>): GradleRunner = GradleRunner.create()
-        .withProjectDir(projectDir.toFile())
-        .withPluginClasspath()
-        .withEnvironment(System.getenv() - "SAMPLE_FILLED" - "SAMPLE_EMPTY" + environment)
-        .withArguments(*arguments, "--configuration-cache")
+    private fun consumer(environment: Map<String, String> = emptyMap(), alwaysRuns: Map<String, String> = emptyMap()) = ConsumerBuild(
+        projectDir,
+        injectPlugins = true,
+        environment = environment,
+        alwaysRuns = alwaysRuns,
+        unsetVariables = setOf("SAMPLE_FILLED", "SAMPLE_EMPTY"),
+    )
 
     private companion object {
+        val printingTasks = listOf("describe", "run", "worker").associateWith { "It prints values and has no outputs." }
+        val eagerAccess = "tasks.withType<Jar> { archiveFileName.get() }"
         val services = listOf("sample.Alpha", "sample.Beta", "sample.Main")
         val mainSource = """
             package sample;

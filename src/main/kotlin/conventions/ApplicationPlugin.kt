@@ -18,8 +18,8 @@ class ApplicationPlugin : ConventionPlugin() {
         val settings = project.extensions.create("applicationConventions", ApplicationConventionsExtension::class.java, project)
         settings.fatJarTask.convention(SHADOW_JAR)
         settings.checkFatJarEnabled.convention(true)
-        settings.zip64.convention(true).finalizeValueOnRead()
-        settings.mergeServiceFiles.convention(true).finalizeValueOnRead()
+        settings.zip64.convention(true)
+        settings.mergeServiceFiles.convention(true)
         settings.developmentPropertiesFile.convention("dev.properties")
         settings.emptyPropertyBehavior.convention(EmptyPropertyBehavior.IGNORE)
         project.extensions.getByType(JavaApplication::class.java).mainClass.apply {
@@ -37,19 +37,21 @@ class ApplicationPlugin : ConventionPlugin() {
         val fileName = archiveFileName(project, settings)
         val shadowJarType = project.plugins.getPlugin(SHADOW_PLUGIN).javaClass.classLoader
             .loadClass("com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar").asSubclass(Jar::class.java)
-        project.tasks.withType(shadowJarType).configureEach {
-            isZip64 = settings.zip64.get()
-            if (settings.mergeServiceFiles.get()) {
-                filesMatching("META-INF/services/**") { duplicatesStrategy = DuplicatesStrategy.INCLUDE }
-                withGroovyBuilder { "mergeServiceFiles"() }
+        val mainClass = settings.mainClass
+        val module = project.displayName
+        project.tasks.named(SHADOW_JAR, shadowJarType).configure {
+            archiveFileName.set(fileName)
+            doFirst {
+                if (!mainClass.isPresent) throw GradleException("Set mainClass in applicationConventions of $module.")
             }
         }
-        project.tasks.named(SHADOW_JAR, shadowJarType).configure {
-            if (!settings.mainClass.isPresent) throw GradleException("Set mainClass in applicationConventions of ${project.displayName}.")
-            if (!settings.mergeServiceFiles.get() && project.pluginManager.hasPlugin(KTOR_PLUGIN)) {
+        project.afterEvaluate {
+            settings.zip64.finalizeValue()
+            settings.mergeServiceFiles.finalizeValue()
+            if (!settings.mergeServiceFiles.get() && pluginManager.hasPlugin(KTOR_PLUGIN)) {
                 throw GradleException("The $KTOR_PLUGIN plugin always merges service files, so mergeServiceFiles must stay enabled.")
             }
-            archiveFileName.set(fileName)
+            tasks.withType(shadowJarType).configureEach { configureArchive(this, settings) }
         }
         project.pluginManager.withPlugin(KTOR_PLUGIN) {
             val fatJar = (project.extensions.getByName("ktor") as ExtensionAware).extensions.getByName("fatJar")
@@ -59,6 +61,14 @@ class ApplicationPlugin : ConventionPlugin() {
                     disallowChanges()
                 }
             }
+        }
+    }
+
+    private fun configureArchive(task: Jar, settings: ApplicationConventionsExtension) {
+        task.isZip64 = settings.zip64.get()
+        if (settings.mergeServiceFiles.get()) {
+            task.filesMatching("META-INF/services/**") { duplicatesStrategy = DuplicatesStrategy.INCLUDE }
+            task.withGroovyBuilder { "mergeServiceFiles"() }
         }
     }
 
