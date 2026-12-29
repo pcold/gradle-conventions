@@ -106,26 +106,65 @@ class SharedSettingsPluginTest {
     }
 
     @Test
+    fun acceptsForcedJacksonAtFloorBelowSelectedBom() {
+        writeSettings()
+        val module = "com.fasterxml.jackson.core:jackson-databind"
+        val floor = catalogVersion("jackson")
+        val extra = """
+            dependencies { classpath(platform("com.fasterxml.jackson:jackson-bom:2.23.0")) }
+            configurations.classpath { resolutionStrategy.force("$module:$floor") }
+        """.trimIndent()
+        write("build.gradle.kts", buildscriptDependency("$module:2.23.0", extra))
+        val output = build("buildEnvironment").output
+        assertTrue(output.contains("$module:2.23.0 -> $floor"), output)
+        assertTrue(output.contains("com.fasterxml.jackson:jackson-bom:2.23.0"), output)
+    }
+
+    @Test
+    fun raisesJacksonReleasedWithoutBomMetadata() {
+        writeSettings()
+        val module = "com.fasterxml.jackson.core:jackson-databind"
+        write("build.gradle.kts", buildscriptDependency("$module:2.11.4"))
+        val output = build("buildEnvironment").output
+        assertTrue(output.contains("$module:2.11.4 -> ${catalogVersion("jackson")}"), output)
+    }
+
+    @Test
+    fun rejectsJacksonModulesForcedBelowFloor() {
+        writeSettings()
+        listOf("jackson-databind:2.11.4", "jackson-annotations:2.21").forEach { forced ->
+            val module = "com.fasterxml.jackson.core:$forced"
+            val force = "configurations.classpath { resolutionStrategy.force(\"$module\") }"
+            write("build.gradle.kts", buildscriptDependency(module, force))
+            val output = buildAndFail("help").output
+            assertTrue(output.contains("$module is below the security floor"), output)
+        }
+    }
+
+    @Test
     fun rejectsKtlintLogbackBelowFloorInSubproject() {
         writeSettings("include(\"nested:library\")")
-        write(
-            "nested/library/build.gradle.kts",
-            """
-            plugins {
-                alias(conventions.plugins.kotlin.jvm)
-                alias(conventions.plugins.ktlint)
+        listOf("logback-classic", "logback-core").forEach { module ->
+            val forced = "ch.qos.logback:$module:1.3.14"
+            write(
+                "nested/library/build.gradle.kts",
+                """
+                plugins {
+                    alias(conventions.plugins.kotlin.jvm)
+                    alias(conventions.plugins.ktlint)
+                }
+                configurations.named("ktlint") { resolutionStrategy.force("$forced") }
+                tasks.register("resolveKtlint") {
+                    val classpath = files(configurations.named("ktlint"))
+                    inputs.files(classpath)
+                    doLast { classpath.files }
+                }
+                """.trimIndent(),
+            )
+            listOf("--no-configuration-cache", "--configuration-cache").forEach { mode ->
+                val output = buildAndFail(":nested:library:resolveKtlint", mode).output
+                assertTrue(output.contains("$forced is below the security floor ${catalogVersion("logback")}."), output)
             }
-            configurations.named("ktlint") { resolutionStrategy.force("ch.qos.logback:logback-classic:1.3.14") }
-            tasks.register("resolveKtlint") {
-                val classpath = files(configurations.named("ktlint"))
-                inputs.files(classpath)
-                doLast { classpath.files }
-            }
-            """.trimIndent(),
-        )
-        listOf("--no-configuration-cache", "--configuration-cache").forEach { mode ->
-            val output = buildAndFail(":nested:library:resolveKtlint", mode).output
-            assertTrue(output.contains("ch.qos.logback:logback-classic:1.3.14 is below the security floor ${catalogVersion("logback")}."), output)
         }
     }
 
@@ -180,6 +219,17 @@ class SharedSettingsPluginTest {
             val output = buildAndFail("help").output
             assertTrue(output.contains("Node $version does not meet a security floor."), output)
         }
+    }
+
+    @Test
+    fun enforcesNodeFloorWithoutNodePlugin() {
+        writeSettings()
+        val plugin = "plugins { id(\"conventions.frontend\") }\n"
+        write("build.gradle.kts", plugin)
+        build("help")
+        write("build.gradle.kts", plugin + "frontend { nodeVersion = \"22.9.0\" }\n")
+        val output = buildAndFail("help").output
+        assertTrue(output.contains("Node 22.9.0 does not meet a security floor."), output)
     }
 
     @Test

@@ -2,9 +2,12 @@ package conventions
 
 import org.gradle.api.GradleException
 import org.gradle.api.Project
+import org.gradle.api.artifacts.CacheableRule
+import org.gradle.api.artifacts.ComponentMetadataContext
+import org.gradle.api.artifacts.ComponentMetadataRule
 import org.gradle.api.artifacts.Configuration
 import org.gradle.api.artifacts.MinimalExternalModuleDependency
-import org.gradle.api.artifacts.component.ModuleComponentSelector
+import org.gradle.api.artifacts.ModuleIdentifier
 import org.gradle.api.artifacts.dsl.DependencyHandler
 import org.gradle.api.artifacts.result.ResolvedComponentResult
 import org.gradle.api.provider.Property
@@ -16,9 +19,10 @@ object SecurityFloors {
 
     fun apply(project: Project) {
         val buildscript = project.buildscript
+        buildscript.dependencies.components.all(JacksonPlatformRule::class.java)
         constrain(project, buildscript.configurations.getByName("classpath"), buildscript.dependencies, buildscriptLibraries)
         project.configurations.named { it.startsWith("ktlint") }.configureEach {
-            constrain(project, this, project.dependencies, listOf("logback-classic"))
+            constrain(project, this, project.dependencies, listOf("logback-classic", "logback-core"))
         }
         project.pluginManager.withPlugin("org.jlleitschuh.gradle.ktlint") {
             val version = SharedCatalog.version(SharedCatalog.of(project), "ktlint-cli")
@@ -49,17 +53,26 @@ object SecurityFloors {
         components: Set<ResolvedComponentResult>,
     ) {
         val floors = libraries.associate { it.module to it.versionConstraint.requiredVersion }
-        val impliedFloors = components
-            .filter { it.moduleVersion?.module in floors }
-            .flatMap { component -> component.dependencies.filter { it.isConstraint }.map { it.requested } }
-            .filterIsInstance<ModuleComponentSelector>()
-            .associate { it.moduleIdentifier to it.version }
-        val allFloors = impliedFloors + floors
         components.mapNotNull { it.moduleVersion }.forEach { selected ->
-            val floor = allFloors[selected.module]
+            val floor = floors[selected.module] ?: jacksonFloor(selected.module, floors)
             if (floor != null && Version.parse(selected.version) < Version.parse(floor)) {
                 throw GradleException("$selected is below the security floor $floor.")
             }
+        }
+    }
+
+    private fun jacksonFloor(module: ModuleIdentifier, floors: Map<ModuleIdentifier, String>): String? {
+        if (!module.group.startsWith("com.fasterxml.jackson.")) return null
+        val floor = floors.entries.firstOrNull { it.key.name == "jackson-bom" }?.value
+        return if (module.name == "jackson-annotations") floor?.substringBeforeLast('.') else floor
+    }
+}
+
+@CacheableRule
+abstract class JacksonPlatformRule : ComponentMetadataRule {
+    override fun execute(context: ComponentMetadataContext) {
+        if (context.details.id.group.startsWith("com.fasterxml.jackson.")) {
+            context.details.belongsTo("com.fasterxml.jackson:jackson-bom:2.12.0", false)
         }
     }
 }

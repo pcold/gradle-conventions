@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
 import kotlin.io.path.readText
@@ -13,9 +14,7 @@ import kotlin.io.path.writeText
 
 class NoCommentsPluginTest {
     @TempDir
-    lateinit var tempDir: Path
-
-    private val projectDir: Path by lazy { tempDir.resolve("consumer").createDirectories() }
+    lateinit var projectDir: Path
 
     @Test
     fun checkFailsWhenSourceHasCommentThenPassesWithBaseline() {
@@ -35,13 +34,12 @@ class NoCommentsPluginTest {
     }
 
     private fun writeFixture(source: String) {
-        val checkouts = ProducerCheckout(tempDir)
-        val checkout = checkouts.clone(checkouts.tagged("0.1.0"), "0.1.0", tempDir.resolve("gradle-conventions"))
+        val producer = taggedProducer()
         projectDir.resolve("gradle.properties").writeText("conventions.version=0.1.0\n")
         projectDir.resolve("settings.gradle.kts").writeText(
             """
             pluginManagement {
-                includeBuild("$checkout")
+                includeBuild("$producer")
                 repositories {
                     gradlePluginPortal()
                     mavenCentral()
@@ -54,7 +52,7 @@ class NoCommentsPluginTest {
             """
             plugins {
                 kotlin("jvm") version "2.4.21"
-                id("conventions.no-comments")
+                id("conventions.no-comments") version "0.1.0"
             }
             repositories { mavenCentral() }
             """.trimIndent() + "\n",
@@ -67,4 +65,54 @@ class NoCommentsPluginTest {
         GradleRunner.create()
             .withProjectDir(projectDir.toFile())
             .withArguments(*args, "--stacktrace")
+
+    private fun taggedProducer(): Path {
+        val producer = projectDir.resolve("gradle-conventions")
+        copyProducer(Path.of(System.getProperty("user.dir")), producer)
+        git(producer, "init")
+        git(producer, "config", "user.name", "dev")
+        git(producer, "config", "user.email", "dev@example.com")
+        git(producer, "add", "-A")
+        git(producer, "commit", "-m", "producer")
+        git(producer, "tag", "0.1.0")
+        return producer
+    }
+
+    private fun copyProducer(from: Path, to: Path) {
+        Files.walk(from).use { paths ->
+            paths.forEach { path ->
+                val relative = from.relativize(path)
+                val first = relative.firstOrNull()?.toString().orEmpty()
+                if (first == ".git" || first == ".gradle" || first == ".kotlin" || first == "build") {
+                    return@forEach
+                }
+                val target = to.resolve(relative)
+                if (Files.isDirectory(path)) {
+                    target.createDirectories()
+                } else {
+                    target.parent.createDirectories()
+                    Files.copy(path, target)
+                }
+            }
+        }
+    }
+
+    private fun git(dir: Path, vararg args: String) {
+        val emptyConfig = projectDir.resolve("empty-gitconfig")
+        if (!Files.exists(emptyConfig)) {
+            Files.createFile(emptyConfig)
+        }
+        val process = ProcessBuilder(
+            listOf("git", "-c", "commit.gpgsign=false", "-c", "tag.gpgSign=false") + args,
+        )
+            .directory(dir.toFile())
+            .apply {
+                environment()["GIT_CONFIG_GLOBAL"] = emptyConfig.toAbsolutePath().toString()
+                environment()["GIT_CONFIG_NOSYSTEM"] = "1"
+            }
+            .start()
+        val output = process.inputStream.bufferedReader().readText()
+        val error = process.errorStream.bufferedReader().readText()
+        check(process.waitFor() == 0) { output + error }
+    }
 }

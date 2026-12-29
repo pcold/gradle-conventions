@@ -20,13 +20,17 @@ class FrontendPlugin : ConventionPlugin() {
         project.pluginManager.withPlugin("com.github.node-gradle.node") {
             toolProperty<Boolean>(project, "node", "download").convention(true)
             toolProperty<String>(project, "node", "version").apply {
-                set(frontend.nodeVersion.map { requireFloor(it, floors) })
+                set(frontend.nodeVersion)
                 disallowChanges()
             }
         }
+        project.afterEvaluate {
+            frontend.nodeVersion.finalizeValue()
+            requireFloor(frontend.nodeVersion.get(), floors)
+        }
     }
 
-    private fun requireFloor(requested: String, floors: List<String>): String {
+    private fun requireFloor(requested: String, floors: List<String>) {
         val floor = floors.firstOrNull { it.substringBefore('.') == requested.substringBefore('.') }
         if (floor == null || Version.parse(requested) < Version.parse(floor)) {
             throw GradleException(
@@ -34,6 +38,5 @@ class FrontendPlugin : ConventionPlugin() {
                     "in the same major version: ${floors.joinToString()}.",
             )
         }
-        return requested
     }
 }
