@@ -188,7 +188,9 @@ class MigrationsPluginTest {
     @Test
     fun subprojectsOwnSeparateChainsRelativeToTheRepositoryRoot() {
         write("settings.gradle.kts", "rootProject.name = \"sample\"\ninclude(\"app\")\n")
-        write("app/build.gradle.kts", buildScript(directory = "app/first") + "migrations { register(\"other\") { directory.set(\"app/second\"); baseRef.set(\"main\") } }\n")
+        write("gradle.properties", "org.gradle.jvmargs=-Xmx500m -Dseparate.daemon=true\n")
+        val other = "migrations { register(\"other\") { directory.set(\"app/second\"); baseRef.set(\"main\") } }\n"
+        write("app/build.gradle.kts", buildScript(directory = "app/first") + other)
         write("app/first/V1__a.sql", "select 1;\n")
         write("app/second/V1__a.sql", "select 1;\n")
         val linked = tempDir.resolve("linked")
