@@ -9,10 +9,10 @@ import org.junit.jupiter.api.Test
 class ListIndexingTest {
     @Test
     fun reportsEveryKindOfList() {
-        assertEquals(
-            listOf("`items[0]` throws past the end of the list; use getOrNull, or suppress it where the size is proven"),
-            messages("fun probe(items: List<Int>) = items[0]"),
-        )
+        val message = "`items[0]` throws outside the bounds of the list; use getOrNull or check the bounds, " +
+            "or suppress it with a reason where the size is proven"
+        assertEquals(listOf(message), messages("fun probe(items: List<Int>) = items[0]"))
+        assertEquals(listOf(message), messages("fun probe(items: MutableList<Int>) {\n    items[0] = 1\n}"))
         assertEquals(1, messages("fun probe(items: MutableList<Int>) = items[0]").size)
         assertEquals(1, messages("fun probe() = \"a b\".split(' ')[1]").size)
     }

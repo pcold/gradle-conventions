@@ -69,7 +69,7 @@ Apply `conventions.kotlin-lint` in each Kotlin module, next to the Kotlin plugin
 | Setting | Default |
 | --- | --- |
 | `analyzedSourceSets` | every source set with a directory that is not generated |
-| `testSourceSets` | `"test"`; the source sets where `ListIndexing` is off; add your other test source sets with `testSourceSets.add`, whatever their directories |
+| `testSourceSets` | `"test"`; add your other test source sets with `testSourceSets.add`, whatever their directories |
 | `generatedDirectories` | the build directory; code inside these directories is not analyzed or formatted |
 | `additionalSources("main")` | empty; directories to analyze and format with that source set |
 | `additionalLintClasspath` | empty; added to the compile classpath of each source set |
@@ -81,15 +81,33 @@ Apply `conventions.kotlin-lint` in each Kotlin module, next to the Kotlin plugin
 
 `detekt` runs one task per source set, such as `detektMain`. `detektBaseline` writes one baseline per source set, such as `detekt-baseline-main.xml`. A source set without its own file uses `baseline`. The build fails when a module changes `detekt.config` or `ktlint.additionalEditorconfig` directly, because that would drop the shared rules.
 
-The shared detekt configuration turns on these rules in the `conventions` rule set. Each one takes the standard `active` and `excludes` options in a `detektConfig` file:
+The shared detekt configuration turns on these rules in the `conventions` rule set:
 
-| Rule | Reports |
-| --- | --- |
-| `ApplyOnDataClass` | `apply` on a data class |
-| `ChainDepth` | more than `maxLinks` (`3`) `?.` operators in a chain, or scope functions in a row |
-| `ElseIfChain` | an `if` / `else if` chain with more than `maxBranches` (`2`) branches |
-| `ListIndexing` | `list[index]`, except in `testSourceSets`; a consumer's own `excludes` replaces that exception |
-| `PositionalBoolean` | a Boolean argument without its name, unless the parameter is a `vararg`, has no stable name or belongs to `require` or `check` |
+| Rule | Reports | Options |
+| --- | --- | --- |
+| `ApplyOnDataClass` | `apply` on a data class | |
+| `CaughtExceptionLogging` | a `catch` with neither a `throw` nor a log at `warn` or `error` that carries the throwable, except in test sources; `error()` drops the cause, so it does not count | `loggerTypes`: replaces the logger types, by default those of kotlin-logging and SLF4J |
+| `ChainDepth` | a chain with too many `?.` operators, or too many of the scope functions `let`, `also`, `run`, `apply` and `with` in a row | `maxLinks`: the highest number allowed of each, `3` by default |
+| `ElseIfChain` | an `if` / `else if` chain with too many branches | `maxBranches`: the highest number allowed, `2` by default |
+| `ForbiddenSuppress/Waiver` | a `@Suppress` that covers a rule of the `conventions` or `NoComments` rule set, or `all`, by name, prefix or alias, without a reason that `conventions.no-comments` accepts | `additionalRuleSetIds`: more rule sets whose suppressions need a reason, such as your own; an unknown ID fails the build |
+| `ListIndexing` | `list[index]`, except in test sources | |
+| `MoneyAsBinaryFloat` | a property, parameter, function or destructured value of type `Double` or `Float` with a money word in its name | `moneyTokens`: replaces the [default words](src/main/resources/conventions/money-tokens.txt); `additionalMoneyTokens`: adds to them |
+| `PositionalBoolean` | a Boolean argument without its name, unless the parameter is a `vararg`, has no stable name or belongs to `require` or `check` | |
+| `VarInProduction` | `var`, except in test sources | |
+
+Each rule also takes detekt's `active` and `excludes` options. An `excludes` list replaces the shared one. Test sources are `src/test`, `src/*Test`, `src/testFixtures` and every source set in `testSourceSets`. `@Suppress` cannot silence `ForbiddenSuppress/Waiver`:
+
+```yaml
+conventions:
+  ForbiddenSuppress/Waiver:
+    additionalRuleSetIds: ['my-rules']
+  MoneyAsBinaryFloat:
+    additionalMoneyTokens: ['payout']
+  VarInProduction:
+    excludes: []
+```
+
+To read the default money words in tests, add `testRuntimeOnly(kotlinLint.moneyTokenResources)` to `dependencies` and load `/conventions/money-tokens.txt` from the classpath.
 
 To run other rule sets next to the shared one, add them to `detektPlugins`, for example `detektPlugins(project(":my-rules"))`, and turn on their rules in a `detektConfig` file. Compile such a module for the Java version that runs Gradle or an older one, because detekt loads it into the Gradle process.
 
@@ -126,3 +144,5 @@ Apply `conventions.migrations` in each module that owns versioned SQL migrations
 The plugin adds one task per directory to `check`, such as `checkMainMigrations`. The task fails when a migration that landed before the branch was edited, deleted or renamed, in the current commit or in the working tree, and when a new migration has a malformed name, a version that is already taken or a version that is not above the landed ones. Names must have the form `V<integer>__<description>.sql`. The history of `baseRef` must be available, so fetch it in full in CI.
 
 `conventions.no-comments` fails `check` on comments in the Kotlin code under `src/`. `noCommentsFix` deletes them and removes them from `no-comments-baseline.xml`. License headers stay, and so do `ktlint-disable` and `detekt:disable` comments with a reason after `--`, `—` or `because`. A one-line reason that starts with `--`, `—`, `:` or `because` stays directly after or below a `@Suppress` that is alone on its line. `@Suppress("NoComments")` and `@Suppress("all")` silence neither task. Before it deletes anything, `noCommentsFix` writes each `TODO`, `FIXME`, `HACK` and workaround comment to a new `build/reports/no-comments/todos-<n>.md`. Run `./gradlew noCommentsFix --preview` to list the comments and write `todos-preview.md` without changing the code.
+
+Apply `conventions.claude-setup` in the root project. It adds `checkClaudeSetup` to `check`, which fails unless `.claude/settings.json` next to `settings.gradle.kts` is valid JSON, declares the `cursor/plugins` marketplace as `cursor-plugins` in `extraKnownMarketplaces`, and sets every required plugin to `true` in `enabledPlugins`. The error lists the keys to add. The required plugins default to `pstack@cursor-plugins`. Add another with `claudeSetup { requiredPlugins.add("name@marketplace") }`, or replace the list with `requiredPlugins.set(listOf(...))`. The check does not look for the marketplaces of other plugins.

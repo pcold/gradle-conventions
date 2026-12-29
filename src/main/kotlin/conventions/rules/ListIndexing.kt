@@ -18,7 +18,8 @@ class ListIndexing(config: Config) :
         super.visitArrayAccessExpression(expression)
         val receiver = expression.arrayExpression ?: return
         if (!analyze(expression) { receiver.expressionType?.isSubtypeOf(list) == true }) return
-        val message = "`${expression.text}` throws past the end of the list; use getOrNull, or suppress it where the size is proven"
+        val message = "`${expression.text}` throws outside the bounds of the list; use getOrNull or check the bounds, " +
+            "or suppress it with a reason where the size is proven"
         report(Finding(Entity.from(expression), message))
     }
 }

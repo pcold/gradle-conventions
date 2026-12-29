@@ -21,6 +21,24 @@ class PositionalBooleanTest {
     }
 
     @Test
+    fun reportsConstructorCallsOutsideExpressions() {
+        declares("enum class State(val on: Boolean) { A(true) }", "on")
+        declares("class Child : Base(true)", "ready")
+        declares("class Child : Base {\n    constructor() : super(true)\n}", "ready")
+        declares("class Child(val on: Boolean) {\n    constructor() : this(true)\n}", "on")
+        declares("val child = object : Base(true) {}", "ready")
+        declares("@Marked(true) class Child", "strict")
+    }
+
+    @Test
+    fun acceptsNamedConstructorArgumentsOutsideExpressions() {
+        declares("enum class State(val on: Boolean) { A(on = true) }")
+        declares("class Child : Base(ready = true)")
+        declares("class Child(val on: Boolean) {\n    constructor() : this(on = true)\n}")
+        declares("@Marked(strict = true) class Child")
+    }
+
+    @Test
     fun acceptsNamedBooleans() {
         reports("target(\"a\", active = true)")
         reports("Flagged(on = flag)")
@@ -44,15 +62,19 @@ class PositionalBooleanTest {
         reports("val sink: (Boolean) -> Unit = { }\n    sink(true)")
     }
 
-    private fun reports(call: String, vararg names: String) {
+    private fun reports(call: String, vararg names: String) = declares("fun probe(flag: Boolean) {\n    $call\n}", *names)
+
+    private fun declares(declaration: String, vararg names: String) {
         val declarations =
             """
             fun target(name: String, active: Boolean, retired: Boolean = false) = Unit
             fun several(vararg flags: Boolean) = Unit
             class Flagged(val on: Boolean)
+            open class Base(val ready: Boolean)
+            annotation class Marked(val strict: Boolean)
             """.trimIndent()
-        val code = "$declarations\nfun probe(flag: Boolean) {\n    $call\n}"
-        val messages = PositionalBoolean(Config.empty).lintWithContext(createEnvironment(), code).map { it.message }
-        assertEquals(names.map { "a positional Boolean; pass it as `$it = …`" }, messages, call)
+        val messages = PositionalBoolean(Config.empty)
+            .lintWithContext(createEnvironment(), "$declarations\n$declaration").map { it.message }
+        assertEquals(names.map { "a positional Boolean; pass it as `$it = …`" }, messages, declaration)
     }
 }

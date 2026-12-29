@@ -9,10 +9,12 @@ import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.TaskAction
+import org.gradle.api.tasks.UntrackedTask
 import java.nio.file.FileSystems
 import java.nio.file.Files
 import java.nio.file.Path
 
+@UntrackedTask(because = "It reads git state that Gradle does not track.")
 abstract class DiffSizeTask : DefaultTask() {
     @get:Input abstract val baseRef: Property<String>
     @get:Input abstract val cap: Property<Int>
@@ -23,10 +25,6 @@ abstract class DiffSizeTask : DefaultTask() {
     @get:Input abstract val exceptionEnvironmentValue: Property<String>
     @get:Internal abstract val projectDirectory: DirectoryProperty
     @get:Internal abstract val exceptionFile: RegularFileProperty
-
-    init {
-        outputs.upToDateWhen { false }
-    }
 
     @TaskAction
     fun checkSize() {
