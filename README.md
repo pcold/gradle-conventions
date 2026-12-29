@@ -84,7 +84,7 @@ Apply `conventions.kotlin-lint` in each Kotlin module, next to the Kotlin plugin
 
 The [shared detekt rules](src/main/resources/conventions/detekt.yml) extend detekt's default configuration. They forbid Spring, Jackson, Arrow, JPA, the Koin, Kodein, Dagger and Guice dependency injection frameworks, and the assertions of JUnit, `kotlin.test`, AssertJ and Hamcrest. Outside `test`, `*Test` and `testFixtures` directories they also forbid imports of reflection APIs, `CompletableFuture` and `Executors`, calls to `runBlocking`, `runCatching`, `thread` and `CoroutineScope`, direct jOOQ transactions, and `first` and `single` on collections and sequences. Each of these bans has a name, such as `ForbiddenImport/arrow`. detekt prints it with the violation, and `@Suppress("ForbiddenImport/arrow")` needs the full name.
 
-A file in `detektConfig` changes only the entries and options that it names, so it can add bans, turn off single entries and change thresholds:
+A file in `detektConfig` changes only the entries and options that it names, so it can add bans, turn off single entries and change thresholds. A list option replaces the shared list:
 
 ```yaml
 complexity:
@@ -92,7 +92,7 @@ complexity:
     excludes: ['**/test/**']
 coroutines:
   InjectDispatcher:
-    dispatcherNames: [IO, Default]
+    dispatcherNames: [IO, Default, Main, Unconfined]
 style:
   CanBeNonNullable:
     active: false
@@ -105,7 +105,7 @@ style:
         reason: Use a list.
 ```
 
-`ForbiddenAnnotation` with `annotations` and `ForbiddenMethodCall` with `methods` work in the same way. Give an added ban a name that the shared rules do not use, because a list under a shared name replaces the shared list. Set `active: true` and check the option names, because detekt does not validate the options of a named entry. A rule or rule set that detekt does not know fails the build.
+`ForbiddenAnnotation` with `annotations` and `ForbiddenMethodCall` with `methods` work in the same way. Give an added ban a name that the shared rules do not use, so that it does not replace a shared list. Set `active: true` and check the option names, because detekt does not validate the options of a named entry. A rule or rule set that detekt does not know fails the build.
 
 ktlint gets the shared formatting rules without an `.editorconfig` file. When an `.editorconfig` file sets one of them to another value, `checkEditorConfig` fails.
 

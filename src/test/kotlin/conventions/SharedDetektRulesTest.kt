@@ -28,10 +28,14 @@ class SharedDetektRulesTest {
     @Test
     fun passesCompliantCode() {
         write("src/test/kotlin/sample/TestOnly.kt", testOnly)
+        write("src/test/kotlin/sample/Calls.kt", calls)
+        write("src/test/kotlin/sample/Transactions.kt", transactions)
         val fixtures = "package sample\n\nclass Fixtures {\n    fun head(values: List<Int>): Int = values.first()\n}\n"
         write("src/testFixtures/kotlin/sample/Fixtures.kt", fixtures)
         val result = runner("detekt").build()
-        listOf(":detektMain", ":detektTest", ":detektTestFixtures").forEach { assertEquals(TaskOutcome.SUCCESS, result.task(it)!!.outcome, result.output) }
+        listOf(":detektMain", ":detektTest", ":detektTestFixtures").forEach {
+            assertEquals(TaskOutcome.SUCCESS, result.task(it)!!.outcome, result.output)
+        }
         assertTrue(runner("detekt").build().output.contains("Configuration cache entry reused."))
     }
 
@@ -206,6 +210,7 @@ class SharedDetektRulesTest {
             "assertions" to "org.junit.jupiter.api.assertThrows",
             "assertions" to "org.junit.jupiter.api.fail",
             "assertions" to "org.junit.Assert",
+            "assertions" to "junit.framework.Assert",
             "assertions" to "kotlin.test.Stub",
             "assertions" to "org.assertj.core.api.Stub",
             "assertions" to "org.hamcrest.Stub",
@@ -331,7 +336,7 @@ class SharedDetektRulesTest {
 
                 fun result(): Int = dsl.transactionResult { _ -> 1 }
 
-                fun runAsync(): CompletionStage<Void> = dsl.transactionAsync { _ -> }
+                fun runAsync(): CompletionStage<*> = dsl.transactionAsync { _ -> }
 
                 fun resultAsync(): CompletionStage<Int> = dsl.transactionResultAsync { _ -> 1 }
 
