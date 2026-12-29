@@ -1,5 +1,6 @@
 package conventions.harness
 
+import conventions.ClaudeSetupPluginTest
 import conventions.DiffSizePluginTest
 import conventions.KotlinJvmPluginTest
 import conventions.MigrationsPluginTest
@@ -14,6 +15,7 @@ import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.nameWithoutExtension
+import kotlin.io.path.readText
 
 class ConsumerMatrixTest {
     @TempDir
@@ -63,7 +65,20 @@ class ConsumerMatrixTest {
             configuration = "migrations { register(\"main\") { directory.set(\"db/migration\") } }",
             files = mapOf("db/migration/V1__first.sql" to "select 1;\n"),
         ),
+        PluginUnderTest(
+            "conventions.jooq",
+            violation = Violation("val table: Int = sample.jooq.tables.references.WIDGET", "actual 'Widget'"),
+            configuration = JOOQ_CONFIGURATION,
+            moduleFiles = mapOf("db/migration/V1__widget.sql" to "create table widget (id int primary key);\n"),
+        ),
         PluginUnderTest("conventions.settings", appliesToSettings = true),
+        PluginUnderTest(
+            "conventions.claude-setup",
+            alwaysRuns = ClaudeSetupPluginTest.ALWAYS_RUNS,
+            files = listOf("", "services/backend/").associate {
+                "$it.claude/settings.json" to Path.of(".claude/settings.json").readText()
+            },
+        ),
     )
 
     @Test
@@ -124,6 +139,14 @@ class ConsumerMatrixTest {
         if (scenario.hooksDir == null) plugin.writes else plugin.writes - ConsumerBuild.fileNames(before)
 
     private companion object {
+        val JOOQ_CONFIGURATION = """
+            dependencies { implementation(conventions.bundles.jooq) }
+            jooqConventions {
+                migrationsDirectory = layout.projectDirectory.dir("db/migration")
+                schemaName = "sample"
+                packageName = "sample.jooq"
+            }
+        """.trimIndent()
         val SAMPLE_SPEC = """
             import io.kotest.core.spec.style.FunSpec
 

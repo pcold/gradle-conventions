@@ -1,7 +1,8 @@
 package conventions
 
+import conventions.harness.ConsumerBuild
+import conventions.harness.pinned
 import org.gradle.testkit.runner.BuildResult
-import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -31,15 +32,9 @@ class JooqPluginTest {
         assertTrue(classes.resolve("tables/Widget.kt").exists())
         assertFalse(classes.resolve("tables/FlywaySchemaHistory.kt").exists())
 
-        val unchanged = build(first, "compileKotlin")
-        assertEquals(TaskOutcome.UP_TO_DATE, unchanged.task(GENERATE)!!.outcome, unchanged.output)
-        assertTrue(unchanged.output.contains("Configuration cache entry reused."), unchanged.output)
-
-        val checkouts = ProducerCheckout(tempDir)
-        val plugins = checkouts.clone(checkouts.tagged("0.1.0"), "0.1.0", tempDir.resolve("nested/gradle-conventions"))
+        val plugins = ProducerCheckout(tempDir).pinned(tempDir.resolve("nested"))
         val second = writeCheckout("nested/second", "includeBuild(\"$plugins\")")
-        val cached = GradleRunner.create().withProjectDir(second.toFile())
-            .withArguments("compileKotlin", "--configuration-cache", "--build-cache").build()
+        val cached = ConsumerBuild(second).succeeds("compileKotlin", "--build-cache")
         assertEquals(TaskOutcome.FROM_CACHE, cached.task(GENERATE)!!.outcome, cached.output)
 
         writeCheckout("nested/second")
@@ -107,7 +102,13 @@ class JooqPluginTest {
     }
 
     private fun assertDescribes(checkout: Path, settings: String, actions: Boolean) {
-        val output = build(checkout, "describe", actions = actions).output
+        val output = ConsumerBuild(
+            checkout,
+            injectPlugins = true,
+            environment = mapOf("GITHUB_ACTIONS" to actions.toString()),
+            alwaysRuns = mapOf("describe" to "It prints values and has no outputs."),
+            unsetVariables = setOf("TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX", "DOCKER_HOST"),
+        ).succeeds("describe", "-Duser.home=$home").output
         assertTrue(output.contains(settings), output)
     }
 
@@ -166,27 +167,11 @@ class JooqPluginTest {
         file.writeText(text.trimIndent() + "\n")
     }
 
-    private fun build(checkout: Path, vararg arguments: String, actions: Boolean = false): BuildResult =
-        runner(checkout, arguments, actions).build()
+    private fun build(checkout: Path, vararg arguments: String): BuildResult =
+        ConsumerBuild(checkout, injectPlugins = true).succeeds(*arguments, "--build-cache")
 
     private fun assertFails(checkout: Path, message: String, vararg arguments: String) {
-        val output = runner(checkout, arguments, false).buildAndFail().output
-        assertTrue(output.contains(message), output)
-    }
-
-    private fun runner(checkout: Path, arguments: Array<out String>, actions: Boolean): GradleRunner {
-        val environment = System.getenv().toMutableMap()
-        val describing = "describe" in arguments
-        if (describing) {
-            environment -= setOf("TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX", "DOCKER_HOST")
-            environment["GITHUB_ACTIONS"] = actions.toString()
-        }
-        val homeArguments = if (describing) listOf("-Duser.home=$home") else emptyList()
-        return GradleRunner.create()
-            .withProjectDir(checkout.toFile())
-            .withPluginClasspath()
-            .withEnvironment(environment)
-            .withArguments(arguments.toList() + homeArguments + listOf("--configuration-cache", "--build-cache"))
+        ConsumerBuild(checkout, injectPlugins = true).fails(message, *arguments)
     }
 
     private companion object {
