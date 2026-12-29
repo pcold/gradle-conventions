@@ -1,0 +1,41 @@
+name: Claude review
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, edited, labeled]
+
+permissions: {}
+
+jobs:
+  review:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (github.event.action != 'labeled' || github.event.label.name == 're-review')
+    permissions:
+      contents: read
+      pull-requests: write
+      id-token: write
+    uses: pcold/actions/.github/workflows/claude-review.yml@main
+    with:
+      contract: .github/review-contract.md
+      rule-files: |
+        AGENTS.md
+        README.md
+      review-auth: sub
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+  head-review:
+    needs: review
+    if: always()
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: pcold/actions/.github/workflows/review-at-head.yml@main
+
+  resolve-threads:
+    needs: review
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: pcold/actions/.github/workflows/resolve-stale-threads.yml@main
