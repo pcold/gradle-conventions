@@ -31,6 +31,7 @@ data class PluginUnderTest(
     val configuration: String = "",
     val files: Map<String, String> = emptyMap(),
     val moduleFiles: Map<String, String> = emptyMap(),
+    val requiredPlugins: Map<String, String> = emptyMap(),
 ) {
     init {
         optOuts.forEach { (scenario, reason) ->

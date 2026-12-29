@@ -60,14 +60,14 @@ class Consumer(
     private fun writeBuildScripts(plugin: PluginUnderTest) {
         val foojay = "id(\"org.gradle.toolchains.foojay-resolver-convention\") version \"1.0.0\""
         gradleRoot.resolve("settings.gradle.kts").writeText(
-            "pluginManagement { includeBuild(\"$pluginCheckout\") }\n" +
+            "pluginManagement {\n    includeBuild(\"$pluginCheckout\")\n}\n" +
                 plugins(listOf("id(\"conventions.settings\")", foojay)) +
                 "dependencyResolutionManagement { repositories { mavenCentral() } }\n",
         )
         gradleRoot.resolve("gradle.properties").writeText(
             "conventions.version=$PINNED_VERSION\ndaemonHeapFloor=1g\norg.gradle.jvmargs=-Xmx1g\n",
         )
-        val tools = mapOf("org.jetbrains.kotlin.jvm" to "kotlin.jvm") +
+        val tools = mapOf("org.jetbrains.kotlin.jvm" to "kotlin.jvm") + plugin.requiredPlugins +
             if (scenario.ownDetekt) mapOf("dev.detekt" to "detekt") else emptyMap()
         val aliases = tools.values.map { "alias(conventions.plugins.$it)" }
         val underTest = if (plugin.appliesToSettings) emptyList() else listOf("id(\"${plugin.id}\")")
