@@ -1,7 +1,7 @@
 package conventions
 
+import conventions.harness.ConsumerBuild
 import org.gradle.testkit.runner.BuildResult
-import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -96,29 +96,25 @@ class KotlinLintPluginTest {
         writeModule(bench)
         write("src/bench/kotlin/sample/Bench.kt", "package sample\n\nclass Bench {\n    fun  run() {}\n}\n")
         listOf("check", "test").forEach { task ->
-            val failed = buildAndFail(task, "--continue")
+            val failed = buildAndFail("[EmptyFunctionBlock]", task, "--continue")
             assertEquals(TaskOutcome.FAILED, failed.task(":detektBench")!!.outcome, failed.output)
-            assertTrue(failed.output.contains("[EmptyFunctionBlock]"), failed.output)
             assertTrue(failed.output.contains("Unnecessary long whitespace"), failed.output)
             assertEquals(null, failed.task(":test"), failed.output)
         }
 
         writeModule("$bench\nkotlinLint {\n    testDependsOnDetekt = false\n    testDependsOnKtlint = false\n}\n")
-        val test = build("test")
+        val test = build("test", alwaysRuns = emptyMap())
         assertEquals(null, test.task(":detekt"), test.output)
         assertEquals(null, test.task(":ktlintCheck"), test.output)
-        val check = buildAndFail("check", "--continue").output
-        assertTrue(check.contains("[EmptyFunctionBlock]"), check)
+        val check = buildAndFail("[EmptyFunctionBlock]", "check", "--continue").output
         assertTrue(check.contains("Unnecessary long whitespace"), check)
 
         writeModule("$bench\nkotlinLint { analyzedSourceSets = setOf(\"main\") }\n")
         assertEquals(null, build("check").task(":detektBench"))
         writeModule("kotlinLint { analyzedSourceSets = setOf(\"main\", \"bench\") }\n")
-        val unknown = buildAndFail("check").output
-        assertTrue(unknown.contains("are not analyzed source sets: [bench]."), unknown)
+        buildAndFail("are not analyzed source sets: [bench].", "check")
         writeModule("kotlinLint { additionalSources(\"tset\").from(\"extra\") }\n")
-        val misnamed = buildAndFail("check").output
-        assertTrue(misnamed.contains("are not analyzed source sets: [tset]."), misnamed)
+        buildAndFail("are not analyzed source sets: [tset].", "check")
     }
 
     @Test
@@ -129,8 +125,8 @@ class KotlinLintPluginTest {
             tasks.withType<dev.detekt.gradle.DetektCreateBaselineTask>().configureEach { classpath.setFrom("missing") }
             """,
         )
-        val output = buildAndFail("detekt", "detektBaseline", "--continue").output
-        assertTrue(output.contains(":detektMain has no classpath, so detekt would skip"), output)
+        val message = ":detektMain has no classpath, so detekt would skip"
+        val output = buildAndFail(message, "detekt", "detektBaseline", "--continue").output
         assertTrue(output.contains(":detektBaselineMain has no classpath, so detekt would skip"), output)
     }
 
@@ -139,7 +135,7 @@ class KotlinLintPluginTest {
         writeModules()
         write("b/extra/sample/Extra.kt", kotlinClass("Extra", "val value: Int = missing()"))
         writeModule("kotlinLint { additionalSources(\"main\").from(\"extra\") }\n", "b")
-        val failed = buildAndFail("detekt", "detektBaseline", "--parallel", "--continue")
+        val failed = buildAndFail("found code that does not resolve", "detekt", "detektBaseline", "--parallel", "--continue")
         listOf("detektMain", "detektBaselineMain").forEach {
             assertEquals(TaskOutcome.SUCCESS, failed.task(":a:$it")!!.outcome, failed.output)
             assertEquals(TaskOutcome.FAILED, failed.task(":b:$it")!!.outcome, failed.output)
@@ -169,7 +165,7 @@ class KotlinLintPluginTest {
         listOf("main" to "Commented", "bench" to "Bench").forEach { (set, name) ->
             write("src/$set/kotlin/sample/$name.kt", "package sample\n\n// note\nclass $name {\n    fun run() {}\n}\n")
         }
-        val failed = buildAndFail("check", "--continue")
+        val failed = buildAndFail("NoComments: comment is not allowed.", "check", "--continue")
         listOf(":detektMain", ":detektBench", ":noComments").forEach {
             assertEquals(TaskOutcome.FAILED, failed.task(it)!!.outcome, failed.output)
         }
@@ -190,7 +186,7 @@ class KotlinLintPluginTest {
             """,
             plugins = "id(\"conventions.no-comments\")",
         )
-        val shared = buildAndFail("detekt", "--continue")
+        val shared = buildAndFail("[EmptyFunctionBlock]", "detekt", "--continue")
         assertEquals(TaskOutcome.UP_TO_DATE, shared.task(":detektMain")!!.outcome, shared.output)
         assertEquals(TaskOutcome.FAILED, shared.task(":detektBench")!!.outcome, shared.output)
         build("detektBaselineBench")
@@ -214,8 +210,7 @@ class KotlinLintPluginTest {
         build("ktlintCheck")
         write("src/main/kotlin/.editorconfig", "[*.kt]\nktlint_standard_no-unit-return = disabled\n")
         listOf("ktlintCheck", "ktlintFormat").forEach {
-            val conflict = buildAndFail(it).output
-            assertTrue(conflict.contains("ktlint_standard_no-unit-return is disabled instead of enabled for "), conflict)
+            val conflict = buildAndFail("ktlint_standard_no-unit-return is disabled instead of enabled for ", it).output
             assertFalse(conflict.contains("max_line_length"), conflict)
         }
         writeModule("kotlinLint { formattingOverrides.put(\"ktlint_standard_no-unit-return\", \"disabled\") }\n")
@@ -244,7 +239,7 @@ class KotlinLintPluginTest {
         )
         val rules = listOf("no-unused-imports", "no-unit-return", "function-expression-body")
         val messages = listOf("Unused import", "Unnecessary \"Unit\" return type", "Function body should be replaced with body expression")
-        val failed = buildAndFail("ktlintCheck").output
+        val failed = buildAndFail(messages.first(), "ktlintCheck").output
         messages.forEach { assertTrue(failed.contains(it), failed) }
         val overrides = rules.joinToString("\n") { "    formattingOverrides.put(\"ktlint_standard_$it\", \"disabled\")" }
         writeModule("kotlinLint {\n$overrides\n}\n")
@@ -254,23 +249,20 @@ class KotlinLintPluginTest {
     @Test
     fun layersConsumerConfigOverSharedRules() {
         write("src/main/kotlin/sample/Inferred.kt", "package sample\n\nclass Inferred {\n    fun now() = System.nanoTime()\n}\n")
-        val shared = buildAndFail("detekt").output
-        assertTrue(shared.contains("[LibraryCodeMustSpecifyReturnType]"), shared)
+        buildAndFail("[LibraryCodeMustSpecifyReturnType]", "detekt")
 
         write("detekt.yml", "conventions:\n  active: true\nlibraries:\n  LibraryCodeMustSpecifyReturnType:\n    active: false\n")
         writeModule("kotlinLint { detektConfig.from(\"detekt.yml\") }\n")
         build("detekt")
         write("src/main/kotlin/sample/Empty.kt", "package sample\n\nclass Empty {\n    fun run() {}\n}\n")
-        val defaults = buildAndFail("detekt").output
-        assertTrue(defaults.contains("[EmptyFunctionBlock]"), defaults)
+        buildAndFail("[EmptyFunctionBlock]", "detekt")
     }
 
     @Test
     fun rejectsReplacingSharedRules() {
         listOf("detekt { config.setFrom(\"detekt.yml\") }", "ktlint { additionalEditorconfig = mapOf() }").forEach {
             writeModule(it)
-            val output = buildAndFail("help").output
-            assertTrue(output.contains("cannot be changed any further"), output)
+            buildAndFail("cannot be changed any further", "help")
         }
     }
 
@@ -297,7 +289,8 @@ class KotlinLintPluginTest {
         writeModules()
         write("shared/sample/Shared.kt", "package sample\n\nclass Shared {\n    val  value: Int = 1\n}\n")
         listOf("a", "b").forEach { writeModule("kotlinLint { additionalSources(\"main\").from(\"../shared\") }\n", it) }
-        val result = build(":b:ktlintCheck", ":b:detekt", ":a:ktlintCheck", ":b:ktlintFormat", ":a:ktlintFormat", "--parallel")
+        val arguments = arrayOf(":b:ktlintCheck", ":b:detekt", ":a:ktlintCheck", ":b:ktlintFormat", ":a:ktlintFormat", "--parallel")
+        val result = consumer().succeedsFromClean(*arguments)
         val order = result.tasks.map { it.path }
         val format = "runKtlintFormatOverMainSourceSet"
         val lastFormat = order.indexOf(":b:$format")
@@ -306,7 +299,153 @@ class KotlinLintPluginTest {
             assertTrue(order.indexOf(it) > lastFormat, result.output)
         }
         assertTrue(projectDir.resolve("shared/sample/Shared.kt").readText().contains("val value"))
+        build(*arguments)
     }
+
+    @Test
+    fun failsOnMutabilityExceptionsMoneyAndReasonlessSuppressions() {
+        writeRuleModule()
+        write("src/main/kotlin/sample/Counter.kt", kotlinClass("Counter", "var count: Int = 0"))
+        write("src/main/kotlin/sample/Invoice.kt", kotlinClass("Invoice", "val price: Double = 1.0\n    val fee: Float = 1.0f"))
+        write("src/main/kotlin/sample/Swallowing.kt", catching("Swallowing", "println(failure.message)"))
+        write("src/main/kotlin/sample/Dropping.kt", catching("Dropping", "log.warn { \"failed\" }"))
+        write("src/main/kotlin/sample/Waived.kt", kotlinClass("Waived", "@Suppress(\"VarInProduction\")\n    var count: Int = 0"))
+        write("src/main/kotlin/sample/WaivedFile.kt", "@file:Suppress(\"all\")\n\n" + kotlinClass("WaivedFile", "var count: Int = 0"))
+        val failed = buildAndFail("check", "--continue")
+        assertEquals(TaskOutcome.SUCCESS, failed.task(":noComments")!!.outcome, failed.output)
+        val expected = setOf(
+            "Counter" to "VarInProduction",
+            "Invoice" to "MoneyAsBinaryFloat",
+            "Swallowing" to "CaughtExceptionLogging",
+            "Dropping" to "CaughtExceptionLogging",
+            "Waived" to "ForbiddenSuppress/Waiver",
+            "WaivedFile" to "ForbiddenSuppress/Waiver",
+        )
+        assertEquals(expected, findings(failed), failed.output)
+        listOf("`price` is Double", "`fee` is Float", "swallows the exception", "drops the caught exception").forEach {
+            assertTrue(failed.output.contains(it), failed.output)
+        }
+    }
+
+    @Test
+    fun passesLoggedExceptionsReasonedSuppressionsAndTestCode() {
+        writeRuleModule("listOf(\"integrationTest\", \"testFixtures\").forEach(sourceSets::create)")
+        write("src/main/kotlin/sample/Logged.kt", catching("Logged", "log.warn(failure) { \"failed\" }"))
+        write("src/main/kotlin/sample/LoggedToSlf4j.kt", catching("LoggedToSlf4j", "slf4j.error(\"failed\", failure)"))
+        write(
+            "src/main/kotlin/sample/Waived.kt",
+            "package sample\n\nclass Waived {\n    @Suppress(\"VarInProduction\") // because it is a cursor\n    var count: Int = 0\n\n" +
+                "    @Suppress(\"conventions:MoneyAsBinaryFloat\") // because a chart plots it\n    val price: Double = 1.0\n}\n",
+        )
+        val swallowing = "val count: Int =\n        try {\n            1\n        } catch (_: IllegalStateException) {\n            0\n        }"
+        listOf("test", "integrationTest", "testFixtures").forEach {
+            write("src/$it/kotlin/sample/Fake.kt", kotlinClass("Fake", "internal var number: Int = 0\n    $swallowing"))
+        }
+        val arguments = arrayOf("check", "-x", "test")
+        build(*arguments)
+        assertTrue(build(*arguments).output.contains("Configuration cache entry reused."))
+    }
+
+    @Test
+    fun configuresAndDisablesEachRuleIndependently() {
+        writeRuleModule("kotlinLint { detektConfig.from(\"detekt.yml\") }")
+        write("src/main/kotlin/sample/Counter.kt", kotlinClass("Counter", "var count: Int = 0"))
+        write("src/main/kotlin/sample/Invoice.kt", kotlinClass("Invoice", "val price: Double = 1.0"))
+        write("src/main/kotlin/sample/Payroll.kt", kotlinClass("Payroll", "val payout: Double = 1.0"))
+        write("src/main/kotlin/sample/Bonus.kt", kotlinClass("Bonus", "val bonus: Double = 1.0"))
+        write("src/main/kotlin/sample/Swallowing.kt", catching("Swallowing", "println(failure.message)"))
+        write("src/main/kotlin/sample/Waived.kt", kotlinClass("Waived", "@Suppress(\"VarInProduction\")\n    var count: Int = 0"))
+        listOf("libraries:ForbiddenPublicDataClass" to "Library", "MagicNumber" to "Style").forEach { (target, name) ->
+            write("src/main/kotlin/sample/$name.kt", kotlinClass(name, "@Suppress(\"$target\")\n    val count: Int = 0"))
+        }
+        val shared = mapOf(
+            "CaughtExceptionLogging" to setOf("Swallowing"),
+            "ForbiddenSuppress/Waiver" to setOf("Waived"),
+            "MoneyAsBinaryFloat" to setOf("Invoice"),
+            "VarInProduction" to setOf("Counter"),
+        )
+        shared.keys.forEach { disabled ->
+            write("detekt.yml", "conventions:\n  $disabled:\n    active: false\n")
+            val remaining = (shared - disabled).flatMap { (rule, files) -> files.map { it to rule } }.toSet()
+            val failed = buildAndFail("detekt")
+            assertEquals(remaining, findings(failed), failed.output)
+        }
+
+        fun moneyFiles(options: String): Set<String> {
+            write("detekt.yml", "conventions:\n  MoneyAsBinaryFloat:\n    $options\n")
+            return findings(buildAndFail("detekt")).filter { it.second == "MoneyAsBinaryFloat" }.map { it.first }.toSet()
+        }
+        assertEquals(setOf("Invoice", "Payroll"), moneyFiles("additionalMoneyTokens: ['payout']"))
+        assertEquals(setOf("Bonus"), moneyFiles("moneyTokens: ['bonus']"))
+
+        write("detekt.yml", "conventions:\n  ForbiddenSuppress/Waiver:\n    additionalRuleSetIds: ['libraries', 'style']\n")
+        write("src/main/kotlin/sample/Alias.kt", kotlinClass("Alias", "@Suppress(\"unused\")\n    private val hidden: Int = 0"))
+        val waivers = findings(buildAndFail("detekt")).filter { it.second == "ForbiddenSuppress/Waiver" }.map { it.first }.toSet()
+        assertEquals(setOf("Waived", "Library", "Style", "Alias"), waivers)
+        write("detekt.yml", "conventions:\n  ForbiddenSuppress/Waiver:\n    additionalRuleSetIds: ['missing']\n")
+        val unknown = buildAndFail("detektMain", "--stacktrace").output
+        assertTrue(unknown.contains("Waiver found no rule set `missing` from additionalRuleSetIds"), unknown)
+    }
+
+    @Test
+    fun sharesDefaultMoneyTokensWithConsumerTests() {
+        writeRuleModule("dependencies { testRuntimeOnly(kotlinLint.moneyTokenResources) }", "id(\"conventions.testing\")")
+        write(
+            "src/test/kotlin/sample/MoneyTokensSpec.kt",
+            """
+            package sample
+
+            import io.kotest.core.spec.style.FunSpec
+            import io.kotest.matchers.collections.shouldContain
+
+            class MoneyTokensSpec :
+                FunSpec({
+                    test("reads the shared defaults") {
+                        val resource = checkNotNull(MoneyTokensSpec::class.java.getResource("/conventions/money-tokens.txt"))
+                        resource.readText().lines() shouldContain "premium"
+                    }
+                })
+            """.trimIndent() + "\n",
+        )
+        assertEquals(TaskOutcome.SUCCESS, build("test").task(":test")!!.outcome)
+        assertTrue(build("test").output.contains("Configuration cache entry reused."))
+    }
+
+    private fun writeRuleModule(configuration: String = "", plugins: String = "id(\"conventions.no-comments\")") = writeModule(
+        """
+        dependencies {
+            implementation("io.github.oshai:kotlin-logging-jvm:8.0.7")
+            implementation("org.slf4j:slf4j-api:2.0.20")
+        }
+
+        """.trimIndent() + "\n" + configuration,
+        plugins = plugins,
+    )
+
+    private fun catching(name: String, handler: String): String =
+        """
+        package sample
+
+        import io.github.oshai.kotlinlogging.KotlinLogging
+        import org.slf4j.LoggerFactory
+
+        class $name {
+            internal val log = KotlinLogging.logger {}
+            internal val slf4j = LoggerFactory.getLogger("sample")
+
+            fun run(work: () -> Unit) {
+                try {
+                    work()
+                } catch (failure: IllegalStateException) {
+                    $handler
+                }
+            }
+        }
+        """.trimIndent() + "\n"
+
+    private fun findings(result: BuildResult): Set<Pair<String, String>> =
+        Regex("""(\w+)\.kt:\d+:\d+ .*\[(CaughtExceptionLogging|ForbiddenSuppress/Waiver|MoneyAsBinaryFloat|VarInProduction)]""")
+            .findAll(result.output).map { it.groupValues[1] to it.groupValues[2] }.toSet()
 
     private fun writeModules() {
         write(
@@ -346,15 +485,24 @@ class KotlinLintPluginTest {
         file.writeText(text)
     }
 
-    private fun build(vararg arguments: String): BuildResult = runner(*arguments).build()
+    private fun build(vararg arguments: String, alwaysRuns: Map<String, String> = alwaysRuns(arguments)): BuildResult =
+        consumer(alwaysRuns).succeeds(*arguments)
 
-    private fun buildAndFail(vararg arguments: String): BuildResult = runner(*arguments).buildAndFail()
+    private fun alwaysRuns(arguments: Array<out String>): Map<String, String> {
+        if ("--dry-run" in arguments) return emptyMap()
+        val lints = "check" in arguments || "test" in arguments || arguments.any { "ktlint" in it }
+        return (if (lints) editorConfigCheck else emptyMap()) +
+            if ("check" in arguments) KotlinJvmPluginTest.ALWAYS_RUNS else emptyMap()
+    }
 
-    private fun runner(vararg arguments: String): GradleRunner = GradleRunner.create()
-        .withProjectDir(projectDir.toFile())
-        .withArguments(*arguments, "--configuration-cache")
+    private fun buildAndFail(message: String, vararg arguments: String): BuildResult = consumer().fails(message, *arguments)
+
+    private fun consumer(alwaysRuns: Map<String, String> = emptyMap()) =
+        ConsumerBuild(projectDir, alwaysRuns = alwaysRuns, daemonArguments = null)
 
     private companion object {
+        val editorConfigCheck = mapOf("checkEditorConfig" to "It reads .editorconfig files that Gradle does not track.")
+
         @TempDir
         @JvmStatic
         lateinit var checkoutDir: Path

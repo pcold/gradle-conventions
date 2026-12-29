@@ -119,24 +119,36 @@ gradlePlugin {
         id = "conventions.jooq"
         implementationClass = "conventions.JooqPlugin"
     }
+    plugins.register("claude-setup") {
+        id = "conventions.claude-setup"
+        implementationClass = "conventions.ClaudeSetupPlugin"
+    }
 }
 
 dependencies {
+    implementation("com.google.code.gson:gson:2.14.0")
     implementation("org.ec4j.core:ec4j-core:1.1.1")
     "kotestConfigCompileOnly"(conventions.kotest.runner.junit5)
     "jooqGeneratorCompileOnly"(conventions.jooq.codegen)
     "jooqGeneratorCompileOnly"(conventions.flyway.core)
     "jooqGeneratorCompileOnly"(conventions.testcontainers.postgres)
     compileOnly("dev.detekt:detekt-api:2.0.0-alpha.7")
+    compileOnly("dev.detekt:detekt-kotlin-analysis-api:2.0.0-alpha.7")
     testImplementation("org.junit.jupiter:junit-jupiter:5.13.4")
     testImplementation("dev.detekt:detekt-api:2.0.0-alpha.7")
+    testImplementation("dev.detekt:detekt-kotlin-analysis-api:2.0.0-alpha.7")
     testImplementation("dev.detekt:detekt-test:2.0.0-alpha.7")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
+tasks.validatePlugins {
+    enableStricterValidation = true
+    failOnWarning = true
+}
+
 tasks.test {
     useJUnitPlatform()
-    inputs.files("build.gradle.kts", "settings.gradle.kts", "README.md", "gradle/conventions.versions.toml")
+    inputs.files(".claude/settings.json", "build.gradle.kts", "settings.gradle.kts", "README.md", "gradle/conventions.versions.toml")
         .withPropertyName("producerBuild")
         .withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.files("src/main", "src/kotestConfig", "src/jooqGenerator")
