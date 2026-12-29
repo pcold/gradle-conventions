@@ -89,7 +89,7 @@ Apply `conventions.frontend` next to `alias(conventions.plugins.node.gradle)` fo
 
 Files directly in the front-end directory, `public/` and the root `.editorconfig` are inputs when they exist, except `ignoredFiles` and files that end in `.info` or `.tsbuildinfo`. List other files that a script reads in `extraInputs` or in the `inputs` of that script. Environment variables are not inputs, so declare those a script reads with `inputs.property` on its task.
 
-When the settings file declares repositories or sets a `repositoriesMode` that overrides project repositories, `conventions.settings` adds the Node download repository there and `node.distBaseUrl` is locked. Declare a Node mirror as a repository in the settings file instead.
+When the settings file declares repositories or sets a `repositoriesMode` that overrides project repositories, `conventions.settings` adds the Node download repository there and `node.distBaseUrl` is locked. Declare a Node mirror as a repository in the settings file instead, or in the module when the module has repositories of its own, because Gradle then ignores the ones in settings by default.
 
 A task that sets an input from `frontend.nodeExecutable` runs after `uiInstall` and uses the same Node.
 
