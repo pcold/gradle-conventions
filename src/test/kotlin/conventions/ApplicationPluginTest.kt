@@ -93,10 +93,21 @@ class ApplicationPluginTest {
         assertEnvironment("second", "inherited", changed)
 
         write("config/local.properties", "SAMPLE_FILLED=configured\nSAMPLE_EMPTY=")
-        val settings = "developmentPropertiesFile = \"config/local.properties\"\n" +
-            "emptyPropertyBehavior = EmptyPropertyBehavior.PASS_THROUGH"
+        val settings = "developmentPropertiesFile = \"config/local.properties\"\n$PASS_THROUGH"
         writeProject(settings = settings, extra = worker)
         assertEnvironment("configured", "", build("run", "worker", environment = inherited))
+    }
+
+    @Test
+    fun rerunsLaunchersWithOutputsWhenEmptyPropertyBehaviorChanges() {
+        write("dev.properties", "SAMPLE_FILLED=first\nSAMPLE_EMPTY=")
+        val inherited = mapOf("SAMPLE_EMPTY" to "inherited")
+        writeProject(extra = seed)
+        val ignored = build("seed", environment = inherited)
+        assertTrue(ignored.output.contains("seed filled=first empty=[inherited]"), ignored.output)
+        writeProject(settings = PASS_THROUGH, extra = seed)
+        val passed = build("seed", environment = inherited)
+        assertTrue(passed.output.contains("seed filled=first empty=[]"), passed.output)
     }
 
     @Test
@@ -257,14 +268,20 @@ class ApplicationPluginTest {
                 doLast { println("zip64 " + zip64.get()) }
             }
         """.trimIndent()
-        val worker = """
-            tasks.register<JavaExec>("worker") {
+        val worker = launcher("worker")
+        val seed = launcher("seed", "outputs.file(layout.buildDirectory.file(\"seed.txt\"))")
+        const val PASS_THROUGH = "emptyPropertyBehavior = EmptyPropertyBehavior.PASS_THROUGH"
+
+        fun launcher(name: String, configuration: String = "") = """
+            tasks.register<JavaExec>("$name") {
                 classpath = sourceSets.main.get().runtimeClasspath
                 mainClass = "sample.Main"
-                args("worker")
+                args("$name")
                 applicationConventions.loadDevelopmentEnvironment(this)
+                $configuration
             }
         """.trimIndent()
+
         val workerJar = """
             tasks.register<com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar>("workerJar") {
                 archiveFileName = "worker.jar"
