@@ -1,0 +1,7 @@
+NoComments:
+  active: true
+  NoComments:
+    active: true
+    generated:
+      - '**/generated/**'
+      - '**/build/generated/**'

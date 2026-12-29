@@ -28,6 +28,17 @@ class SourceDependencyTest {
         val consumer = tempDir.resolve("consumer").createDirectories()
         consumer.resolve("settings.gradle.kts").writeText(
             """
+            pluginManagement {
+                repositories {
+                    mavenCentral()
+                    gradlePluginPortal()
+                }
+            }
+            dependencyResolutionManagement {
+                repositories {
+                    mavenCentral()
+                }
+            }
             sourceControl {
                 gitRepository(uri("${producer.toUri()}")) {
                     producesModule("conventions:gradle-conventions")
@@ -39,6 +50,9 @@ class SourceDependencyTest {
         consumer.resolve("build.gradle.kts").writeText(
             """
             buildscript {
+                repositories {
+                    mavenCentral()
+                }
                 dependencies {
                     classpath("conventions:gradle-conventions:0.1.0")
                 }

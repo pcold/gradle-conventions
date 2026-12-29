@@ -1,0 +1,59 @@
+package conventions
+
+import org.gradle.testkit.runner.GradleRunner
+import org.gradle.testkit.runner.TaskOutcome
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Path
+import kotlin.io.path.createDirectories
+import kotlin.io.path.writeText
+
+class NoCommentsPluginTest {
+    @TempDir
+    lateinit var projectDir: Path
+
+    @Test
+    fun checkFailsWhenSourceHasCommentThenPassesWithBaseline() {
+        writeFixture("// hidden\nfun answer(): Int = 42\n")
+        val failed = runner("check").buildAndFail()
+        assertTrue(failed.output.contains("Comment is not allowed."), failed.output)
+
+        runner("detektBaseline").build()
+        val passed = runner("check").build()
+        assertEquals(TaskOutcome.SUCCESS, passed.task(":check")!!.outcome)
+    }
+
+    private fun writeFixture(source: String) {
+        val producer = Path.of(System.getProperty("user.dir")).toAbsolutePath()
+        projectDir.resolve("settings.gradle.kts").writeText(
+            """
+            pluginManagement {
+                includeBuild("$producer")
+                repositories {
+                    gradlePluginPortal()
+                    mavenCentral()
+                }
+            }
+            rootProject.name = "sample"
+            """.trimIndent() + "\n",
+        )
+        projectDir.resolve("build.gradle.kts").writeText(
+            """
+            plugins {
+                kotlin("jvm") version "2.4.21"
+                id("conventions.no-comments")
+            }
+            repositories { mavenCentral() }
+            """.trimIndent() + "\n",
+        )
+        val src = projectDir.resolve("src/main/kotlin").createDirectories()
+        src.resolve("Sample.kt").writeText(source)
+    }
+
+    private fun runner(vararg args: String) =
+        GradleRunner.create()
+            .withProjectDir(projectDir.toFile())
+            .withArguments(*args, "--stacktrace")
+}
