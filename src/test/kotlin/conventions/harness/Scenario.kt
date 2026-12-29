@@ -30,6 +30,7 @@ data class PluginUnderTest(
     val tasks: List<String> = listOf("check"),
     val configuration: String = "",
     val files: Map<String, String> = emptyMap(),
+    val moduleFiles: Map<String, String> = emptyMap(),
 ) {
     init {
         optOuts.forEach { (scenario, reason) ->

@@ -41,6 +41,11 @@ class ConsumerMatrixTest {
             ),
             alwaysRuns = KotlinJvmPluginTest.ALWAYS_RUNS,
         ),
+        PluginUnderTest(
+            "conventions.testing",
+            violation = Violation("class Broken", "SampleSpec found a broken class"),
+            moduleFiles = mapOf("src/test/kotlin/SampleSpec.kt" to SAMPLE_SPEC),
+        ),
         PluginUnderTest("conventions.build-id", tasks = listOf("jar", "check")),
         PluginUnderTest("conventions.frontend"),
         PluginUnderTest(
@@ -101,4 +106,16 @@ class ConsumerMatrixTest {
 
     private fun allowedWrites(plugin: PluginUnderTest, scenario: Scenario, before: Set<String>): Set<String> =
         if (scenario.hooksDir == null) plugin.writes else plugin.writes - ConsumerBuild.fileNames(before)
+
+    private companion object {
+        val SAMPLE_SPEC = """
+            import io.kotest.core.spec.style.FunSpec
+
+            class SampleSpec : FunSpec({
+                test("no broken class") {
+                    check(javaClass.getResource("/Broken.class") == null) { "SampleSpec found a broken class" }
+                }
+            })
+        """.trimIndent() + "\n"
+    }
 }

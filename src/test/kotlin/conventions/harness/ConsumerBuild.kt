@@ -22,6 +22,7 @@ class ConsumerBuild(
     private val daemonArguments: String? = DAEMON_ARGUMENTS,
     private val testKitDir: Path? = null,
     private val toleratedDeprecations: Map<String, String> = emptyMap(),
+    private val unsetVariables: Set<String> = emptySet(),
 ) {
     init {
         alwaysRuns.forEach { (task, reason) ->
@@ -115,7 +116,7 @@ class ConsumerBuild(
         val memory = listOfNotNull(daemonArguments?.let { "-Dorg.gradle.jvmargs=$it" })
         val runner = GradleRunner.create()
             .withProjectDir(projectDir.toFile())
-            .withEnvironment(System.getenv() + isolatedGit + environment)
+            .withEnvironment(System.getenv() - unsetVariables + isolatedGit + environment)
             .withArguments(arguments.toList() + strict + memory)
         testKitDir?.let { runner.withTestKitDir(it.toFile()) }
         return if (injectPlugins) runner.withPluginClasspath() else runner

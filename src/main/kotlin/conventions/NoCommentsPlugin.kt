@@ -1,7 +1,9 @@
 package conventions
 
 import org.gradle.api.Project
+import org.gradle.api.tasks.AbstractCopyTask
 import org.gradle.api.tasks.JavaExec
+import org.gradle.api.tasks.SourceTask
 import java.io.File
 
 class NoCommentsPlugin : ConventionPlugin() {
@@ -31,7 +33,25 @@ class NoCommentsPlugin : ConventionPlugin() {
         val baseline = project.layout.projectDirectory.file("no-comments-baseline.xml")
         val src = project.file("src")
         val archive = ruleArchive()
+        val fix = project.tasks.register("noCommentsFix", NoCommentsFixTask::class.java) {
+            description = "Reports TODO comments, then deletes every comment that is not on the allowlist."
+            dependsOn(generate)
+            classpath.from(cli, archive)
+            rules.set(archive)
+            config.set(configFile)
+            source.set(src)
+            projectDirectory.set(project.layout.projectDirectory)
+            this.baseline.set(baseline)
+            reports.set(project.layout.buildDirectory.dir("reports/no-comments"))
+            preview.convention(false)
+            onlyIf { src.exists() }
+        }
+        project.tasks.configureEach {
+            val compiles = listOf("compile", "kapt", "ksp").any(name::startsWith)
+            if (compiles || this is SourceTask || this is AbstractCopyTask) mustRunAfter(fix)
+        }
         val analysis = project.tasks.register("noComments", JavaExec::class.java) {
+            mustRunAfter(fix)
             configure(this, project, generate, cli, configFile, src, archive)
             argumentProviders.add {
                 arguments(src, configFile.get().asFile, baseline.asFile, archive, createBaseline = false)
@@ -41,6 +61,7 @@ class NoCommentsPlugin : ConventionPlugin() {
             mustRunAfter("noCommentsBaseline")
         }
         project.tasks.register("noCommentsBaseline", JavaExec::class.java) {
+            mustRunAfter(fix)
             configure(this, project, generate, cli, configFile, src, archive)
             outputs.file(baseline)
             argumentProviders.add {
@@ -73,12 +94,7 @@ class NoCommentsPlugin : ConventionPlugin() {
         archive: File,
         createBaseline: Boolean,
     ): List<String> {
-        val args = mutableListOf(
-            "--input", src.absolutePath,
-            "--config", config.absolutePath,
-            "--disable-default-rulesets",
-            "--plugins", archive.absolutePath,
-        )
+        val args = detektArguments(src, config, archive).toMutableList()
         if (createBaseline || baseline.exists()) {
             args += listOf("--baseline", baseline.absolutePath)
         }
