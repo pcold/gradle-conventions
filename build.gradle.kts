@@ -19,6 +19,10 @@ gradlePlugin {
         id = "conventions.placeholder"
         implementationClass = "conventions.PlaceholderPlugin"
     }
+    plugins.register("diffSize") {
+        id = "conventions.diff-size"
+        implementationClass = "conventions.DiffSizePlugin"
+    }
 }
 
 dependencies {

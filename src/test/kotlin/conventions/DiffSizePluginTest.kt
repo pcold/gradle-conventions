@@ -1,0 +1,195 @@
+package conventions
+
+import org.gradle.testkit.runner.GradleRunner
+import org.gradle.testkit.runner.TaskOutcome
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Files
+import java.nio.file.Path
+import kotlin.io.path.createDirectories
+import kotlin.io.path.readBytes
+import kotlin.io.path.readText
+import kotlin.io.path.writeText
+
+class DiffSizePluginTest {
+    @TempDir
+    lateinit var projectDir: Path
+
+    @TempDir
+    lateinit var nongitDir: Path
+
+    @BeforeEach
+    fun writeProject() {
+        projectDir.resolve(".gitignore").writeText(".gradle/\nbuild/\n")
+        projectDir.resolve("settings.gradle.kts").writeText("rootProject.name = \"sample\"\n")
+        projectDir.resolve("build.gradle.kts").writeText(
+            """
+            plugins {
+                id("conventions.diff-size")
+            }
+            diffSize {
+                baseRef.set("main")
+            }
+            """.trimIndent() + "\n",
+        )
+        git("init", "-b", "main")
+        git("config", "user.name", "dev")
+        git("config", "user.email", "dev@example.com")
+        git("add", "-A")
+        git("commit", "-m", "base")
+    }
+
+    @Test
+    fun overTheCapFails() {
+        writeLines("src/main/App.kt", 401)
+        val result = runner("check").buildAndFail()
+        assertTrue(result.output.contains("over the cap of 400"))
+    }
+
+    @Test
+    fun betweenPlanSizeAndCapWarns() {
+        writeLines("src/main/App.kt", 251)
+        val result = runner("check").build()
+        assertEquals(TaskOutcome.SUCCESS, result.task(":diffSize")!!.outcome)
+        assertTrue(result.output.contains("over the plan size of 250"))
+    }
+
+    @Test
+    fun underThePlanSizePasses() {
+        writeLines("src/main/App.kt", 10)
+        val result = runner("check", "--configuration-cache").build()
+        assertEquals(TaskOutcome.SUCCESS, result.task(":diffSize")!!.outcome)
+        assertFalse(result.output.contains("over the plan size"))
+        val cached = runner("check", "--configuration-cache").build()
+        assertTrue(cached.output.contains("Reusing configuration cache") || cached.output.contains("Configuration cache entry reused"))
+    }
+
+    @Test
+    fun testOnlyChangesDoNotCount() {
+        writeLines("src/test/AppTest.kt", 500)
+        val result = runner("check").build()
+        assertEquals(TaskOutcome.SUCCESS, result.task(":diffSize")!!.outcome)
+        assertTrue(result.output.contains("0 non-test lines changed"))
+    }
+
+    @Test
+    fun exceptionMarkerBypassesTheCap() {
+        writeLines("src/main/App.kt", 401)
+        projectDir.resolve("size-exception").writeText("allow\n")
+        projectDir.resolve("build.gradle.kts").writeText(
+            """
+            plugins {
+                id("conventions.diff-size")
+            }
+            diffSize {
+                baseRef.set("main")
+                exceptionFile.set(layout.projectDirectory.file("size-exception"))
+            }
+            """.trimIndent() + "\n",
+        )
+        val result = runner("check").build()
+        assertEquals(TaskOutcome.SUCCESS, result.task(":diffSize")!!.outcome)
+    }
+
+    @Test
+    fun secondInstallChangesNothing() {
+        val first = runner("installGitHooks").build()
+        assertEquals(TaskOutcome.SUCCESS, first.task(":installGitHooks")!!.outcome)
+        val hook = projectDir.resolve(".githooks/pre-push")
+        val beforeBytes = hook.readBytes()
+        val beforeTime = Files.getLastModifiedTime(hook)
+        val beforeConfig = gitOutput("config", "--local", "--get", "core.hooksPath")
+        val beforeList = gitOutput("config", "--local", "--list")
+        Thread.sleep(20)
+        val second = runner("installGitHooks").build()
+        assertEquals(TaskOutcome.SUCCESS, second.task(":installGitHooks")!!.outcome)
+        assertTrue(beforeBytes.contentEquals(hook.readBytes()))
+        assertEquals(beforeTime, Files.getLastModifiedTime(hook))
+        assertEquals(beforeConfig, gitOutput("config", "--local", "--get", "core.hooksPath"))
+        assertEquals(beforeList, gitOutput("config", "--local", "--list"))
+        assertEquals(".githooks", beforeConfig.trim())
+        assertTrue(hook.readText().contains("./gradlew check"))
+        assertTrue(Files.isExecutable(hook))
+    }
+
+    @Test
+    fun missingGitRepositoryFails() {
+        nongitDir.resolve("settings.gradle.kts").writeText("rootProject.name = \"nongit\"\n")
+        nongitDir.resolve("build.gradle.kts").writeText("plugins { id(\"conventions.diff-size\") }\n")
+        val result = GradleRunner.create()
+            .withProjectDir(nongitDir.toFile())
+            .withPluginClasspath()
+            .withArguments("diffSize")
+            .buildAndFail()
+        assertTrue(result.output.contains("diff-size requires a git repository."))
+    }
+
+    @Test
+    fun shallowCloneWithoutBaseFails() {
+        git("checkout", "-b", "feature")
+        writeLines("src/main/App.kt", 1)
+        git("add", "-A")
+        git("commit", "-m", "change")
+        val shallow = projectDir.resolve("shallow")
+        git("clone", "--depth", "1", "--branch", "feature", projectDir.toUri().toString(), shallow.toString())
+        shallow.resolve("settings.gradle.kts").writeText("rootProject.name = \"sample\"\n")
+        shallow.resolve("build.gradle.kts").writeText(
+            """
+            plugins {
+                id("conventions.diff-size")
+            }
+            diffSize {
+                baseRef.set("origin/main")
+            }
+            """.trimIndent() + "\n",
+        )
+        val result = GradleRunner.create()
+            .withProjectDir(shallow.toFile())
+            .withPluginClasspath()
+            .withArguments("diffSize")
+            .buildAndFail()
+        assertTrue(
+            result.output.contains("shallow clone") || result.output.contains("cannot resolve base ref"),
+        )
+    }
+
+    private fun writeLines(relative: String, count: Int) {
+        val file = projectDir.resolve(relative)
+        file.parent.createDirectories()
+        file.writeText((1..count).joinToString("\n") { "line $it" } + "\n")
+    }
+
+    private fun runner(vararg args: String): GradleRunner =
+        GradleRunner.create()
+            .withProjectDir(projectDir.toFile())
+            .withPluginClasspath()
+            .withArguments(*args)
+
+    private fun git(vararg args: String) {
+        gitOutput(*args)
+    }
+
+    private fun gitOutput(vararg args: String): String {
+        val emptyConfig = projectDir.resolve("empty-gitconfig")
+        if (!Files.exists(emptyConfig)) {
+            Files.createFile(emptyConfig)
+        }
+        val process = ProcessBuilder(
+            listOf("git", "-c", "commit.gpgsign=false", "-c", "tag.gpgSign=false") + args,
+        )
+            .directory(projectDir.toFile())
+            .apply {
+                environment()["GIT_CONFIG_GLOBAL"] = emptyConfig.toAbsolutePath().toString()
+                environment()["GIT_CONFIG_NOSYSTEM"] = "1"
+            }
+            .start()
+        val output = process.inputStream.bufferedReader().readText()
+        val error = process.errorStream.bufferedReader().readText()
+        check(process.waitFor() == 0) { output + error }
+        return output
+    }
+}
