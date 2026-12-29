@@ -22,7 +22,8 @@ class ApplyOnDataClass(config: Config) :
 
     private fun KaSession.configuresDataClass(expression: KtCallExpression): Boolean {
         if (resolvedCallableName(expression) != "kotlin.apply") return false
-        val receiver = expression.expressionType?.let { normalized(it) } as? KaClassType
-        return (receiver?.symbol as? KaNamedClassSymbol)?.isData == true
+        val type = expression.expressionType?.let { normalized(it) } as? KaClassType
+        val receiver = type?.symbol as? KaNamedClassSymbol ?: return false
+        return receiver.isData && receiver.classKind.isClass
     }
 }

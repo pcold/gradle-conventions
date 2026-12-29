@@ -92,7 +92,7 @@ The shared detekt configuration turns on these rules in the `conventions` rule s
 | `ForbiddenSuppress/Waiver` | a `@Suppress` that covers a rule of the `conventions` or `NoComments` rule set, or `all`, by name, prefix or alias, without a reason that `conventions.no-comments` accepts | `additionalRuleSetIds`: more rule sets whose suppressions need a reason, such as your own; an unknown ID fails the build |
 | `ListIndexing` | `list[index]`, except in test sources | |
 | `MoneyAsBinaryFloat` | a property, parameter, function or destructured value of type `Double` or `Float` with a money word in its name | `moneyTokens`: replaces the [default words](src/main/resources/conventions/money-tokens.txt); `additionalMoneyTokens`: adds to them |
-| `PositionalBoolean` | a Boolean argument without its name, unless the parameter is a `vararg`, has no stable name or belongs to `require` or `check` | |
+| `PositionalBoolean` | a Boolean argument without its name, unless the parameter is a `vararg`, is declared with a generic type, has no stable name or belongs to `require` or `check` | |
 | `VarInProduction` | `var`, except in test sources | |
 
 Each rule also takes detekt's `active` and `excludes` options. An `excludes` list replaces the shared one. Test sources are `src/test`, `src/*Test`, `src/testFixtures` and every source set in `testSourceSets`. `@Suppress` cannot silence `ForbiddenSuppress/Waiver`:

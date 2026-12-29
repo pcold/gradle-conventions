@@ -47,6 +47,7 @@ class PositionalBooleanTest {
     @Test
     fun acceptsGenericAndVarargParameters() {
         reports("listOf(true, false)")
+        reports("Pair(true, \"a\")")
         reports("several(true, false)")
     }
 
