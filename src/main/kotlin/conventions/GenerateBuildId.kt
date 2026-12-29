@@ -57,10 +57,11 @@ abstract class GenerateBuildId : DefaultTask() {
             throw GradleException("resourcePath must be a relative path.")
         }
         val manifest = mutableListOf<Pair<String, String>>()
-        collect(classes, manifest)
-        collect(resources, manifest)
-        collect(runtimeDependencies, manifest)
-        collect(additionalInputs, manifest)
+        val generatedRoot = outputDirectory.get().asFile.canonicalFile.toPath()
+        collect(classes, manifest, generatedRoot)
+        collect(resources, manifest, generatedRoot)
+        collect(runtimeDependencies, manifest, generatedRoot)
+        collect(additionalInputs, manifest, generatedRoot)
         manifest.sortWith(compareBy({ it.first }, { it.second }))
         val digest = sha256(manifest.joinToString("\n") { "${it.first} ${it.second}" }.toByteArray())
         val root = outputDirectory.get().asFile
@@ -71,9 +72,13 @@ abstract class GenerateBuildId : DefaultTask() {
         output.writeText(digest.take(length))
     }
 
-    private fun collect(files: FileCollection, manifest: MutableList<Pair<String, String>>) {
+    private fun collect(
+        files: FileCollection,
+        manifest: MutableList<Pair<String, String>>,
+        generatedRoot: Path,
+    ) {
         files.asFileTree.visit {
-            if (!isDirectory) {
+            if (!isDirectory && !file.canonicalFile.toPath().startsWith(generatedRoot)) {
                 manifest.add(path.replace('\\', '/') to sha256(file.readBytes()))
             }
         }
