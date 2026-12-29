@@ -4,7 +4,7 @@ Shared Gradle convention plugins for JVM projects.
 
 ## Consume a pinned version
 
-Tag a release here. The tag name is the version consumers request, so tag `0.1.0` is requested as `0.1.0`. Consumers need no registry credentials. Gradle checks out that tag and builds the plugins. A Java 21 toolchain is used and auto-provisioned.
+Tag a release here. The tag name is the version consumers request, so tag `0.1.0` is requested as `0.1.0`. Consumers need no registry credentials. Gradle checks out that tag and builds the plugins. Consumers must run Gradle itself on JDK 21 or later, because the plugins are built for Java 21 and load in the consumer's Gradle daemon. The auto-provisioned Java 21 toolchain is only used to compile this repo's plugins.
 
 `settings.gradle.kts`:
 
