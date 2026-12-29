@@ -107,6 +107,10 @@ gradlePlugin {
         id = "conventions.migrations"
         implementationClass = "conventions.MigrationsPlugin"
     }
+    plugins.register("npm-checks") {
+        id = "conventions.npm-checks"
+        implementationClass = "conventions.NpmChecksPlugin"
+    }
 }
 
 dependencies {

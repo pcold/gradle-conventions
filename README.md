@@ -112,4 +112,20 @@ Apply `conventions.migrations` in each module that owns versioned SQL migrations
 
 The plugin adds one task per directory to `check`, such as `checkMainMigrations`. The task fails when a migration that landed before the branch was edited, deleted or renamed, in the current commit or in the working tree, and when a new migration has a malformed name, a version that is already taken or a version that is not above the landed ones. Names must have the form `V<integer>__<description>.sql`. The history of `baseRef` must be available, so fetch it in full in CI.
 
+Apply `conventions.npm-checks` next to `alias(conventions.plugins.node.gradle)` to check npm projects other than the front end. Register each one by name in the `npmChecks` block, for example `register("docs") { directory = file("docs"); scripts = listOf("lint", "format:check") }`:
+
+| Setting | Default |
+| --- | --- |
+| `directory` | required; holds `package.json` and the lockfile |
+| `scripts` | required; the npm scripts that `check` runs |
+| `taskPrefix` | the registered name |
+| `installArgs` | empty; added after `npm ci` |
+| `sourcePatterns` | `**`; files in `directory` that the scripts read |
+| `excludePatterns` | empty; files that `sourcePatterns` matches but the scripts do not read |
+| `nodeVersion` | the shared catalog's version; must meet the security floor of its major version |
+
+The example adds `docsInstall`, `docsLint` and `docsFormatCheck`. A script runs again when the manifest, the lockfile, `.npmrc`, `.gitignore`, the root `.editorconfig` or a source file changes. Installed dependencies and the module's build directory are never source files. Exclude other generated files, such as coverage reports, with `excludePatterns`. Environment variables and files outside `directory` are not tracked, so declare those a script reads with `tasks.named { it == "docsLint" }.configureEach { inputs.file("shared.json") }`.
+
+The build fails when two tasks would get the same name, when two registrations share a directory, and when `package.json` does not define a script. Projects with the front end's Node version use the front end's installation, and every other version is installed once per module. The Node plugin adds a repository to the module. By default, Gradle then ignores the repositories in the settings file for that module, so declare the ones it needs in the module too.
+
 `conventions.no-comments` fails `check` on comments in the Kotlin code under `src/`. `noCommentsFix` deletes them and removes them from `no-comments-baseline.xml`. License headers stay, and so do `ktlint-disable` and `detekt:disable` comments with a reason after `--`, `—` or `because`. A one-line reason that starts with `--`, `—`, `:` or `because` stays directly after or below a `@Suppress` that is alone on its line. `@Suppress("NoComments")` and `@Suppress("all")` silence neither task. Before it deletes anything, `noCommentsFix` writes each `TODO`, `FIXME`, `HACK` and workaround comment to a new `build/reports/no-comments/todos-<n>.md`. Run `./gradlew noCommentsFix --preview` to list the comments and write `todos-preview.md` without changing the code.
