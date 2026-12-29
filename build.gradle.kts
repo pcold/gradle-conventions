@@ -74,6 +74,10 @@ gradlePlugin {
         id = "conventions.no-comments"
         implementationClass = "conventions.NoCommentsPlugin"
     }
+    plugins.register("version-literals") {
+        id = "conventions.version-literals"
+        implementationClass = "conventions.VersionLiteralsPlugin"
+    }
 }
 
 dependencies {

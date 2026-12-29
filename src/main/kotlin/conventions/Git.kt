@@ -24,5 +24,24 @@ internal object Git {
         return result.output
     }
 
+    fun repositoryRoot(directory: File, check: String): File {
+        val top = run(directory, "rev-parse", "--show-toplevel")
+        if (top.code != 0 || top.output.isBlank()) {
+            throw GradleException("$check requires a git repository.")
+        }
+        return File(top.output.trim())
+    }
+
+    fun mergeBase(root: File, ref: String, check: String): String {
+        if (run(root, "rev-parse", "--verify", "--quiet", ref).code != 0) {
+            throw GradleException("$check cannot resolve base ref '$ref'. Fetch the default branch; a shallow clone may omit it.")
+        }
+        val mergeBase = run(root, "merge-base", "HEAD", ref)
+        if (mergeBase.code != 0 || mergeBase.output.isBlank()) {
+            throw GradleException("$check cannot find the merge base with '$ref'. Fetch the default branch; a shallow clone may omit it.")
+        }
+        return mergeBase.output.trim()
+    }
+
     data class Result(val code: Int, val output: String, val error: String)
 }

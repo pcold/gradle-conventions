@@ -14,7 +14,7 @@ object SharedCatalog {
     }
 
     val file: String = release.getProperty("catalog")
-    private val pluginVersion: String = release.getProperty("version")
+    val pluginVersion: String = release.getProperty("version")
 
     fun requireMatchingVersion(project: Project) {
         releasedCatalogs(project).forEach { catalog ->
