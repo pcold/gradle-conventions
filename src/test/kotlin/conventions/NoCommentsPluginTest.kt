@@ -33,6 +33,44 @@ class NoCommentsPluginTest {
         assertEquals(TaskOutcome.SUCCESS, cleaned.task(":check")!!.outcome)
     }
 
+    @Test
+    fun fixReportsTodosThenDeletesCommentsAndEmptiesTheBaseline() {
+        val original = "// SPDX-License-Identifier: MIT\r\n\r\n// TODO: use the real answer\r\nfun answer(): Int = 42 // hidden\r\n"
+        writeFixture(original)
+        val source = projectDir.resolve("src/main/kotlin/Sample.kt")
+        val clean = source.resolveSibling("Clean.kt").apply { writeText("// hidden") }
+        val baseline = projectDir.resolve("no-comments-baseline.xml")
+        val report = projectDir.resolve("build/reports/no-comments/todos.md")
+        runner("noCommentsBaseline", "--configuration-cache").build()
+        val recorded = baseline.readText()
+        assertTrue(recorded.contains("<ID>"), recorded)
+
+        val preview = runner("noCommentsFix", "--preview", "--configuration-cache").build()
+        assertTrue(preview.output.contains("NoComments: comment is not allowed."), preview.output)
+        assertEquals(original, source.readText())
+        assertEquals(recorded, baseline.readText())
+        assertTodoReported(report.readText())
+        Files.delete(report)
+
+        runner("noCommentsFix", "--configuration-cache").build()
+        val fixed = "// SPDX-License-Identifier: MIT\r\n\r\nfun answer(): Int = 42\r\n"
+        assertEquals(fixed, source.readText())
+        assertEquals("", clean.readText())
+        val emptied = baseline.readText()
+        assertTrue(!emptied.contains("<ID>"), emptied)
+        val reported = report.readText()
+        assertTodoReported(reported)
+
+        val second = runner("noCommentsFix", "check", "--configuration-cache").build()
+        assertEquals(TaskOutcome.SUCCESS, second.task(":check")!!.outcome)
+        assertEquals(listOf(fixed, "", emptied, reported), listOf(source, clean, baseline, report).map { it.readText() })
+    }
+
+    private fun assertTodoReported(report: String) {
+        assertTrue(report.contains("src/main/kotlin/Sample.kt:3:1"), report)
+        assertTrue(report.contains("// TODO: use the real answer"), report)
+    }
+
     private fun writeFixture(source: String) {
         val producer = taggedProducer()
         projectDir.resolve("gradle.properties").writeText("conventions.version=0.1.0\n")

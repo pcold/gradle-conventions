@@ -2,41 +2,68 @@ package conventions.nocomments
 
 import com.intellij.psi.PsiComment
 import com.intellij.psi.PsiElement
+import com.intellij.psi.PsiFile
+import dev.detekt.api.AutoCorrectable
 import dev.detekt.api.Config
 import dev.detekt.api.Entity
 import dev.detekt.api.Finding
 import dev.detekt.api.Rule
 import dev.detekt.api.RuleName
 import dev.detekt.api.config
+import dev.detekt.api.modifiedText
 import org.jetbrains.kotlin.kdoc.psi.api.KDoc
 import org.jetbrains.kotlin.psi.KtFile
 import org.jetbrains.kotlin.psi.psiUtil.collectDescendantsOfType
 import java.nio.file.FileSystems
 import java.nio.file.Path
 
-class NoComments(config: Config) : Rule(config, "Reports every comment that is not on the allowlist.") {
+class NoComments(config: Config) :
+    Rule(config, "Reports every comment that is not on the allowlist."),
+    AutoCorrectable {
     override val ruleName = RuleName("ForbiddenSuppress")
 
     private val generated: List<String> by config(
         listOf("**/generated/**", "**/build/generated/**"),
     )
 
+    private val marker: String by config("")
+
     override fun visitKtFile(file: KtFile) {
         if (isGenerated(file)) return
-        super.visitKtFile(file)
-        file.collectDescendantsOfType<KDoc>().forEach(::inspect)
+        val comments = comments(file)
+        if (marker.isNotEmpty()) {
+            reportMarked(comments, Regex(marker))
+            return
+        }
+        val forbidden = comments.filterNot(::allowed)
+        if (!autoCorrect) {
+            forbidden.forEach { report(Finding(Entity.from(it), "NoComments: comment is not allowed.")) }
+        } else if (forbidden.isNotEmpty()) {
+            file.virtualFile?.run { detectedLineSeparator = detectedLineSeparator ?: "\n" }
+            file.modifiedText = CommentRemoval.strip(file.text, forbidden.map { it.textRange })
+        }
     }
 
-    override fun visitComment(comment: PsiComment) {
-        super.visitComment(comment)
-        if (comment is KDoc) return
-        inspect(comment)
+    private fun reportMarked(comments: List<PsiElement>, pattern: Regex) {
+        comments.forEachIndexed { index, comment ->
+            if (!pattern.containsMatchIn(comment.text)) return@forEachIndexed
+            val block = mutableListOf(comment)
+            for (next in comments.drop(index + 1)) {
+                if (!continues(block.last(), next) || pattern.containsMatchIn(next.text)) break
+                block += next
+            }
+            report(Finding(Entity.from(comment), block.joinToString("\n") { it.text }))
+        }
     }
 
-    private fun inspect(comment: PsiElement) {
-        if (allowed(comment)) return
-        report(Finding(Entity.from(comment), "NoComments: comment is not allowed."))
+    private fun continues(previous: PsiElement, next: PsiElement): Boolean {
+        val between = next.containingFile.text.substring(previous.textRange.endOffset, next.textRange.startOffset)
+        return previous.text.startsWith("//") && next.text.startsWith("//") && lineBreak.matches(between)
     }
+
+    private fun comments(file: PsiFile): List<PsiElement> =
+        file.collectDescendantsOfType<PsiComment> { it.parent !is KDoc && !it.text.startsWith("#!") }
+            .sortedBy { it.textRange.startOffset }
 
     private fun allowed(comment: PsiElement): Boolean =
         isLicenseHeader(comment) || isSuppressionWithReason(comment)
@@ -63,22 +90,19 @@ class NoComments(config: Config) : Rule(config, "Reports every comment that is n
     private fun isLicenseHeader(comment: PsiElement): Boolean {
         if (!isLeading(comment)) return false
         val header = leadingComments(comment.containingFile)
-        if (header.none { licenseMarker.containsMatchIn(it.text) }) return false
-        if (todo.containsMatchIn(comment.text)) return false
-        return licenseLine.containsMatchIn(commentBody(comment.text)) || continuation.containsMatchIn(comment.text)
+        val licenses = header.filter { licenseMarker.containsMatchIn(it.text) && !todo.containsMatchIn(it.text) }
+        if (licenses.isEmpty() || todo.containsMatchIn(comment.text)) return false
+        return comment in licenses || licenseLine.containsMatchIn(commentBody(comment.text)) || continuation.containsMatchIn(comment.text)
     }
 
     private fun isLeading(comment: PsiElement): Boolean =
         leadingComments(comment.containingFile).any { it.textRange == comment.textRange }
 
-    private fun leadingComments(file: com.intellij.psi.PsiFile): List<PsiElement> {
-        val comments = file.collectDescendantsOfType<PsiElement> { element ->
-            (element is PsiComment || element is KDoc) && element.parent !is KDoc
-        }.sortedBy { it.textRange.startOffset }
+    private fun leadingComments(file: PsiFile): List<PsiElement> {
         val text = file.text
         val block = mutableListOf<PsiElement>()
-        var cursor = 0
-        for (comment in comments) {
+        var cursor = if (text.startsWith("#!")) text.substringBefore('\n').length else 0
+        for (comment in comments(file)) {
             val between = text.substring(cursor, comment.textRange.startOffset)
             if (between.any { !it.isWhitespace() }) break
             if (block.isNotEmpty() && blankLine.containsMatchIn(between)) break
@@ -142,6 +166,7 @@ class NoComments(config: Config) : Rule(config, "Reports every comment that is n
             """^@(?:file:)?Suppress(?:Warnings)?\s*\((?:[^()"]|"(?:\\.|[^"\\])*")*\)\s*$""",
         )
         private val continuation = Regex("""(?m)^\s*\*""")
+        private val lineBreak = Regex("""[ \t]*\n[ \t]*""")
         private val blankLine = Regex("""\n\s*\n""")
         private val separator = Regex("""^(?:--|—|:|because\b)""")
         private val directiveSeparator = Regex("""(?:--|—|(?i:\bbecause\b))""")

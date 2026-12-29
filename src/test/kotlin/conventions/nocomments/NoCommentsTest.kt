@@ -1,6 +1,5 @@
 package conventions.nocomments
 
-import dev.detekt.api.Config
 import dev.detekt.test.TestConfig
 import dev.detekt.test.lint
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -8,7 +7,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class NoCommentsTest {
-    private val rule = NoComments(Config.empty)
+    private val rule = NoComments(TestConfig("autoCorrect" to false))
 
     @Test
     fun reportsLineComment() {
@@ -204,13 +203,42 @@ class NoCommentsTest {
 
     @Test
     fun skipsGeneratedPathWhenGlobMatches() {
-        val generated = NoComments(TestConfig("generated" to listOf("*.kt")))
+        val generated = NoComments(TestConfig("autoCorrect" to false, "generated" to listOf("*.kt")))
         assertTrue(generated.lint("// hidden\nval n = 1\n").isEmpty())
     }
 
     @Test
     fun reportsCommentWhenGeneratedGlobDoesNotMatch() {
-        val generated = NoComments(TestConfig("generated" to listOf("**/generated/**")))
+        val generated = NoComments(TestConfig("autoCorrect" to false, "generated" to listOf("**/generated/**")))
         assertEquals(1, generated.lint("// hidden\nval n = 1\n").size)
+    }
+
+    @Test
+    fun ignoresShebangAndAllowsTheLicenseBelowIt() {
+        val code = "#!/usr/bin/env kotlin\n\n// SPDX-License-Identifier: MIT\nval n = 1\n"
+        assertTrue(rule.lint(code, compile = false).isEmpty())
+    }
+
+    @Test
+    fun allowsHeaderLineThatNamesTheProjectBeforeTheCopyright() {
+        val code = "// Example, Copyright 2026 Example\n// Licensed under the MIT license\nval n = 1\n"
+        assertTrue(rule.lint(code).isEmpty())
+    }
+
+    @Test
+    fun reportsLicenseLineWhenOnlyATodoHasTheMarker() {
+        val code = "// TODO: Copyright 2026 Example\n// Licensed under the MIT license\nval n = 1\n"
+        assertEquals(2, rule.lint(code).size)
+    }
+
+    @Test
+    fun markerReportsTheTextOfMatchingCommentsEvenWhenAllowed() {
+        val marked = NoComments(TestConfig("autoCorrect" to true, "marker" to "TODO|HACK"))
+        val code = "// TODO: first\n// more detail\n// HACK: second\nval n = 1 // plain\n" +
+            "// ktlint-disable standard:filename -- TODO rename\n"
+        assertEquals(
+            listOf("// TODO: first\n// more detail", "// HACK: second", "// ktlint-disable standard:filename -- TODO rename"),
+            marked.lint(code).map { it.message },
+        )
     }
 }

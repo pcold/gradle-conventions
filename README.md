@@ -32,3 +32,5 @@ plugins {
 ```
 
 The settings plugin imports the shared version catalog as `conventions`. To use another name, set `conventions.catalog` in `gradle.properties`.
+
+`conventions.no-comments` fails `check` on comments in the Kotlin code under `src/`. `noCommentsFix` deletes them and removes them from `no-comments-baseline.xml`. License headers and suppressions with a reason stay. It first writes each `TODO`, `FIXME`, `HACK` and workaround comment to `build/reports/no-comments/todos.md`. Run `./gradlew noCommentsFix --preview` to list the comments and write the report without changing the code.

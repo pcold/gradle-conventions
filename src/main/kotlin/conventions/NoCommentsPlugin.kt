@@ -31,13 +31,28 @@ class NoCommentsPlugin : ConventionPlugin() {
         val baseline = project.layout.projectDirectory.file("no-comments-baseline.xml")
         val src = project.file("src")
         val archive = ruleArchive()
+        val fix = project.tasks.register("noCommentsFix", NoCommentsFixTask::class.java) {
+            description = "Reports TODO comments, then deletes every comment that is not on the allowlist."
+            dependsOn(generate)
+            classpath.from(cli, archive)
+            rules.set(archive)
+            config.set(configFile)
+            source.set(src)
+            projectDirectory.set(project.layout.projectDirectory)
+            this.baseline.set(baseline)
+            report.set(project.layout.buildDirectory.file("reports/no-comments/todos.md"))
+            preview.convention(false)
+            onlyIf { src.exists() }
+        }
         val analysis = project.tasks.register("noComments", JavaExec::class.java) {
+            mustRunAfter(fix)
             configure(this, project, generate, cli, configFile, src, archive)
             argumentProviders.add {
                 arguments(src, configFile.get().asFile, baseline.asFile, archive, createBaseline = false)
             }
         }
         project.tasks.register("noCommentsBaseline", JavaExec::class.java) {
+            mustRunAfter(fix)
             configure(this, project, generate, cli, configFile, src, archive)
             outputs.file(baseline)
             argumentProviders.add {
@@ -70,12 +85,7 @@ class NoCommentsPlugin : ConventionPlugin() {
         archive: File,
         createBaseline: Boolean,
     ): List<String> {
-        val args = mutableListOf(
-            "--input", src.absolutePath,
-            "--config", config.absolutePath,
-            "--disable-default-rulesets",
-            "--plugins", archive.absolutePath,
-        )
+        val args = detektArguments(src, config, archive).toMutableList()
         if (createBaseline || baseline.exists()) {
             args += listOf("--baseline", baseline.absolutePath)
         }
