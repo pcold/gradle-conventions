@@ -299,7 +299,7 @@ class DiffSizePluginTest {
             Files.createFile(emptyConfig)
         }
         val process = ProcessBuilder(
-            listOf("git", "-c", "commit.gpgsign=false", "-c", "tag.gpgSign=false") + args,
+            listOf("git", "-c", "commit.gpgsign=false", "-c", "tag.gpgSign=false", "-c", "maintenance.auto=false") + args,
         )
             .directory(projectDir.toFile())
             .apply {
@@ -319,7 +319,7 @@ class DiffSizePluginTest {
             Files.createFile(emptyConfig)
         }
         val process = ProcessBuilder(
-            listOf("git", "-c", "commit.gpgsign=false", "-c", "tag.gpgSign=false") + args,
+            listOf("git", "-c", "commit.gpgsign=false", "-c", "tag.gpgSign=false", "-c", "maintenance.auto=false") + args,
         )
             .directory(projectDir.toFile())
             .apply {
