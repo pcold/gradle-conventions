@@ -84,10 +84,10 @@ The shared detekt configuration turns on these rules in the `conventions` rule s
 
 | Rule | Reports | Options |
 | --- | --- | --- |
-| `FullyQualifiedReference` | a type or function written with its package instead of an import | `allowedReferences`: qualified names that may be written in full, such as `java.sql.Date` |
+| `FullyQualifiedReference` | a type, function or property written with its package instead of an import | `allowedReferences`: names that may be written with their package, such as `java.sql.Date`; for a nested type, name the outermost one |
 | `NonLocalReturn` | an unlabeled `return` that leaves the enclosing function from inside a lambda, unless it is the lambda's only statement | |
 | `ThrowingCast` | `as` instead of `as?`, except in `src/test`, `src/*Test` and `src/testFixtures` | |
-| `TypeEncodedName` | a property, parameter or variable whose name starts or ends with its type, such as `nameList` for a list, or starts with `m_` | `additionalPrefixes`, `additionalSuffixes`: more words to report, as `date=java.time.LocalDate` for values of that type or as `tmp` for any value |
+| `TypeEncodedName` | a property, parameter or variable whose name starts with `m_`, or has another word next to one that names its type: `lst` or `str` at the start, or `list`, `map`, `set`, `array`, `str`, `string` or `opt` (nullable or `Optional`) at the end | `additionalPrefixes`, `additionalSuffixes`: more words, as `date=java.time.LocalDate` for values of that type or as `tmp` for any value; a type that the module cannot resolve matches nothing |
 
 Each rule also takes detekt's `active` and `excludes` options. An `excludes` list replaces the shared one, so `excludes: []` turns `ThrowingCast` on in tests:
 

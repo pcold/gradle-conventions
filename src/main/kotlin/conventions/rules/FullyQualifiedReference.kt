@@ -21,7 +21,7 @@ import org.jetbrains.kotlin.psi.KtSimpleNameExpression
 import org.jetbrains.kotlin.psi.KtUserType
 
 class FullyQualifiedReference(config: Config) :
-    Rule(config, "A type or function is referenced by its short name, through an import."),
+    Rule(config, "A type, function or property is referenced by its short name, through an import."),
     RequiresAnalysisApi {
     private val allowedReferences: Set<String> by config(emptyList<String>()) { it.toSet() }
 

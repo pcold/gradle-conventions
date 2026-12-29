@@ -10,6 +10,8 @@ import org.jetbrains.kotlin.analysis.api.KaSession
 import org.jetbrains.kotlin.analysis.api.analyze
 import org.jetbrains.kotlin.analysis.api.types.KaClassType
 import org.jetbrains.kotlin.analysis.api.types.KaType
+import org.jetbrains.kotlin.builtins.jvm.JavaToKotlinClassMap
+import org.jetbrains.kotlin.name.FqName
 import org.jetbrains.kotlin.psi.KtDestructuringDeclarationEntry
 import org.jetbrains.kotlin.psi.KtNamedDeclaration
 import org.jetbrains.kotlin.psi.KtParameter
@@ -59,7 +61,8 @@ private fun wordsOf(name: String): List<String> = name.split(wordBoundary).filte
 
 private fun affix(entry: String): Affix {
     require(entry.matches(affixFormat)) { "TypeEncodedName needs `word` or `word=qualified.Type`, not `$entry`." }
-    val type = entry.substringAfter('=', "")
+    val declared = entry.substringAfter('=', "")
+    val type = JavaToKotlinClassMap.mapJavaToKotlin(FqName(declared))?.asSingleFqName()?.asString() ?: declared
     return Affix(wordsOf(entry.substringBefore('='))) { type.isEmpty() || isOrExtends(it, type) }
 }
 

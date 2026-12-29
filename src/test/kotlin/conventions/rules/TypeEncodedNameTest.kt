@@ -94,11 +94,21 @@ class TypeEncodedNameTest {
             val firstMapEntry = mapOf(1 to 2).entries.first()
             val saleBigDecimal = java.math.BigDecimal.ONE
             val rootNumber = 1
+            val nameTxt = "a"
+            val idSeq = mutableListOf(1)
             val idList = listOf(1)
             """.trimIndent()
         val prefixes = listOf("i=kotlin.Int", "tmp")
-        val suffixes = listOf("Date=java.time.LocalDate", "MapEntry=kotlin.collections.Map.Entry", "BigDecimal", "number=kotlin.Number")
-        val expected = listOf("iCount", "tmpName", "startDate", "firstMapEntry", "saleBigDecimal", "rootNumber", "idList")
+        val suffixes = listOf(
+            "Date=java.time.LocalDate",
+            "MapEntry=kotlin.collections.Map.Entry",
+            "BigDecimal",
+            "number=kotlin.Number",
+            "txt=java.lang.String",
+            "seq=java.util.List",
+        )
+        val expected =
+            listOf("iCount", "tmpName", "startDate", "firstMapEntry", "saleBigDecimal", "rootNumber", "nameTxt", "idSeq", "idList")
         assertEquals(expected, messages(code, prefixes, suffixes).map { it.substringAfter('`').substringBefore('`') })
         assertEquals(1, messages(code).size)
     }

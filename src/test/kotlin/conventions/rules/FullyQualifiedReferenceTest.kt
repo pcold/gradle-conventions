@@ -68,6 +68,9 @@ class FullyQualifiedReferenceTest {
         assertEquals(listOf("Date"), reported(code, "java.sql.Date"))
         assertEquals(emptyList<String>(), reported(code, "java.sql.Date", "java.util.Date"))
         assertEquals(3, reported(code, "Date", "java.sql").size)
+        val nested = "fun probe(entry: java.util.Map.Entry<Int, Int>) = entry.key"
+        assertEquals(listOf("Map"), reported(nested))
+        assertEquals(emptyList<String>(), reported(nested, "java.util.Map"))
     }
 
     @Test

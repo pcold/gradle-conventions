@@ -146,7 +146,8 @@ class KotlinLintPluginTest {
             assertTrue(failed.output.contains(":b:$it found code that does not resolve"), failed.output)
         }
 
-        write("b/extra/sample/Extra.kt", kotlinClass("Extra", "val value: org.junit.jupiter.api.Test? = null"))
+        val junitUse = "import org.junit.jupiter.api.Test\n\nclass Extra {\n    val value: Test? = null\n}\n"
+        write("b/extra/sample/Extra.kt", "package sample\n\n$junitUse")
         writeModule(
             """
             val lintOnly = configurations.create("lintOnly")
@@ -326,11 +327,12 @@ class KotlinLintPluginTest {
                 "TypeEncodedName" to "fun sample(ids: List<Int>): Int = ids.size",
             ),
         )
-        writeRuleSamples("test", violations.filterKeys { it == "ThrowingCast" })
-        writeRuleSamples("integrationTest", violations.filterKeys { it == "ThrowingCast" })
-        writeModule("sourceSets.create(\"integrationTest\")", plugins = "id(\"conventions.no-comments\")")
+        listOf("test", "integrationTest", "testFixtures").forEach { set ->
+            writeRuleSamples(set, violations.filterKeys { it == "ThrowingCast" })
+        }
+        writeModule("listOf(\"integrationTest\", \"testFixtures\").forEach(sourceSets::create)", plugins = "id(\"conventions.no-comments\")")
         val passed = build("check", "-x", "test")
-        listOf("Main", "Test", "IntegrationTest").forEach {
+        listOf("Main", "Test", "IntegrationTest", "TestFixtures").forEach {
             assertEquals(TaskOutcome.SUCCESS, passed.task(":detekt$it")!!.outcome, passed.output)
         }
         assertTrue(build("check", "-x", "test").output.contains("Configuration cache entry reused."))
