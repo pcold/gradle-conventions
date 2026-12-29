@@ -1,5 +1,18 @@
 conventions:
   active: true
+  CaughtExceptionLogging:
+    active: true
+    excludes: ['**/src/test/**', '**/src/*Test/**', '**/src/testFixtures/**']
+    loggerTypes: ['io.github.oshai.kotlinlogging.KLogger', 'org.slf4j.Logger']
+  ForbiddenSuppress/Waiver:
+    active: true
+    additionalRuleSetIds: []
+  MoneyAsBinaryFloat:
+    active: true
+    additionalMoneyTokens: []
+  VarInProduction:
+    active: true
+    excludes: ['**/src/test/**', '**/src/*Test/**', '**/src/testFixtures/**']
 
 NoComments:
   active: false
