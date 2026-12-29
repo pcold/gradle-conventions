@@ -199,6 +199,18 @@ class KotlinLintPluginTest {
     }
 
     @Test
+    fun formatsAfterNoCommentsFix() {
+        writeModule(plugins = "id(\"conventions.no-comments\")")
+        write("src/main/kotlin/sample/Commented.kt", "package sample\n\n// note\nclass Commented {\n    val  value: Int = 1\n}\n")
+        val order = build("ktlintCheck", "ktlintFormat", "noCommentsFix").tasks.map { it.path }
+        val fix = order.indexOf(":noCommentsFix")
+        listOf("Check", "Format").forEach {
+            assertTrue(fix in 0 until order.indexOf(":runKtlint${it}OverMainSourceSet"), order.toString())
+        }
+        assertEquals(kotlinClass("Commented", "val value: Int = 1"), projectDir.resolve("src/main/kotlin/sample/Commented.kt").readText())
+    }
+
+    @Test
     fun rejectsConflictingEditorConfig() {
         write(".editorconfig", "root = true\n\n[*]\nmax_line_length = 80\n\n[*.{kt,kts}]\nmax_line_length = 120\nindent_size = unset\n")
         build("ktlintCheck")

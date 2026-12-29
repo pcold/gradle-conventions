@@ -146,6 +146,7 @@ private class KotlinLint(private val project: Project) {
         ktlintTasks.configureEach {
             (this as PatternFilterable).exclude(generatedFiles())
             dependsOn(checkEditorConfig)
+            mustRunAfter(project.tasks.named { it == "noCommentsFix" })
         }
     }
 
