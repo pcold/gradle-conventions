@@ -28,6 +28,7 @@ abstract class ApplicationConventionsExtension @Inject constructor(project: Proj
         val root = rootDirectory
         val file = developmentPropertiesFile.map { root.file(it) }
         val emptyValues = emptyPropertyBehavior
+        task.inputs.property("emptyPropertyBehavior", emptyValues)
         task.inputs.files(file)
             .withPropertyName("developmentProperties")
             .withPathSensitivity(PathSensitivity.NONE)
