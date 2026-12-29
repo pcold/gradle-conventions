@@ -18,7 +18,7 @@ class ConsumerBuild(
     private val environment: Map<String, String> = emptyMap(),
     private val alwaysRuns: Map<String, String> = emptyMap(),
     private val snapshotRoot: Path = projectDir,
-    private val daemonArguments: String? = "-Xmx1g -XX:MaxMetaspaceSize=1g",
+    private val daemonArguments: String? = DAEMON_ARGUMENTS,
     private val testKitDir: Path? = null,
     private val toleratedDeprecations: Map<String, String> = emptyMap(),
 ) {
@@ -115,6 +115,7 @@ class ConsumerBuild(
     }
 
     companion object {
+        const val DAEMON_ARGUMENTS = "-Xmx1g -XX:MaxMetaspaceSize=1g"
         private const val CACHE_REUSED = "Configuration cache entry reused."
         private const val STORING_PROBLEM = "found storing the configuration cache"
         private const val SINGLE_STORING_PROBLEM = "\n1 problem was $STORING_PROBLEM"

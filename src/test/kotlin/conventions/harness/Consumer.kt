@@ -28,6 +28,10 @@ class Consumer(
         sources = projectDir.resolve("src/main/kotlin").createDirectories()
         repository.resolve(".gitignore").writeText(".gradle/\n.kotlin/\nbuild/\n")
         writeBuildScripts(plugin)
+        appendToBuildScript(plugin.configuration)
+        plugin.files.forEach { (path, text) ->
+            repository.resolve(path).apply { parent.createDirectories() }.writeText(text)
+        }
         writeSource(scenario.renamedFrom ?: scenario.sourceName, "fun answer(): Int = 42")
         git.commitAndTag(repository, "consumer")
         git.git(repository, "update-ref", "refs/remotes/origin/main", "HEAD")
@@ -44,8 +48,10 @@ class Consumer(
 
     fun appendToBuildScript(line: String) = projectDir.resolve("build.gradle.kts").appendText("$line\n")
 
-    fun append(line: String) =
-        sources.resolve(scenario.sourceName).appendText(line + scenario.lineEnding)
+    fun append(line: String, file: String? = null) {
+        val target = file?.let(repository::resolve) ?: sources.resolve(scenario.sourceName)
+        target.appendText(line + scenario.lineEnding)
+    }
 
     fun trackedFiles(): Set<String> = ConsumerBuild.fileStates(repository, buildOutput)
 

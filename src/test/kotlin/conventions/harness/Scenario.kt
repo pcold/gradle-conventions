@@ -18,7 +18,7 @@ enum class Scenario(
     RENAMED_NON_ASCII_CRLF_FILE(sourceName = "Größe.kt", renamedFrom = "Before.kt", lineEnding = "\r\n"),
 }
 
-data class Violation(val line: String, val message: String)
+data class Violation(val line: String, val message: String, val file: String? = null)
 
 data class PluginUnderTest(
     val id: String,
@@ -28,6 +28,8 @@ data class PluginUnderTest(
     val writes: Set<String> = emptySet(),
     val appliesToSettings: Boolean = false,
     val tasks: List<String> = listOf("check"),
+    val configuration: String = "",
+    val files: Map<String, String> = emptyMap(),
 ) {
     init {
         optOuts.forEach { (scenario, reason) ->

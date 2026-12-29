@@ -78,6 +78,10 @@ gradlePlugin {
         id = "conventions.kotlin-jvm"
         implementationClass = "conventions.KotlinJvmPlugin"
     }
+    plugins.register("migrations") {
+        id = "conventions.migrations"
+        implementationClass = "conventions.MigrationsPlugin"
+    }
 }
 
 dependencies {

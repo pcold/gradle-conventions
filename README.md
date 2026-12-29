@@ -58,3 +58,14 @@ The toolchain resolver downloads the JDK for `javaVersion` when it is not instal
 The plugin adds `checkDaemonHeap` to `check`. It fails when the root `gradle.properties` has no `-Xmx` in `org.gradle.jvmargs`, or when that value or the running daemon's heap is below the floor. It runs once per build, so without a floor in `gradle.properties` the highest `daemonHeapFloor` of any module applies.
 
 `serialization()` needs `alias(conventions.plugins.kotlin.serialization) apply false` in the `plugins` block.
+
+Apply `conventions.migrations` in each module that owns versioned SQL migrations. Register every migrations directory by name in the `migrations` block, for example `register("main") { directory.set("db/migration") }`. Paths are relative to the root of the Git repository:
+
+| Setting | Default |
+| --- | --- |
+| `directory` | required |
+| `latestMigrationFile` | not set; when set, its only line must be the path, inside `directory`, of the migration with the highest version |
+| `baseRef` | `"origin/main"` |
+| `modeChangePolicy` | `ModeChangePolicy.REJECT`; `ModeChangePolicy.ALLOW` accepts a landed migration when only its file mode changed, and needs `import conventions.ModeChangePolicy` |
+
+The plugin adds one task per directory to `check`, such as `checkMainMigrations`. The task fails when a migration that landed before the branch was edited, deleted or renamed, in the current commit or in the working tree, and when a new migration has a malformed name, a version that is already taken or a version that is not above the landed ones. Names must have the form `V<integer>__<description>.sql`. The history of `baseRef` must be available, so fetch it in full in CI.

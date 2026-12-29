@@ -2,6 +2,7 @@ package conventions.harness
 
 import conventions.DiffSizePluginTest
 import conventions.KotlinJvmPluginTest
+import conventions.MigrationsPluginTest
 import conventions.ProducerCheckout
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
@@ -42,6 +43,13 @@ class ConsumerMatrixTest {
         ),
         PluginUnderTest("conventions.build-id", tasks = listOf("jar", "check")),
         PluginUnderTest("conventions.frontend"),
+        PluginUnderTest(
+            "conventions.migrations",
+            violation = Violation("select 2;", "V1__first.sql has landed and was edited", "db/migration/V1__first.sql"),
+            alwaysRuns = MigrationsPluginTest.ALWAYS_RUNS,
+            configuration = "migrations { register(\"main\") { directory.set(\"db/migration\") } }",
+            files = mapOf("db/migration/V1__first.sql" to "select 1;\n"),
+        ),
         PluginUnderTest("conventions.settings", appliesToSettings = true),
     )
 
@@ -86,7 +94,7 @@ class ConsumerMatrixTest {
         val changed = ConsumerBuild.changedFiles(before, consumer.trackedFiles())
         assertEquals(emptySet<String>(), changed - allowedWrites(plugin, scenario, before))
         plugin.violation?.let {
-            consumer.append(it.line)
+            consumer.append(it.line, it.file)
             consumer.build.fails(it.message, *plugin.tasks.toTypedArray(), "--continue")
         }
     }
