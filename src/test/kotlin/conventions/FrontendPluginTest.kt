@@ -375,7 +375,7 @@ class FrontendPluginTest {
         build("uiInstall")
         val proxy = listOf("proxyHost=proxy.example", "proxyPort=3128", "proxyUser=user", "proxyPassword=p@ss").map { "-Dhttps.$it" }
         val output = runner("uiLint", "-Dhttp.nonProxyHosts=localhost|*.example.com", *proxy.toTypedArray())
-            .withEnvironment(System.getenv().filterKeys { !it.contains("proxy", ignoreCase = true) })
+            .withEnvironment(System.getenv().filterKeys { !it.contains("proxy", ignoreCase = true) } + ("GOPROXY" to "direct"))
             .build().output
         assertTrue(output.contains("http://user:p%40ss@proxy.example:3128 localhost,.example.com extra"), output)
     }

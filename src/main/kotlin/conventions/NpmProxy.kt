@@ -4,9 +4,13 @@ import java.net.URLEncoder
 
 internal object NpmProxy {
     private val schemes = listOf("http", "https")
+    private val proxyVariables = setOf(
+        "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "PROXY",
+        "NPM_CONFIG_PROXY", "NPM_CONFIG_HTTPS_PROXY", "NPM_CONFIG_HTTPS-PROXY", "NPM_CONFIG_NOPROXY",
+    )
 
     fun variables(environment: Set<String>): Map<String, String> {
-        if (environment.any { it.uppercase().endsWith("PROXY") }) return emptyMap()
+        if (environment.any { it.uppercase() in proxyVariables }) return emptyMap()
         val proxies = schemes.mapNotNull { scheme ->
             val host = System.getProperty("$scheme.proxyHost")
             val port = System.getProperty("$scheme.proxyPort")
