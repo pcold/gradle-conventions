@@ -18,9 +18,10 @@ class ApplyOnDataClassTest {
     }
 
     @Test
-    fun acceptsBuildersOtherScopeFunctionsAndMembersCalledApply() {
+    fun acceptsBuildersDataObjectsOtherScopeFunctionsAndMembersCalledApply() {
         listOf(
             "fun probe() = Builder().apply { add(1) }",
+            "fun probe() = Settings.apply { level = 1 }",
             "fun probe(row: Row) = row.also { println(it) }",
             "fun probe(patch: Patch) = patch.apply(Row(1))",
         ).forEach { assertEquals(emptyList<String>(), messages(it), it) }
@@ -30,6 +31,7 @@ class ApplyOnDataClassTest {
         val declarations =
             """
             data class Row(val id: Int)
+            data object Settings { var level = 0 }
             class Builder { fun add(id: Int) = Unit }
             class Patch { fun apply(row: Row) = row }
             """.trimIndent()
