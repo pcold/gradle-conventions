@@ -1,5 +1,6 @@
 package conventions.nocomments
 
+import com.intellij.openapi.util.TextRange
 import com.intellij.psi.PsiComment
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
@@ -30,18 +31,21 @@ class NoComments(config: Config) :
 
     override fun visitKtFile(file: KtFile) {
         if (isGenerated(file)) return
-        val comments = comments(file)
         if (marker.isNotEmpty()) {
-            reportMarked(comments, Regex(marker))
+            reportMarked(comments(file), Regex(marker))
             return
         }
-        val forbidden = comments.filterNot(::allowed)
-        if (!autoCorrect) {
-            forbidden.forEach { report(Finding(Entity.from(it), "NoComments: comment is not allowed.")) }
-        } else if (forbidden.isNotEmpty()) {
-            file.virtualFile?.run { detectedLineSeparator = detectedLineSeparator ?: "\n" }
-            file.modifiedText = CommentRemoval.strip(file.text, forbidden.map { it.textRange })
-        }
+        val findings = findings(file)
+        if (autoCorrect) delete(file, findings) else findings.forEach(::report)
+    }
+
+    private fun findings(file: KtFile): List<Finding> =
+        comments(file).filterNot(::allowed).map { Finding(Entity.from(it), "NoComments: comment is not allowed.") }
+
+    private fun delete(file: KtFile, findings: List<Finding>) {
+        if (findings.isEmpty()) return
+        file.virtualFile?.run { detectedLineSeparator = detectedLineSeparator ?: "\n" }
+        file.modifiedText = CommentRemoval.strip(file.text, findings.map { it.entity.location.text }.map { TextRange(it.start, it.end) })
     }
 
     private fun reportMarked(comments: List<PsiElement>, pattern: Regex) {

@@ -77,6 +77,73 @@ class NoCommentsPluginTest {
         assertTrue(order.indexOf(":noCommentsFix SKIPPED") in 0 until order.indexOf(":compileKotlin SKIPPED"), order)
     }
 
+    @Test
+    fun fixDeletesExactlyTheCommentsTheRuleReports() {
+        val ids = listOf("NoComments", "ForbiddenSuppress", "all", "ALL", "NoComments:ForbiddenSuppress", "detekt:NoComments", "detekt.all")
+        val label = Regex("""\bc\d+\b""")
+        var next = 0
+        fun comment() = "c${next++}"
+        val fixtures = mutableMapOf<String, String>()
+        val suppressed = ids.flatMapIndexed { index, id ->
+            val start = next
+            fixtures["File$index.kt"] = "@file:Suppress(\"$id\")\n\nval file$index = 1 // ${comment()}\n"
+            fixtures["Declarations$index.kt"] = listOf("Suppress", "SuppressWarnings").joinToString("\n") { annotation ->
+                """
+                /** ${comment()} */
+                @$annotation("$id")
+                class $annotation$index {
+                    // ${comment()}
+                    fun f() { /* ${comment()} */ }
+
+                    @$annotation("$id") // ${comment()}
+                    val a = 1 // TODO: ${comment()}
+                }
+
+                @$annotation("$id") fun f$annotation$index() { // ${comment()}
+                }
+                """.trimIndent() + "\n"
+            }
+            (start until next).map { "c$it" }
+        }
+        val kept = List(6) { comment() }
+        fixtures["Allowed.kt"] = """
+            // Copyright 2026 Example ${kept[0]}
+
+            @Suppress("NoComments") // -- ${kept[1]}
+            val a = 1 // ${comment()}
+
+            @Suppress("all")
+            // because ${kept[2]}
+            val b = 1
+
+            // ktlint-disable standard:filename -- ${kept[3]}
+            // detekt:disable NoComments -- ${kept[4]}
+            // detekt:disable NoComments ${comment()}
+            val c = "// ${comment()}"
+        """.trimIndent() + "\n"
+        fixtures["generated/Generated.kt"] = "// ${kept[5]}\nval generated = 1\n"
+        writeFixture("val sample = 1\n")
+        val sources = projectDir.resolve("src/main/kotlin")
+        fixtures.forEach { (name, text) -> sources.resolve(name).apply { parent.createDirectories() }.writeText(text) }
+
+        val output = runner("noComments", "--configuration-cache").buildAndFail().output
+        val reported = Regex("""(?m)^e: .*/src/main/kotlin/(\S+\.kt):(\d+):(\d+) NoComments: """).findAll(output).map { match ->
+            val (name, line, column) = match.destructured
+            label.find(fixtures.getValue(name).lines()[line.toInt() - 1], column.toInt() - 1)!!.value
+        }.toList()
+        runner("noCommentsFix", "--configuration-cache").build()
+        val deleted = fixtures.flatMap { (name, text) ->
+            val left = label.findAll(sources.resolve(name).readText()).map { it.value }.toSet()
+            label.findAll(text).map { it.value }.filterNot(left::contains)
+        }
+
+        assertEquals(reported.sorted(), deleted.sorted())
+        assertEquals(emptyList<String>(), suppressed - deleted.toSet())
+        assertEquals(emptyList<String>(), kept.filter(deleted::contains))
+        assertEquals(suppressed.size + 2, deleted.size)
+        runner("noComments", "--configuration-cache").build()
+    }
+
     private fun assertTodoReported(report: String) {
         assertTrue(report.contains("src/main/kotlin/Sample.kt:3:1"), report)
         assertTrue(report.contains("// TODO: use the real answer"), report)
