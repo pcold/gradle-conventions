@@ -23,7 +23,9 @@ private val startupTimeout = Duration.ofSeconds(60)
 
 fun main(args: Array<String>) {
     val (migrations, output, schema, flywaySchema, packageName) = args
-    withPostgres(args[5], args.getOrNull(6)) { postgres ->
+    val image = args[5]
+    val portRange = args.getOrNull(6)
+    withPostgres(image, portRange) { postgres ->
         migrate(postgres, migrations, flywaySchema)
         File(output).deleteRecursively()
         GenerationTool.generate(configuration(postgres, schema, packageName, output))

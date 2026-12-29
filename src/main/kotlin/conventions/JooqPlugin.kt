@@ -2,10 +2,12 @@ package conventions
 
 import org.gradle.api.GradleException
 import org.gradle.api.Project
+import org.gradle.api.file.Directory
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.FileCollection
 import org.gradle.api.file.SourceDirectorySet
 import org.gradle.api.provider.Property
+import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.JavaExec
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.SourceSetContainer
@@ -61,22 +63,24 @@ class JooqPlugin : ConventionPlugin() {
             classpath = generator
             mainClass.set("conventions.jooq.JooqGeneratorKt")
             inputs.dir(settings.migrationsDirectory).withPropertyName("migrations").withPathSensitivity(PathSensitivity.RELATIVE)
-            outputs.dir(project.layout.buildDirectory.dir("generated/jooq")).withPropertyName("generatedClasses")
+            outputs.dir(generatedClasses(project)).withPropertyName("generatedClasses")
             outputs.cacheIf { true }
             Testcontainers.configure(project, this, containers)
         }
     }
 
     private fun configureArguments(task: JavaExec, settings: JooqConventionsExtension) {
-        val layout = task.project.layout
-        val paths = listOf(settings.migrationsDirectory.get(), layout.buildDirectory.dir("generated/jooq").get())
+        val paths = listOf(settings.migrationsDirectory.get(), generatedClasses(task.project).get())
         val names = listOf(settings.schemaName, settings.flywaySchema, settings.packageName, settings.postgresImage)
         task.setArgs(
-            paths.map { it.asFile.relativeTo(layout.projectDirectory.asFile).path } +
+            paths.map { it.asFile.relativeTo(task.project.projectDir).path } +
                 names.map { it.get() } + listOfNotNull(settings.postgresPortRange.orNull),
         )
-        task.systemProperties = task.systemProperties - "api.version"
+        task.systemProperties[DOCKER_API_PROPERTY]?.let { task.environment(DOCKER_API_PROPERTY, it) }
+        task.systemProperties = task.systemProperties - DOCKER_API_PROPERTY
     }
+
+    private fun generatedClasses(project: Project): Provider<Directory> = project.layout.buildDirectory.dir("generated/jooq")
 
     private fun containerSettings(project: Project): TestcontainersSettings {
         val containers = project.objects.newInstance(TestcontainersSettings::class.java)
@@ -98,5 +102,9 @@ class JooqPlugin : ConventionPlugin() {
             property("portRange", settings.postgresPortRange.orElse(""))
         }
         return project.files(directory).builtBy(write)
+    }
+
+    private companion object {
+        const val DOCKER_API_PROPERTY = "api.version"
     }
 }

@@ -61,10 +61,12 @@ class JooqPluginTest {
     }
 
     @Test
-    fun failsWhenNothingCanBeGenerated() {
+    fun failsWhenGenerationIsImpossible() {
         val checkout = writeCheckout("consumer")
         writeModule(checkout, "$required\npostgresPortRange = \"many\"")
         assertFails(checkout, "invalid port specification: \\\"many\\\"", "generateJooq")
+        writeModule(checkout, required, DOCKER_API)
+        assertFails(checkout, "Could not find a valid Docker environment", "generateJooq")
         writeModule(checkout, required.replace("\"sample\"", "\"other\""))
         assertFails(checkout, "The migrations create nothing to generate in the schema other.", "generateJooq")
         writeModule(checkout, required)
@@ -83,8 +85,9 @@ class JooqPluginTest {
         build(checkout, "processTestResources")
         assertEquals(setOf("image=postgres\\:17", "portRange=20000-29999"), settings(resource))
 
-        assertTrue(build(checkout, "describe", actions = true).output.contains("prefix mirror.gcr.io/"))
-        assertTrue(build(checkout, "describe").output.contains("prefix null properties []"))
+        writeModule(checkout, required, DOCKER_API)
+        assertDescribes(checkout, "settings mirror.gcr.io/ 9.99 properties []", actions = true)
+        assertDescribes(checkout, "settings null 9.99 properties []", actions = false)
         val testing = """
             plugins.apply("conventions.testing")
             configure<conventions.TestConventionsExtension> {
@@ -92,8 +95,13 @@ class JooqPluginTest {
                 testcontainersImagePrefix = "registry.example/"
             }
         """
-        writeModule(checkout, required, testing.trimIndent())
-        assertTrue(build(checkout, "describe", actions = true).output.contains("prefix registry.example/ properties []"))
+        writeModule(checkout, required, testing.trimIndent() + "\n" + DOCKER_API)
+        assertDescribes(checkout, "settings registry.example/ 9.99 properties []", actions = true)
+    }
+
+    private fun assertDescribes(checkout: Path, settings: String, actions: Boolean) {
+        val output = build(checkout, "describe", actions = actions).output
+        assertTrue(output.contains(settings), output)
     }
 
     private fun settings(file: Path): Set<String> = file.readText().lines().filter { it.isNotBlank() }.toSet()
@@ -136,8 +144,11 @@ class JooqPluginTest {
         }
         dependencies { implementation(conventions.bundles.jooq) }
         tasks.register("describe") {
-            val prefix = tasks.generateJooq.map { "prefix " + it.environment["TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX"] + " properties " + it.systemProperties.keys }
-            doLast { println(prefix.get()) }
+            val line = tasks.generateJooq.map {
+                val values = listOf("TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX", "api.version").map(it.environment::get)
+                "settings " + values.joinToString(" ") + " properties " + it.systemProperties.keys
+            }
+            doLast { println(line.get()) }
         }
         """.trimIndent() + "\njooqConventions {\n$settings\n}\n$extra",
     )
@@ -172,6 +183,7 @@ class JooqPluginTest {
     private companion object {
         const val GENERATE = ":database:generateJooq"
         const val MIGRATION = "db/migration/V1__widget.sql"
+        const val DOCKER_API = "tasks.generateJooq { systemProperty(\"api.version\", \"9.99\") }"
         val required = """
             migrationsDirectory = layout.projectDirectory.dir("db/migration")
             schemaName = "sample"
