@@ -25,3 +25,5 @@ plugins {
     id("conventions.placeholder") version "0.1.0"
 }
 ```
+
+`conventions.ui-no-comments` fails `check` on comments in the TypeScript under `ui/`. It runs the ESLint (9.24 or later) and `typescript-eslint` installed there, so make `uiNoComments` depend on the task that installs them. `uiNoCommentsBaseline` records existing comments in `ui-no-comments-baseline.json`.

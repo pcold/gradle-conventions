@@ -45,6 +45,10 @@ gradlePlugin {
         id = "conventions.no-comments"
         implementationClass = "conventions.NoCommentsPlugin"
     }
+    plugins.register("ui-no-comments") {
+        id = "conventions.ui-no-comments"
+        implementationClass = "conventions.UiNoCommentsPlugin"
+    }
 }
 
 dependencies {
