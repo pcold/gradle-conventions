@@ -4,6 +4,9 @@ import org.gradle.api.GradleException
 import org.gradle.api.Project
 import org.gradle.api.Task
 import org.gradle.api.file.Directory
+import org.gradle.api.file.FileCollection
+import org.gradle.api.file.FileSystemLocation
+import org.gradle.api.file.RegularFile
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.Provider
@@ -16,28 +19,24 @@ internal class FrontendTasks(private val project: Project, private val frontend:
     private val npmTask = project.plugins.getPlugin(nodePlugin).javaClass.classLoader
         .loadClass("com.github.gradle.node.npm.task.NpmTask")
         .asSubclass(Task::class.java)
-    private val rootFiles = project.files(project.fileTree(frontend.directory) { include("*") })
-        .filter { it.name != ".eslintcache" && it.extension != "tsbuildinfo" }
+    private val rootFiles = rootFiles(frontend.ignoredFiles, frontend.lcovReport)
     private val install = npm("uiInstall", "Installs the locked front-end dependencies.", frontend.installArgs.map { listOf("ci") + it }) {
         inputs.files(
             listOf("package.json", "package-lock.json", "npm-shrinkwrap.json", ".npmrc").map { frontend.directory.file(it) },
-        ).withPropertyName("lockfiles")
+            frontend.installInputs,
+        ).withPropertyName("installInputs")
         outputs.file(frontend.directory.file("node_modules/.package-lock.json")).withPropertyName("installedLockfile")
     }
 
     fun register() {
         val build = script("uiBuild", "Builds the front-end production bundle.", frontend.build) {
-            val output = frontend.outputDir
-            outputs.dir(output).withPropertyName("bundle")
-            doLast {
-                if (output.get().asFileTree.isEmpty) {
-                    throw GradleException("$name wrote nothing to ${output.get()}. Set outputDir to the directory the script writes.")
-                }
-            }
+            outputs.dir(frontend.outputDir).withPropertyName("bundle")
+            requireWritten(this, frontend.outputDir, "outputDir")
         }
         val test = script("uiTest", "Runs the front-end tests with coverage.", frontend.test) {
             outputs.file(frontend.lcovReport).withPropertyName("lcovReport")
             outputs.dirs(frontend.additionalTestOutputs).withPropertyName("additionalTestOutputs")
+            requireWritten(this, frontend.lcovReport, "lcovReport")
             stampSuccess(this)
         }
         val lint = script("uiLint", "Lints the front end.", frontend.lint, ::stampSuccess)
@@ -72,6 +71,7 @@ internal class FrontendTasks(private val project: Project, private val frontend:
                 project.file(".editorconfig"),
                 project.rootDir.resolve(".editorconfig"),
                 frontend.sourceDirs,
+                frontend.installInputs,
                 frontend.extraInputs,
                 script.inputs,
             ).withPropertyName("sources").ignoreEmptyDirectories()
@@ -90,6 +90,24 @@ internal class FrontendTasks(private val project: Project, private val frontend:
             inputs.property("nodeVersion", frontend.nodeVersion)
             configure()
         }
+
+    private fun rootFiles(ignored: Provider<Set<String>>, report: Provider<RegularFile>): FileCollection =
+        project.files(project.fileTree(frontend.directory) { include("*") })
+            .filter { it.name !in ignored.get() && it.extension != "tsbuildinfo" && it != report.get().asFile }
+
+    private fun requireWritten(task: Task, output: Provider<out FileSystemLocation>, setting: String) {
+        val started = project.layout.buildDirectory.file("tmp/${task.name}/started")
+        task.doFirst {
+            started.get().asFile.apply { parentFile.mkdirs() }.writeText("")
+        }
+        task.doLast {
+            val start = started.get().asFile.lastModified()
+            val location = output.get().asFile
+            if (location.walk().none { it.isFile && it.lastModified() >= start }) {
+                throw GradleException("$name did not write $location. Set frontend.$setting to the path the script writes.")
+            }
+        }
+    }
 
     private fun stampSuccess(task: Task) {
         val stamp = project.layout.buildDirectory.file("${task.name}/passed")

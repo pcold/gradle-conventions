@@ -37,18 +37,20 @@ Apply `conventions.frontend` next to `alias(conventions.plugins.node.gradle)` fo
 
 | Setting | Default |
 | --- | --- |
-| `nodeVersion` | the shared catalog's version; any release at or above a security floor works |
+| `nodeVersion` | the shared catalog's version; fails the build unless its major version has a security floor and it meets that floor |
 | `directory` | `ui` |
 | `installArgs` | empty; added after `npm ci` |
+| `installInputs` | empty; other files the installation reads, such as patches |
 | `sourceDirs` | `src` in the front-end directory |
 | `extraInputs` | empty; files or file trees that every script reads |
+| `ignoredFiles` | `.eslintcache`; names of files that scripts write directly into the front-end directory |
 | `build`, `test`, `lint`, `formatCheck` | `script` is `build`, `test:coverage`, `lint` or `format:check`; `inputs` is empty |
 | `outputDir` | `dist` in the front-end directory |
 | `resourcePath` | unset; set it to bundle `outputDir` into the main resources under that path |
-| `lcovReport` | `coverage/lcov.info` in the front-end directory |
+| `lcovReport` | `coverage/lcov.info` in the front-end directory; `uiTest` fails if the script does not write it |
 | `additionalTestOutputs` | empty; other directories the tests write, such as `ui/test-report` |
 
-Files directly in the front-end directory, `public/` and the root `.editorconfig` are inputs when they exist. List other files that a script reads in `extraInputs` or in the `inputs` of that script.
+Files directly in the front-end directory, `public/` and the root `.editorconfig` are inputs when they exist. List other files that a script reads in `extraInputs` or in the `inputs` of that script. Environment variables are not inputs, so declare those a script reads with `inputs.property` on its task.
 
 A task that sets an input from `frontend.nodeExecutable` runs after `uiInstall` and uses the same Node.
 

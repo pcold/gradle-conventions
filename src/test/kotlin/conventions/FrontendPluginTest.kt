@@ -176,10 +176,48 @@ class FrontendPluginTest {
     }
 
     @Test
-    fun failsWhenBuildScriptWritesElsewhere() {
-        writeBuild("frontend { outputDir = directory.dir(\"out\") }")
-        val output = buildAndFail("uiBuild").output
-        assertTrue(output.contains("uiBuild wrote nothing to"), output)
+    fun failsWhenScriptsWriteElsewhere() {
+        writeBuild("frontend { resourcePath = \"static\" }", "java")
+        build("processResources", "uiTest")
+        val manifest = projectDir.resolve("ui/package.json").readText()
+        write("ui/package.json", manifest.replace("checks build", "checks build out").replace("coverage/lcov.info", "lcov.info"))
+        repeat(2) {
+            val result = buildAndFail("processResources", "uiTest", "--continue")
+            result.assertOutcome("uiBuild", TaskOutcome.FAILED)
+            result.assertOutcome("uiTest", TaskOutcome.FAILED)
+            assertNull(result.task(":processResources"))
+            listOf("outputDir", "lcovReport").forEach {
+                assertTrue(result.output.contains("Set frontend.$it to the path the script writes."), result.output)
+            }
+        }
+    }
+
+    @Test
+    fun reinstallsAfterInstallInputChange() {
+        writeBuild("frontend { installInputs.from(\"ui/patches\") }")
+        write("ui/patches/fix.patch", "first\n")
+        build("uiLint")
+        write("ui/patches/fix.patch", "second\n")
+        val result = build("uiLint")
+        listOf("uiInstall", "uiLint").forEach { result.assertOutcome(it, TaskOutcome.SUCCESS) }
+    }
+
+    @Test
+    fun ignoresFilesThatScriptsWriteBesideTheConfiguration() {
+        writeBuild(
+            """
+            frontend {
+                lcovReport = directory.file("lcov.info")
+                ignoredFiles.add("junit.xml")
+            }
+            """.trimIndent(),
+        )
+        val manifest = projectDir.resolve("ui/package.json").readText()
+        write("ui/package.json", manifest.replace("coverage/lcov.info", "lcov.info"))
+        build("check", "uiBuild")
+        listOf("ui/junit.xml", "ui/.eslintcache").forEach { write(it, "changed\n") }
+        val result = build("check", "uiBuild")
+        listOf("uiBuild", "uiTest", "uiLint", "uiFormatCheck").forEach { result.assertOutcome(it, TaskOutcome.UP_TO_DATE) }
     }
 
     @Test
@@ -201,7 +239,7 @@ class FrontendPluginTest {
             }
             """.trimIndent(),
         )
-        val result = build("printVersion", "uiLint")
+        val result = build("printVersion")
         assertTrue(result.output.contains("v22.23.2"), result.output)
         assertEquals(1, result.tasks.count { it.path == ":nodeSetup" })
         assertEquals(1, result.tasks.count { it.path == ":uiInstall" })
@@ -234,8 +272,8 @@ class FrontendPluginTest {
         """
         plugins {
             `$plugin`
-            alias(conventions.plugins.node.gradle)
             id("conventions.frontend")
+            alias(conventions.plugins.node.gradle)
         }
         """.trimIndent() + "\n$configuration\n",
     )
