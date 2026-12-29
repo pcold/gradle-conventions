@@ -73,7 +73,7 @@ Apply `conventions.kotlin-lint` in each Kotlin module, next to the Kotlin plugin
 | `formattingOverrides` | empty; `.editorconfig` properties that replace or extend the [shared formatting rules](src/main/resources/conventions/formatting.properties) |
 | `testDependsOnDetekt`, `testDependsOnKtlint` | `true` |
 
-`detekt` runs one task per source set, such as `detektMain`. `detektBaseline` writes one baseline per source set, such as `detekt-baseline-main.xml`. A source set without its own file uses `baseline`.
+`detekt` runs one task per source set, such as `detektMain`. `detektBaseline` writes one baseline per source set, such as `detekt-baseline-main.xml`. A source set without its own file uses `baseline`. The build fails when a module changes `detekt.config` or `ktlint.additionalEditorconfig` directly, because that would drop the shared rules.
 
 ktlint gets the shared formatting rules without an `.editorconfig` file. When an `.editorconfig` file sets one of them to another value, `checkEditorConfig` fails.
 

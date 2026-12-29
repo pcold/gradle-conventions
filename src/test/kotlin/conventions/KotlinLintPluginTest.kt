@@ -256,6 +256,15 @@ class KotlinLintPluginTest {
     }
 
     @Test
+    fun rejectsReplacingSharedRules() {
+        listOf("detekt { config.setFrom(\"detekt.yml\") }", "ktlint { additionalEditorconfig = mapOf() }").forEach {
+            writeModule(it)
+            val output = buildAndFail("help").output
+            assertTrue(output.contains("cannot be changed any further"), output)
+        }
+    }
+
+    @Test
     fun derivesJvmTargetFromToolchainUnlessOverridden() {
         val print =
             """

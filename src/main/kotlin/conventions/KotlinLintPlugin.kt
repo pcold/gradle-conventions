@@ -84,6 +84,7 @@ private class KotlinLint(private val project: Project) {
         val detekt = project.extensions.getByName("detekt")
         val config = detekt.member<ConfigurableFileCollection>("config")
         config.setFrom(generate, config.files, lint.detektConfig)
+        config.disallowChanges()
         detekt.member<Property<Boolean>>("buildUponDefaultConfig").set(true)
         detekt.member<Property<Any>>("baseline").set(lint.baseline)
         detekt.member<ConfigurableFileCollection>("source").setFrom()
@@ -137,6 +138,7 @@ private class KotlinLint(private val project: Project) {
         KotlinLintPlugin::class.java.getResourceAsStream("/conventions/formatting.properties")!!.use(shared::load)
         formatting.set(shared.entries.associate { (name, value) -> name.toString() to value.toString() })
         formatting.putAll(lint.formattingOverrides)
+        formatting.disallowChanges()
         val checkEditorConfig = project.tasks.register("checkEditorConfig", CheckEditorConfigTask::class.java) {
             sources.from(project.provider { ktlintTasks.map { it.member<FileCollection>("source") } })
             formattingRules.set(formatting)
