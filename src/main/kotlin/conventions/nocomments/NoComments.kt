@@ -90,7 +90,7 @@ class NoComments(config: Config) :
     private fun isLicenseHeader(comment: PsiElement): Boolean {
         if (!isLeading(comment)) return false
         val header = leadingComments(comment.containingFile)
-        if (header.none(::hasLicenseMarker) || todo.containsMatchIn(comment.text)) return false
+        if (todo.containsMatchIn(comment.text)) return false
         return hasLicenseMarker(comment) ||
             licenseLine.containsMatchIn(commentBody(comment.text)) ||
             continuation.containsMatchIn(comment.text) ||
@@ -108,19 +108,16 @@ class NoComments(config: Config) :
 
     private fun leadingComments(file: PsiFile): List<PsiElement> {
         val text = file.text
-        val block = mutableListOf<PsiElement>()
+        val blocks = mutableListOf<MutableList<PsiElement>>()
         var cursor = if (text.startsWith("#!")) text.substringBefore('\n').length else 0
         for (comment in comments(file)) {
             val between = text.substring(cursor, comment.textRange.startOffset)
             if (between.any { !it.isWhitespace() }) break
-            if (block.isNotEmpty() && blankLine.containsMatchIn(between)) {
-                if (block.any(::hasLicenseMarker)) break
-                block.clear()
-            }
-            block += comment
+            if (blocks.isEmpty() || blankLine.containsMatchIn(between)) blocks += mutableListOf<PsiElement>()
+            blocks.last() += comment
             cursor = comment.textRange.endOffset
         }
-        return block
+        return blocks.filter { it.any(::hasLicenseMarker) }.flatten()
     }
 
     private fun isSuppressionWithReason(comment: PsiElement): Boolean {
@@ -164,7 +161,7 @@ class NoComments(config: Config) :
 
     companion object {
         private val licenseMarker = Regex(
-            """(?i)SPDX-License-Identifier|SPDX-FileCopyrightText|\bcopyright\b(?:[^\n]*\d{4}|[^\n]*\(c\)|[^\n]*©)|(?:\(c\)|©)[^\n]*\bcopyright\b|^[/*\s]*licensed\s+(?:to|under)\b""",
+            """(?i)SPDX-License-Identifier|SPDX-FileCopyrightText|\bcopyright\b(?:[^\n]*\d{4}|[^\n]*\(c\)|[^\n]*©)|(?:\(c\)|©)[^\n]*\bcopyright\b|(?:^|\n)[/*\s]*licensed\s+(?:to|under)\b""",
         )
         private val licenseLine = Regex(
             """(?i)^(?:SPDX-|copyright\b|licensed\b|all rights reserved\b|permission is hereby\b)""",
