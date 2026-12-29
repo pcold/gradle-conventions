@@ -21,6 +21,7 @@ internal object CoverageReports {
                     if (xml.next() != XMLStreamConstants.START_ELEMENT) continue
                     when (xml.localName) {
                         "package" -> directory = xml.getAttributeValue(null, "name")
+                        "class" -> directory = xml.getAttributeValue(null, "name").substringBeforeLast('/', "")
                         "sourcefile" -> source = "$directory/${xml.getAttributeValue(null, "name")}".removePrefix("/")
                         "line" -> coverage.record(source, xml.getAttributeValue(null, "nr"), xml.getAttributeValue(null, "ci"))
                     }

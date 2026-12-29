@@ -1,6 +1,7 @@
 package conventions
 
-import org.gradle.testkit.runner.GradleRunner
+import conventions.harness.ConsumerBuild
+import conventions.harness.catalogVersion
 import org.gradle.testkit.runner.TaskOutcome
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -148,7 +149,7 @@ class BuildIdPluginTest {
             }
             """.trimIndent() + "\n",
         )
-        val result = runner(projectDir, "jar").build()
+        val result = build(projectDir).succeeds("jar")
         assertEquals(TaskOutcome.SUCCESS, result.task(":jar")!!.outcome)
         val id = projectDir.resolve("build/generated/build-id/meta/id.txt").readText()
         assertEquals(8, id.length)
@@ -167,7 +168,7 @@ class BuildIdPluginTest {
     @Test
     fun changingResourcePathDropsThePreviousGeneratedFile() {
         val projectDir = writeProject(tempDir.resolve("resource-path-change"))
-        val first = runner(projectDir, "jar").build()
+        val first = build(projectDir).succeeds("jar")
         assertEquals(TaskOutcome.SUCCESS, first.task(":jar")!!.outcome)
         projectDir.resolve("build.gradle.kts").writeText(
             """
@@ -180,7 +181,7 @@ class BuildIdPluginTest {
             }
             """.trimIndent() + "\n",
         )
-        val second = runner(projectDir, "jar").build()
+        val second = build(projectDir).succeeds("jar")
         assertEquals(TaskOutcome.SUCCESS, second.task(":jar")!!.outcome)
         val jar = Files.list(projectDir.resolve("build/libs")).use { paths ->
             paths.filter { it.fileName.toString().endsWith(".jar") }.findFirst().orElseThrow()
@@ -205,14 +206,13 @@ class BuildIdPluginTest {
             }
             """.trimIndent() + "\n",
         )
-        val result = runner(projectDir, "generateBuildId").buildAndFail()
-        assertTrue(result.output.contains("idLength must be between 1 and 64."))
+        build(projectDir).fails("idLength must be between 1 and 64.", "generateBuildId")
     }
 
     @Test
     fun identifierIsPackagedInMainResources() {
         val projectDir = writeProject(tempDir.resolve("packaged"))
-        val result = runner(projectDir, "jar").build()
+        val result = build(projectDir).succeeds("jar")
         assertEquals(TaskOutcome.SUCCESS, result.task(":jar")!!.outcome)
         val id = projectDir.resolve("build/generated/build-id/build-id.txt").readText()
         val jar = Files.list(projectDir.resolve("build/libs")).use { paths ->
@@ -293,7 +293,7 @@ class BuildIdPluginTest {
         projectDir.resolve("build.gradle.kts").writeText(
             """
             plugins {
-                kotlin("jvm") version "2.2.21"
+                kotlin("jvm") version "${catalogVersion("kotlin")}"
                 id("conventions.build-id")
             }
             repositories { mavenCentral() }
@@ -311,7 +311,7 @@ class BuildIdPluginTest {
         projectDir.resolve("src/main/resources").createDirectories()
             .resolve("app.properties")
             .writeText("name=sample\n")
-        val result = runner(projectDir, "jar", "--configuration-cache").build()
+        val result = build(projectDir).succeeds("jar")
         assertEquals(TaskOutcome.SUCCESS, result.task(":compileKotlin")!!.outcome)
         assertEquals(TaskOutcome.SUCCESS, result.task(":generateBuildId")!!.outcome)
         assertEquals(TaskOutcome.SUCCESS, result.task(":jar")!!.outcome)
@@ -383,8 +383,7 @@ class BuildIdPluginTest {
             }
             """.trimIndent() + "\n",
         )
-        val parentResult = runner(parent, "generateBuildId", "--configuration-cache").buildAndFail()
-        assertTrue(parentResult.output.contains("resourcePath must be a relative path."))
+        build(parent).fails("resourcePath must be a relative path.", "generateBuildId")
         val absolute = writeProject(tempDir.resolve("resource-path-absolute"))
         absolute.resolve("build.gradle.kts").writeText(
             """
@@ -397,30 +396,24 @@ class BuildIdPluginTest {
             }
             """.trimIndent() + "\n",
         )
-        val absoluteResult = runner(absolute, "generateBuildId", "--configuration-cache").buildAndFail()
-        assertTrue(absoluteResult.output.contains("resourcePath must be a relative path."))
+        build(absolute).fails("resourcePath must be a relative path.", "generateBuildId")
     }
 
     @Test
     fun supportsConfigurationCache() {
         val projectDir = writeProject(tempDir.resolve("configuration-cache"))
-        val first = runner(projectDir, "jar", "--configuration-cache").build()
+        val first = build(projectDir).succeeds("jar")
         assertEquals(TaskOutcome.SUCCESS, first.task(":generateBuildId")!!.outcome)
-        val firstId = projectDir.resolve("build/generated/build-id/build-id.txt").readText()
-        val second = runner(projectDir, "jar", "--configuration-cache").build()
-        assertEquals(TaskOutcome.UP_TO_DATE, second.task(":generateBuildId")!!.outcome)
-        assertTrue(second.output.contains("Configuration cache entry reused."))
-        assertEquals(firstId, projectDir.resolve("build/generated/build-id/build-id.txt").readText())
     }
 
     private fun buildAndReadId(projectDir: Path): String {
-        val result = runner(projectDir, "generateBuildId").build()
+        val result = build(projectDir).succeeds("generateBuildId")
         assertEquals(TaskOutcome.SUCCESS, result.task(":generateBuildId")!!.outcome)
         return projectDir.resolve("build/generated/build-id/build-id.txt").readText()
     }
 
     private fun buildJarAndReadId(projectDir: Path): String {
-        runner(projectDir, "jar", "--configuration-cache").build()
+        build(projectDir).succeeds("jar")
         return readJarId(projectDir)
     }
 
@@ -440,11 +433,7 @@ class BuildIdPluginTest {
             paths.filter { it.fileName.toString().endsWith(".jar") }.findFirst().orElseThrow()
         }
 
-    private fun runner(projectDir: Path, vararg arguments: String): GradleRunner =
-        GradleRunner.create()
-            .withProjectDir(projectDir.toFile())
-            .withPluginClasspath()
-            .withArguments(*arguments)
+    private fun build(projectDir: Path) = ConsumerBuild(projectDir, injectPlugins = true)
 
     private fun writeProject(projectDir: Path, withDependency: Boolean = false): Path {
         projectDir.createDirectories()

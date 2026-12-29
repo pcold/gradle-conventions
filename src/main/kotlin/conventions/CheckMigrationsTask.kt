@@ -8,6 +8,7 @@ import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.TaskAction
+import org.gradle.api.tasks.UntrackedTask
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
@@ -15,16 +16,13 @@ import java.nio.file.attribute.PosixFilePermission
 import java.security.MessageDigest
 import java.util.HexFormat
 
+@UntrackedTask(because = "It reads git history that Gradle does not track.")
 abstract class CheckMigrationsTask : DefaultTask() {
     @get:Input abstract val directory: Property<String>
     @get:Input @get:Optional abstract val latestMigrationFile: Property<String>
     @get:Input abstract val baseRef: Property<String>
     @get:Input abstract val modeChangePolicy: Property<ModeChangePolicy>
     @get:Internal abstract val projectDirectory: DirectoryProperty
-
-    init {
-        outputs.upToDateWhen { false }
-    }
 
     @TaskAction
     fun checkMigrations() {

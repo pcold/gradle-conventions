@@ -5,7 +5,8 @@ import java.io.File
 
 internal object ChangedLines {
     private val diffOptions = arrayOf(
-        "-U0", "--inter-hunk-context=0", "--text", "--no-color", "--no-ext-diff", "--no-textconv", "--no-prefix", "--find-renames",
+        "-U0", "--text", "--no-color", "--no-ext-diff", "--no-textconv", "--no-prefix", "--submodule=short",
+        "--diff-algorithm=myers", "--indent-heuristic", "--find-renames", "-l1000",
     )
 
     fun since(root: File, baseRef: String, sources: Set<String>): Map<String, List<Int>> {
@@ -27,15 +28,17 @@ internal object ChangedLines {
         val changed = mutableMapOf<String, MutableList<Int>>()
         var inHeader = false
         var path = ""
+        var number = 0
         diff.splitToSequence('\n').forEach { line ->
             when {
                 line.startsWith("diff --git ") -> inHeader = true
                 inHeader && line.startsWith("+++ ") -> path = unquote(line.removePrefix("+++ ").removeSuffix("\t"))
                 line.startsWith("@@ ") -> {
                     inHeader = false
-                    val added = line.split(' ')[2].removePrefix("+").split(',').map { it.toInt() }
-                    changed.getOrPut(path) { mutableListOf() } += List(added.getOrElse(1) { 1 }) { added[0] + it }
+                    number = line.split(' ')[2].removePrefix("+").substringBefore(',').toInt()
                 }
+                line.startsWith("+") -> changed.getOrPut(path) { mutableListOf() } += number++
+                line.isEmpty() || line.startsWith(" ") -> number++
             }
         }
         return changed

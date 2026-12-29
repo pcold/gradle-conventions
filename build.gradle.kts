@@ -1,5 +1,8 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
+import java.lang.reflect.Modifier
+import java.net.URLClassLoader
+import java.util.Properties
 
 plugins {
     `java-gradle-plugin`
@@ -66,69 +69,126 @@ tasks.processResources {
     }
 }
 
+val conventionPlugins = file("src/main/plugins").listFiles { file -> file.extension == "properties" }.orEmpty().associate {
+    val descriptor = Properties().apply { load(providers.fileContents(layout.projectDirectory.file(it.path)).asText.get().reader()) }
+    it.nameWithoutExtension to descriptor.getProperty("implementationClass").orEmpty().trim()
+}
+
 gradlePlugin {
-    plugins.register("placeholder") {
-        id = "conventions.placeholder"
-        implementationClass = "conventions.PlaceholderPlugin"
-    }
-    plugins.register("frontend") {
-        id = "conventions.frontend"
-        implementationClass = "conventions.FrontendPlugin"
-    }
-    plugins.register("settings") {
-        id = "conventions.settings"
-        implementationClass = "conventions.SharedSettingsPlugin"
-    }
-    plugins.register("build-id") {
-        id = "conventions.build-id"
-        implementationClass = "conventions.BuildIdPlugin"
-    }
-    plugins.register("diffSize") {
-        id = "conventions.diff-size"
-        implementationClass = "conventions.DiffSizePlugin"
-    }
-    plugins.register("no-comments") {
-        id = "conventions.no-comments"
-        implementationClass = "conventions.NoCommentsPlugin"
-    }
-    plugins.register("kotlin-jvm") {
-        id = "conventions.kotlin-jvm"
-        implementationClass = "conventions.KotlinJvmPlugin"
-    }
-    plugins.register("kotlin-lint") {
-        id = "conventions.kotlin-lint"
-        implementationClass = "conventions.KotlinLintPlugin"
-    }
-    plugins.register("testing") {
-        id = "conventions.testing"
-        implementationClass = "conventions.TestingPlugin"
-    }
-    plugins.register("migrations") {
-        id = "conventions.migrations"
-        implementationClass = "conventions.MigrationsPlugin"
-    }
-    plugins.register("diff-coverage") {
-        id = "conventions.diff-coverage"
-        implementationClass = "conventions.DiffCoveragePlugin"
+    conventionPlugins.forEach { (pluginId, pluginClass) ->
+        plugins.register(pluginId) {
+            id = pluginId
+            implementationClass = pluginClass
+        }
     }
 }
 
+object ConventionIndex {
+    private const val BEGIN = "<!-- conventions:begin -->"
+    private const val END = "<!-- conventions:end -->"
+
+    fun update(readme: String, ids: Set<String>): String {
+        val begin = readme.indexOf(BEGIN)
+        val end = readme.indexOf(END)
+        if (begin < 0 || end < begin) throw GradleException("README.md must contain $BEGIN before $END.")
+        return readme.substring(0, begin) + "$BEGIN\n" + render(ids) + readme.substring(end)
+    }
+
+    private fun render(ids: Set<String>): String {
+        val byLetter = ids.groupBy { it.removePrefix("conventions.").first() }
+        return (('a'..'z') + byLetter.keys).distinct().sorted().joinToString("") { letter ->
+            "<!-- conventions:$letter -->\n" +
+                byLetter[letter].orEmpty().sorted().joinToString("") { "- [`$it`](docs/conventions/$it.md)\n" }
+        }
+    }
+}
+
+abstract class CheckConventionFiles : DefaultTask() {
+    @get:Input abstract val descriptors: MapProperty<String, String>
+    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val readme: RegularFileProperty
+    @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) abstract val docs: ConfigurableFileCollection
+    @get:Classpath abstract val classes: ConfigurableFileCollection
+    @get:Classpath abstract val libraries: ConfigurableFileCollection
+
+    @TaskAction
+    fun check() {
+        val declared = descriptors.get()
+        val implemented = pluginClasses()
+        val documented = docs.files.map { it.nameWithoutExtension }.toSet()
+        val current = readme.get().asFile.readText()
+        val problems = (implemented - declared.values.toSet()).map { "$it has no descriptor in src/main/plugins." } +
+            declared.filterValues { it !in implemented }.map { (id, name) ->
+                "src/main/plugins/$id.properties names '$name', which is not a plugin class."
+            } +
+            (declared.keys - documented).map { "$it has no docs/conventions/$it.md." } +
+            (documented - declared.keys).map { "docs/conventions/$it.md has no descriptor in src/main/plugins." } +
+            listOf("The index in README.md is stale. Run ./gradlew updateConventionIndex.")
+                .filter { ConventionIndex.update(current, declared.keys) != current }
+        if (problems.isNotEmpty()) throw GradleException(problems.joinToString("\n"))
+    }
+
+    private fun pluginClasses(): Set<String> {
+        val names = mutableListOf<String>()
+        classes.asFileTree.visit {
+            if (name.endsWith(".class")) names += path.removeSuffix(".class").replace('/', '.')
+        }
+        val urls = (classes + libraries).map { it.toURI().toURL() }.toTypedArray()
+        return URLClassLoader(urls, Plugin::class.java.classLoader).use { loader ->
+            names.filter {
+                val type = loader.loadClass(it)
+                Plugin::class.java.isAssignableFrom(type) && !Modifier.isAbstract(type.modifiers)
+            }.toSet()
+        }
+    }
+}
+
+val updateConventionIndex = tasks.register("updateConventionIndex") {
+    group = "documentation"
+    val ids = conventionPlugins.keys.toSet()
+    val readme = file("README.md")
+    inputs.property("ids", ids)
+    outputs.file(readme)
+    doLast { readme.writeText(ConventionIndex.update(readme.readText(), ids)) }
+}
+
+val checkConventionFiles = tasks.register<CheckConventionFiles>("checkConventionFiles") {
+    group = "verification"
+    mustRunAfter(updateConventionIndex)
+    descriptors = conventionPlugins
+    readme = file("README.md")
+    docs.from(fileTree("docs/conventions") { include("*.md") })
+    classes.from(sourceSets.main.map { it.output.classesDirs })
+    libraries.from(configurations.compileClasspath)
+    outputs.upToDateWhen { true }
+}
+
+tasks.check { dependsOn(checkConventionFiles) }
+
 dependencies {
+    implementation("com.google.code.gson:gson:2.14.0")
     implementation("org.ec4j.core:ec4j-core:1.1.1")
     "kotestConfigCompileOnly"(conventions.kotest.runner.junit5)
     compileOnly("dev.detekt:detekt-api:2.0.0-alpha.7")
+    compileOnly("dev.detekt:detekt-kotlin-analysis-api:2.0.0-alpha.7")
     testImplementation("org.junit.jupiter:junit-jupiter:5.13.4")
     testImplementation("dev.detekt:detekt-api:2.0.0-alpha.7")
+    testImplementation("dev.detekt:detekt-kotlin-analysis-api:2.0.0-alpha.7")
     testImplementation("dev.detekt:detekt-test:2.0.0-alpha.7")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
+tasks.validatePlugins {
+    enableStricterValidation = true
+    failOnWarning = true
+}
+
 tasks.test {
     useJUnitPlatform()
-    inputs.files("build.gradle.kts", "settings.gradle.kts", "README.md", "gradle/conventions.versions.toml")
+    mustRunAfter(updateConventionIndex)
+    inputs.files(".claude/settings.json", "build.gradle.kts", "settings.gradle.kts", "README.md", "gradle/conventions.versions.toml")
         .withPropertyName("producerBuild")
         .withPathSensitivity(PathSensitivity.RELATIVE)
-    inputs.files("src/main", "src/kotestConfig")
+    inputs.files("src/main", "src/kotestConfig", "docs/conventions")
         .withPropertyName("producerSources")
         .withPathSensitivity(PathSensitivity.RELATIVE)
     dependsOn("pluginDescriptors")

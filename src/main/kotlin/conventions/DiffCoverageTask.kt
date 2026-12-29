@@ -13,10 +13,13 @@ import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
+import org.gradle.api.tasks.UntrackedTask
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.invariantSeparatorsPathString
+import kotlin.io.path.readText
 
+@UntrackedTask(because = "It reads git state that Gradle does not track.")
 abstract class DiffCoverageTask : DefaultTask() {
     @get:Input abstract val baseRef: Property<String>
     @get:Input abstract val floor: Property<String>
@@ -26,10 +29,6 @@ abstract class DiffCoverageTask : DefaultTask() {
     @get:Internal abstract val frontendSources: ConfigurableFileCollection
     @get:Internal abstract val frontendDirectory: DirectoryProperty
     @get:Internal abstract val projectDirectory: DirectoryProperty
-
-    init {
-        outputs.upToDateWhen { false }
-    }
 
     @TaskAction
     fun checkCoverage() {
@@ -84,11 +83,14 @@ abstract class DiffCoverageTask : DefaultTask() {
             ?.let { relativePath(root, it) }
 
     private fun packagePath(file: Path): String {
-        val name = packageDeclaration.find(Files.readString(file))?.groupValues?.get(1).orEmpty()
+        val name = headerToken.findAll(file.readText()).firstNotNullOfOrNull { it.groups[1] }?.value.orEmpty()
         return "${name.replace("`", "").replace('.', '/')}/${file.fileName}".removePrefix("/")
     }
 
     private companion object {
-        val packageDeclaration = Regex("""^\s*package\s+([^\s;/]+)""", RegexOption.MULTILINE)
+        val headerToken = Regex(
+            """//[^\n]*|/\*.*?\*/|"{3}.*?"{3}|"(?:\\.|[^"\\\n]++)*+"|`[^`\n]*`|\bpackage\s+([^\s;/]+)""",
+            RegexOption.DOT_MATCHES_ALL,
+        )
     }
 }
