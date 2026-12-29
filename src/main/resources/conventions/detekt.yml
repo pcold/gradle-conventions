@@ -1,0 +1,15 @@
+conventions:
+  active: true
+
+NoComments:
+  active: false
+
+libraries:
+  active: true
+  ForbiddenPublicDataClass:
+    active: false
+  LibraryCodeMustSpecifyReturnType:
+    active: true
+    excludes: ['**/test/**', '**/*Test/**']
+  LibraryEntitiesShouldNotBePublic:
+    active: false

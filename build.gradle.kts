@@ -78,6 +78,10 @@ gradlePlugin {
         id = "conventions.kotlin-jvm"
         implementationClass = "conventions.KotlinJvmPlugin"
     }
+    plugins.register("kotlin-lint") {
+        id = "conventions.kotlin-lint"
+        implementationClass = "conventions.KotlinLintPlugin"
+    }
     plugins.register("migrations") {
         id = "conventions.migrations"
         implementationClass = "conventions.MigrationsPlugin"
@@ -85,6 +89,7 @@ gradlePlugin {
 }
 
 dependencies {
+    implementation("org.ec4j.core:ec4j-core:1.1.1")
     compileOnly("dev.detekt:detekt-api:2.0.0-alpha.7")
     testImplementation("org.junit.jupiter:junit-jupiter:5.13.4")
     testImplementation("dev.detekt:detekt-api:2.0.0-alpha.7")
