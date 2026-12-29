@@ -216,6 +216,15 @@ class FrontendPluginTest {
     }
 
     @Test
+    fun refusesToClearConfigurationFileAsReport() {
+        writeBuild("frontend { lcovReport = directory.file(\"package.json\") }")
+        val manifest = projectDir.resolve("ui/package.json").readText()
+        val result = buildAndFail("uiTest")
+        assertTrue(result.output.contains("overlaps the inputs of uiTest."), result.output)
+        assertEquals(manifest, projectDir.resolve("ui/package.json").readText())
+    }
+
+    @Test
     fun reinstallsAfterInstallInputChange() {
         writeBuild("frontend { installInputs.from(\"ui/patches\") }")
         write("ui/patches/fix.patch", "first\n")

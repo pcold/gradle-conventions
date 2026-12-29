@@ -76,7 +76,7 @@ Apply `conventions.frontend` next to `alias(conventions.plugins.node.gradle)` fo
 | `lcovReport` | `coverage/lcov.info` in the front-end directory; `uiTest` fails if the script does not write it |
 | `additionalTestOutputs` | empty; other directories the tests write, such as `ui/test-report` |
 
-Files directly in the front-end directory, `public/` and the root `.editorconfig` are inputs when they exist. List other files that a script reads in `extraInputs` or in the `inputs` of that script. Environment variables are not inputs, so declare those a script reads with `inputs.property` on its task.
+Files directly in the front-end directory, `public/` and the root `.editorconfig` are inputs when they exist, except `ignoredFiles` and files that end in `.info` or `.tsbuildinfo`. List other files that a script reads in `extraInputs` or in the `inputs` of that script. Environment variables are not inputs, so declare those a script reads with `inputs.property` on its task.
 
 A task that sets an input from `frontend.nodeExecutable` runs after `uiInstall` and uses the same Node.
 

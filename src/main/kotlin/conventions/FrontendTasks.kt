@@ -7,7 +7,6 @@ import org.gradle.api.file.Directory
 import org.gradle.api.file.FileCollection
 import org.gradle.api.file.FileSystemLocation
 import org.gradle.api.file.FileSystemOperations
-import org.gradle.api.file.RegularFile
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.Provider
@@ -25,7 +24,7 @@ internal class FrontendTasks(
     private val npmTask = project.plugins.getPlugin(nodePlugin).javaClass.classLoader
         .loadClass("com.github.gradle.node.npm.task.NpmTask")
         .asSubclass(Task::class.java)
-    private val rootFiles = rootFiles(frontend.ignoredFiles, frontend.lcovReport)
+    private val rootFiles = rootFiles(frontend.ignoredFiles)
     private val install = npm("uiInstall", "Installs the locked front-end dependencies.", frontend.installArgs.map { listOf("ci") + it }) {
         inputs.files(
             listOf("package.json", "package-lock.json", "npm-shrinkwrap.json", ".npmrc").map { frontend.directory.file(it) },
@@ -97,9 +96,9 @@ internal class FrontendTasks(
             configure()
         }
 
-    private fun rootFiles(ignored: Provider<Set<String>>, report: Provider<RegularFile>): FileCollection =
+    private fun rootFiles(ignored: Provider<Set<String>>): FileCollection =
         project.files(project.fileTree(frontend.directory) { include("*") })
-            .filter { it.name !in ignored.get() && it.extension != "tsbuildinfo" && it != report.get().asFile }
+            .filter { it.name !in ignored.get() && it.extension !in setOf("info", "tsbuildinfo") }
 
     private fun requireWritten(task: Task, output: Provider<out FileSystemLocation>, setting: String) {
         val files = fileOperations
