@@ -33,7 +33,9 @@ class KotlinJvmPluginTest {
 
         val app = "25 JVM_25 KOTLIN_2_3 KOTLIN_2_3 [-Xjsr305=strict, -Xconsistent-data-class-copy-visibility, -Xcontext-parameters]"
         assertTrue(result.output.contains(":app sample 1.2.3 $app"), result.output)
-        assertTrue(result.output.contains(":library sample 1.2.3 21 JVM_21 KOTLIN_2_4 KOTLIN_2_3 [-Xjsr305=strict, -Xreport-perf, -Xexplicit-api=strict]"), result.output)
+        val optIns = "-opt-in, kotlin.ExperimentalStdlibApi, -opt-in, kotlin.ExperimentalUnsignedTypes"
+        val library = "21 JVM_21 KOTLIN_2_4 KOTLIN_2_3 [-Xjsr305=strict, $optIns, -Xexplicit-api=strict]"
+        assertTrue(result.output.contains(":library sample 1.2.3 $library"), result.output)
         assertEquals(69, classFileVersion("app/build/classes/kotlin/main/sample/Application.class"))
         assertEquals(65, classFileVersion("library/build/classes/kotlin/main/sample/Library.class"))
         assertTrue(projectDir.resolve("app/build/classes/kotlin/main/sample/Application\$\$serializer.class").toFile().isFile)
@@ -205,7 +207,7 @@ class KotlinJvmPluginTest {
                 languageVersion = "2.4"
                 apiVersion = "2.3"
                 contextParameters = true
-                compilerFlags.add("-Xreport-perf")
+                compilerFlags.addAll("-opt-in", "kotlin.ExperimentalStdlibApi", "-opt-in", "kotlin.ExperimentalUnsignedTypes")
                 disabledCompilerFlags.add("-Xconsistent-data-class-copy-visibility")
                 explicitApi()
             }

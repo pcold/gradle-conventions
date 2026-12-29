@@ -51,7 +51,7 @@ class KotlinJvmPlugin : ConventionPlugin() {
             project.provider {
                 val experimental = Version.parse(extension.languageVersion.get()) < Version.parse("2.4")
                 val context = if (extension.contextParameters.get() && experimental) listOf("-Xcontext-parameters") else emptyList()
-                (defaultFlags + context + extension.compilerFlags.get()).distinct() - extension.disabledCompilerFlags.get()
+                defaultFlags + context + extension.compilerFlags.get() - extension.disabledCompilerFlags.get()
             },
         )
     }
