@@ -101,6 +101,17 @@ The shared Kotest configuration runs specs, and the top-level tests in each spec
 
 With `testcontainersEnabled`, the module gets Testcontainers 2 and the Kotest extension for it, and every `Test` and `JavaExec` task gets the image prefix and, where the raw Docker Desktop socket exists on macOS, the settings to use it. The prefix takes precedence over `testcontainers.properties`, so with `ALWAYS` that file does not need one. A `TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX` environment variable takes precedence over the setting, and the socket settings are left out when `DOCKER_HOST` is set. Another convention plugin can reuse this through `Testcontainers.configure`.
 
+Apply `conventions.coverage` in each Kotlin module, next to the Kotlin plugin and `alias(conventions.plugins.kover)`. In a multi-module build, the root project can declare those two with `apply false`. `check` writes the Kover XML report to `build/reports/kover/report.xml` and fails when the line coverage of the module is below its minimum, also when the module has code but no tests. Run `koverXmlReport` to write only the report. The `coverage` extension belongs to that module only:
+
+| Setting | Default |
+| --- | --- |
+| `minLineCoverage` | `85`; a whole number from 0 to 100 |
+| `excludedPackages` | empty; each package is excluded with its subpackages |
+| `excludedClasses`, `excludedAnnotations` | empty; fully qualified names, where `*` matches any characters |
+| `htmlReportEnabled` | `false`; `true` adds the HTML report to `check` |
+
+Rules in the `kover` block cannot replace the minimum or turn its failure into a warning. A plugin that generates code excludes it from coverage with `GeneratedPackages.of(project).add("sample.generated")`, which needs `import conventions.GeneratedPackages`, whether or not the module applies `conventions.coverage`.
+
 Apply `conventions.migrations` in each module that owns versioned SQL migrations. Register every migrations directory by name in the `migrations` block, for example `register("main") { directory.set("db/migration") }`. Paths are relative to the root of the Git repository:
 
 | Setting | Default |
