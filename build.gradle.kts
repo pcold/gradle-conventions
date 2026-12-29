@@ -52,12 +52,20 @@ val kotestConfigJar = tasks.register<Jar>("kotestConfigJar") {
     from(kotestConfig.output)
 }
 
+val jooqGenerator = sourceSets.create("jooqGenerator")
+
+val jooqGeneratorJar = tasks.register<Jar>("jooqGeneratorJar") {
+    archiveClassifier = "jooq-generator"
+    from(jooqGenerator.output)
+}
+
 val writeRelease = tasks.register<WriteProperties>("writeRelease") {
-    dependsOn(tasks.generateCatalogAsToml, kotestConfigJar)
+    dependsOn(tasks.generateCatalogAsToml, kotestConfigJar, jooqGeneratorJar)
     destinationFile = layout.buildDirectory.file("release/release.properties")
     property("version", project.version)
     property("catalog", tasks.generateCatalogAsToml.flatMap { it.outputFile.locationOnly }.map { it.asFile.absolutePath })
     property("kotestConfig", kotestConfigJar.map { it.archiveFile.get().asFile.absolutePath })
+    property("jooqGenerator", jooqGeneratorJar.map { it.archiveFile.get().asFile.absolutePath })
 }
 
 tasks.processResources {
@@ -107,11 +115,18 @@ gradlePlugin {
         id = "conventions.migrations"
         implementationClass = "conventions.MigrationsPlugin"
     }
+    plugins.register("jooq") {
+        id = "conventions.jooq"
+        implementationClass = "conventions.JooqPlugin"
+    }
 }
 
 dependencies {
     implementation("org.ec4j.core:ec4j-core:1.1.1")
     "kotestConfigCompileOnly"(conventions.kotest.runner.junit5)
+    "jooqGeneratorCompileOnly"(conventions.jooq.codegen)
+    "jooqGeneratorCompileOnly"(conventions.flyway.core)
+    "jooqGeneratorCompileOnly"(conventions.testcontainers.postgres)
     compileOnly("dev.detekt:detekt-api:2.0.0-alpha.7")
     testImplementation("org.junit.jupiter:junit-jupiter:5.13.4")
     testImplementation("dev.detekt:detekt-api:2.0.0-alpha.7")
@@ -124,7 +139,7 @@ tasks.test {
     inputs.files("build.gradle.kts", "settings.gradle.kts", "README.md", "gradle/conventions.versions.toml")
         .withPropertyName("producerBuild")
         .withPathSensitivity(PathSensitivity.RELATIVE)
-    inputs.files("src/main", "src/kotestConfig")
+    inputs.files("src/main", "src/kotestConfig", "src/jooqGenerator")
         .withPropertyName("producerSources")
         .withPathSensitivity(PathSensitivity.RELATIVE)
     dependsOn("pluginDescriptors")

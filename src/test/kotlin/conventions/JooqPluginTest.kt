@@ -1,0 +1,181 @@
+package conventions
+
+import org.gradle.testkit.runner.BuildResult
+import org.gradle.testkit.runner.GradleRunner
+import org.gradle.testkit.runner.TaskOutcome
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Path
+import kotlin.io.path.createDirectories
+import kotlin.io.path.deleteExisting
+import kotlin.io.path.exists
+import kotlin.io.path.readText
+import kotlin.io.path.writeText
+
+class JooqPluginTest {
+    @TempDir
+    lateinit var tempDir: Path
+
+    @Test
+    fun generatesClassesOnceForEveryCheckout() {
+        val first = writeCheckout("first")
+        val generated = build(first, "compileKotlin")
+        assertEquals(TaskOutcome.SUCCESS, generated.task(GENERATE)!!.outcome, generated.output)
+        assertEquals(TaskOutcome.SUCCESS, generated.task(":database:compileKotlin")!!.outcome, generated.output)
+        val classes = first.resolve("database/build/generated/jooq/sample/jooq")
+        assertTrue(classes.resolve("tables/Widget.kt").exists())
+        assertFalse(classes.resolve("tables/FlywaySchemaHistory.kt").exists())
+
+        val unchanged = build(first, "compileKotlin")
+        assertEquals(TaskOutcome.UP_TO_DATE, unchanged.task(GENERATE)!!.outcome, unchanged.output)
+        assertTrue(unchanged.output.contains("Configuration cache entry reused."), unchanged.output)
+
+        val second = writeCheckout("nested/second")
+        val cached = build(second, "compileKotlin")
+        assertEquals(TaskOutcome.FROM_CACHE, cached.task(GENERATE)!!.outcome, cached.output)
+        assertEquals(TaskOutcome.FROM_CACHE, cached.task(":database:compileKotlin")!!.outcome, cached.output)
+
+        val options = "packageName = \"sample.other\"\nflywaySchema = \"history\"\npostgresPortRange = \"20000-29999\""
+        writeModule(second, "$required\n$options")
+        val changed = build(second, "generateJooq")
+        assertEquals(TaskOutcome.SUCCESS, changed.task(GENERATE)!!.outcome, changed.output)
+        assertTrue(second.resolve("database/build/generated/jooq/sample/other/tables/Widget.kt").exists())
+        assertFalse(second.resolve("database/build/generated/jooq/sample/jooq").exists())
+    }
+
+    @Test
+    fun failsWhenARequiredInputIsMissing() {
+        val checkout = writeCheckout("consumer")
+        required.lines().forEach { line ->
+            writeModule(checkout, required.lines().minus(line).joinToString("\n"))
+            assertFails(checkout, "Set ${line.substringBefore(" =")} in the jooqConventions block of project ':database'.", "help")
+        }
+        writeModule(checkout, "")
+        assertFails(checkout, "Set migrationsDirectory, schemaName, packageName in the jooqConventions block", "help")
+    }
+
+    @Test
+    fun failsWithoutMigrationsAndForAMalformedPortRange() {
+        val checkout = writeCheckout("consumer")
+        writeModule(checkout, "$required\npostgresPortRange = \"many\"")
+        assertFails(checkout, "invalid port specification: \\\"many\\\"", "generateJooq")
+        writeModule(checkout, required)
+        checkout.resolve("database/$MIGRATION").deleteExisting()
+        write(checkout, "database/db/migration/notes.txt", "none")
+        assertFails(checkout, "The migrations directory db/migration has no migrations.", "generateJooq")
+    }
+
+    @Test
+    fun sharesContainerSettingsWithTests() {
+        val checkout = writeCheckout("consumer")
+        val resource = checkout.resolve("database/build/resources/test/conventions/postgres.properties")
+        build(checkout, "processTestResources")
+        assertEquals(setOf("image=library/postgres\\:18-alpine", "portRange="), settings(resource))
+        writeModule(checkout, "$required\npostgresImage = \"postgres:17\"\npostgresPortRange = \"20000-29999\"")
+        build(checkout, "processTestResources")
+        assertEquals(setOf("image=postgres\\:17", "portRange=20000-29999"), settings(resource))
+
+        assertTrue(build(checkout, "describe", actions = true).output.contains("prefix mirror.gcr.io/"))
+        assertTrue(build(checkout, "describe").output.contains("prefix null"))
+        val testing = """
+            plugins.apply("conventions.testing")
+            configure<conventions.TestConventionsExtension> { testcontainersImagePrefix = "registry.example/" }
+        """
+        writeModule(checkout, required, testing.trimIndent())
+        assertTrue(build(checkout, "describe", actions = true).output.contains("prefix registry.example/"))
+    }
+
+    private fun settings(file: Path): Set<String> = file.readText().lines().filter { it.isNotBlank() }.toSet()
+
+    private fun writeCheckout(name: String): Path {
+        val checkout = tempDir.resolve(name)
+        write(checkout, "gradle.properties", "conventions.version=0.1.0\norg.gradle.jvmargs=-Xmx1g\nkotlin.internal.collectFUSMetrics=false")
+        write(
+            checkout,
+            "settings.gradle.kts",
+            """
+            pluginManagement { repositories { gradlePluginPortal() } }
+            plugins { id("conventions.settings") }
+            buildCache { local { directory = file("${tempDir.resolve("build-cache")}") } }
+            rootProject.name = "sample"
+            include("database")
+            """,
+        )
+        write(checkout, "database/$MIGRATION", migration)
+        write(checkout, "database/src/main/kotlin/Widgets.kt", widgets)
+        writeModule(checkout, required)
+        return checkout
+    }
+
+    private fun writeModule(checkout: Path, settings: String, extra: String = "") = write(
+        checkout,
+        "database/build.gradle.kts",
+        """
+        plugins {
+            alias(conventions.plugins.kotlin.jvm)
+            id("conventions.kotlin-jvm")
+            id("conventions.jooq")
+        }
+        kotlinJvm { javaVersion = 21 }
+        dependencies { implementation(conventions.bundles.jooq) }
+        tasks.register("describe") {
+            val prefix = tasks.generateJooq.map { "prefix " + it.environment["TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX"] }
+            doLast { println(prefix.get()) }
+        }
+        """.trimIndent() + "\njooqConventions {\n$settings\n}\n$extra",
+    )
+
+    private fun write(checkout: Path, path: String, text: String) {
+        val file = checkout.resolve(path)
+        file.parent.createDirectories()
+        file.writeText(text.trimIndent() + "\n")
+    }
+
+    private fun build(checkout: Path, vararg arguments: String, actions: Boolean = false): BuildResult =
+        runner(checkout, arguments, actions).build()
+
+    private fun assertFails(checkout: Path, message: String, vararg arguments: String) {
+        val output = runner(checkout, arguments, false).buildAndFail().output
+        assertTrue(output.contains(message), output)
+    }
+
+    private fun runner(checkout: Path, arguments: Array<out String>, actions: Boolean): GradleRunner {
+        val environment = System.getenv().toMutableMap()
+        if ("describe" in arguments) {
+            environment.remove("TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX")
+            environment["GITHUB_ACTIONS"] = actions.toString()
+        }
+        return GradleRunner.create()
+            .withProjectDir(checkout.toFile())
+            .withPluginClasspath()
+            .withEnvironment(environment)
+            .withArguments(*arguments, "--configuration-cache", "--build-cache")
+    }
+
+    private companion object {
+        const val GENERATE = ":database:generateJooq"
+        const val MIGRATION = "db/migration/V1__widget.sql"
+        val required = """
+            migrationsDirectory = layout.projectDirectory.dir("db/migration")
+            schemaName = "sample"
+            packageName = "sample.jooq"
+        """.trimIndent()
+        val migration = """
+            create schema if not exists sample;
+            create table sample.widget (id uuid primary key, label text not null, note text);
+        """
+        val widgets = """
+            package sample
+            import sample.jooq.tables.records.WidgetRecord
+            import sample.jooq.tables.references.WIDGET
+            import sample.jooq.tables.pojos.Widget
+            fun label(record: WidgetRecord): String = record.label
+            fun rename(widget: Widget, label: String): Widget = widget.copy(label = label)
+            fun length(widget: Widget): Int = widget.label.length + (widget.note?.length ?: 0)
+            val table = WIDGET.LABEL
+        """
+    }
+}

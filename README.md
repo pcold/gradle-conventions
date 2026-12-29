@@ -101,6 +101,19 @@ The shared Kotest configuration runs specs, and the top-level tests in each spec
 
 With `testcontainersEnabled`, the module gets Testcontainers 2 and the Kotest extension for it, and every `Test` and `JavaExec` task gets the image prefix and, where the raw Docker Desktop socket exists on macOS, the settings to use it. The prefix takes precedence over `testcontainers.properties`, so with `ALWAYS` that file does not need one. A `TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX` environment variable takes precedence over the setting, and the socket settings are left out when `DOCKER_HOST` is set. Another convention plugin can reuse this through `Testcontainers.configure`.
 
+Apply `conventions.jooq` in the module that owns the generated jOOQ code, next to the Kotlin plugin, and add `implementation(conventions.bundles.jooq)`. `generateJooq` starts a temporary Postgres container, runs the Flyway migrations and generates Kotlin records and data-class POJOs with non-null attributes into `build/generated/jooq` of that module, which is part of its main sources. It needs Docker, unless the build cache has the output, and a Java toolchain of 21 or higher. The `jooqConventions` extension belongs to that module only:
+
+| Setting | Default |
+| --- | --- |
+| `migrationsDirectory` | required, for example `layout.projectDirectory.dir("db/migration")` |
+| `schemaName` | required; the schema to generate from |
+| `packageName` | required; the package of the generated code |
+| `flywaySchema` | `schemaName`; the schema that Flyway creates, migrates by default and keeps its history in |
+| `postgresImage` | `"library/postgres:18-alpine"`; keep `library/` for official images, because the image mirror needs it |
+| `postgresPortRange` | not set, so Docker picks a free port; a range of host ports such as `"20000-29999"` limits the choice |
+
+The build fails at configuration when a required setting is missing. Tests can read `image` and `portRange`, which is empty when not set, from the generated test resource `conventions/postgres.properties` to start the same container. With `conventions.testing`, `generateJooq` uses the `testcontainersImagePrefix` and `testcontainersMirrorMode` of that module.
+
 Apply `conventions.migrations` in each module that owns versioned SQL migrations. Register every migrations directory by name in the `migrations` block, for example `register("main") { directory.set("db/migration") }`. Paths are relative to the root of the Git repository:
 
 | Setting | Default |
