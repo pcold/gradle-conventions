@@ -1,5 +1,17 @@
 conventions:
   active: true
+  ApplyOnDataClass:
+    active: true
+  ChainDepth:
+    active: true
+    maxLinks: 3
+  ElseIfChain:
+    active: true
+    maxBranches: 2
+  ListIndexing:
+    active: true
+  PositionalBoolean:
+    active: true
 
 NoComments:
   active: false

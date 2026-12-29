@@ -39,6 +39,9 @@ private class KotlinLint(private val project: Project) {
     private val detektTasks = tasksOf("dev.detekt", "dev.detekt.gradle.Detekt")
     private val baselineTasks = tasksOf("dev.detekt", "dev.detekt.gradle.DetektCreateBaselineTask")
     private val ktlintTasks = tasksOf("org.jlleitschuh.gradle.ktlint", "org.jlleitschuh.gradle.ktlint.tasks.BaseKtLintCheckTask")
+    private val sharedConfig = generatedConfig("detekt")
+    private val testConfig = generatedConfig("detekt-tests")
+    private val consumerConfig = project.files()
     private val analyzed: Provider<Set<String>> = project.provider {
         val names = lint.analyzedSourceSets.get()
         val unknown = names - sourceSets.names + (lint.additionalSources.keys - names)
@@ -48,6 +51,10 @@ private class KotlinLint(private val project: Project) {
                     "and these names from analyzedSourceSets or additionalSources are not analyzed source sets: $unknown.",
             )
         }
+        val unknownTests = lint.testSourceSets.get() - sourceSets.names
+        if (unknownTests.isNotEmpty()) {
+            throw GradleException("kotlinLint in ${project.displayName} has unknown source sets in testSourceSets: $unknownTests.")
+        }
         names
     }
 
@@ -56,6 +63,7 @@ private class KotlinLint(private val project: Project) {
         lint.analyzedSourceSets.convention(
             project.provider { sourceSets.filter { sourceRoots(it).isNotEmpty() }.map { it.name } },
         )
+        lint.testSourceSets.add("test")
         lint.detektJvmTarget.convention(
             project.tasks.named("compileKotlin")
                 .flatMap { it.member<Any>("compilerOptions").member<Property<Any>>("jvmTarget") }
@@ -74,16 +82,10 @@ private class KotlinLint(private val project: Project) {
     }
 
     private fun configureDetekt() {
-        val sharedConfig = project.layout.buildDirectory.file("conventions/detekt.yml")
-        val generate = project.tasks.register("generateDetektConfig") {
-            val content = KotlinLintPlugin::class.java.getResource("/conventions/detekt.yml")!!.readText()
-            inputs.property("content", content)
-            outputs.file(sharedConfig)
-            doLast { sharedConfig.get().asFile.writeText(content) }
-        }
         val detekt = project.extensions.getByName("detekt")
         val config = detekt.member<ConfigurableFileCollection>("config")
-        config.setFrom(generate, config.files, lint.detektConfig)
+        consumerConfig.from(config.files, lint.detektConfig)
+        config.setFrom(sharedConfig, consumerConfig)
         config.disallowChanges()
         detekt.member<Property<Boolean>>("buildUponDefaultConfig").set(true)
         detekt.member<Property<Any>>("baseline").set(lint.baseline)
@@ -107,6 +109,18 @@ private class KotlinLint(private val project: Project) {
             guardAnalysis(this as SourceTask, member("libraries"))
         }
         baselineTasks.configureEach { guardAnalysis(this as SourceTask, member("classpath")) }
+    }
+
+    private fun generatedConfig(name: String): FileCollection {
+        val file = project.layout.buildDirectory.file("conventions/$name.yml")
+        val suffix = name.split("-").joinToString("") { it.capitalized() }
+        val generate = project.tasks.register("generate${suffix}Config") {
+            val content = KotlinLintPlugin::class.java.getResource("/conventions/$name.yml")!!.readText()
+            inputs.property("content", content)
+            outputs.file(file)
+            doLast { file.get().asFile.writeText(content) }
+        }
+        return project.files(generate)
     }
 
     private fun guardAnalysis(task: SourceTask, classpath: FileCollection) {
@@ -156,6 +170,7 @@ private class KotlinLint(private val project: Project) {
         val additional = project.provider { lint.additionalSources[set.name]?.files.orEmpty() }
         val libraries = project.tasks.named(set.getCompileTaskName("kotlin"))
             .flatMap { it.member<ConfigurableFileCollection>("libraries").elements }
+        val testLayer = lint.testSourceSets.map { if (set.name in it) listOf(testConfig) else emptyList() }
         val classpath = project.files(set.output.classesDirs, libraries, lint.additionalLintClasspath)
         val format = "${project.path.removeSuffix(":")}:runKtlintFormatOver${suffix}SourceSet"
         val formatters = formatters()
@@ -169,6 +184,7 @@ private class KotlinLint(private val project: Project) {
             tasks.configureEach {
                 (this as SourceTask).source(additional)
                 member<ConfigurableFileCollection>(property).setFrom(classpath)
+                member<ConfigurableFileCollection>("config").setFrom(sharedConfig, testLayer, consumerConfig)
                 mustRunAfter(sharing)
             }
         }

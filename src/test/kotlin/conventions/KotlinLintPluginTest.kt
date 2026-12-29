@@ -308,6 +308,144 @@ class KotlinLintPluginTest {
         assertTrue(projectDir.resolve("shared/sample/Shared.kt").readText().contains("val value"))
     }
 
+    @Test
+    fun failsCheckOnEachSharedRuleAndAcceptsTheAlternative() {
+        writeModule(plugins = "id(\"conventions.no-comments\")")
+        write("src/main/kotlin/sample/Row.kt", "package sample\n\ninternal data class Row(\n    val id: Int,\n    val next: Row?,\n)\n")
+        writeRuleSamples(violations)
+        val failed = buildAndFail("check", "--continue")
+        violations.keys.forEach { assertTrue(failed.output.contains("[$it]"), failed.output) }
+        assertEquals(TaskOutcome.FAILED, failed.task(":detektMain")!!.outcome, failed.output)
+        assertEquals(TaskOutcome.SUCCESS, failed.task(":noComments")!!.outcome, failed.output)
+
+        writeRuleSamples(
+            mapOf(
+                "ApplyOnDataClass" to "fun sample(row: Row): Row = row.copy(id = 2)",
+                "ChainDepth" to "fun sample(row: Row?): Int? = row?.next?.next?.id",
+                "ElseIfChain" to "fun sample(id: Int): Int = if (id == 1) 2 else 0",
+                "ListIndexing" to "fun sample(ids: List<Int>): Int? = ids.getOrNull(0)",
+                "PositionalBoolean" to "fun sample(on: Boolean): Boolean = on && sample(on = false)",
+            ),
+        )
+        build("check")
+        assertTrue(build("check").output.contains("Configuration cache entry reused."))
+    }
+
+    @Test
+    fun honorsOptionsActiveAndExcludesOfSharedRules() {
+        write("src/main/kotlin/sample/Row.kt", "package sample\n\ninternal data class Row(\n    val id: Int,\n    val next: Row?,\n)\n")
+        writeRuleSamples(violations)
+        write(
+            "detekt.yml",
+            """
+            conventions:
+              ApplyOnDataClass:
+                excludes: ['**/ApplyOnDataClass.kt']
+              ChainDepth:
+                maxLinks: 4
+              ElseIfChain:
+                maxBranches: 3
+              ListIndexing:
+                active: false
+              PositionalBoolean:
+                excludes: ['**/Other.kt']
+            """.trimIndent() + "\n",
+        )
+        writeModule("kotlinLint { detektConfig.from(\"detekt.yml\") }\n")
+        val output = buildAndFail("detekt").output
+        assertEquals(listOf("PositionalBoolean"), violations.keys.filter { output.contains("[$it]") }, output)
+    }
+
+    @Test
+    fun exemptsTestSourceSetsFromListIndexingInAnyLayout() {
+        val layout = "sourceSets.create(\"acceptance\") { kotlin.setSrcDirs(listOf(\"specs\")) }\n"
+        val indexing = "internal fun first(ids: List<Int>): Int = ids[0]\n"
+        listOf("src/test/kotlin/sample/Unit.kt", "specs/sample/Acceptance.kt").forEach { write(it, "package sample\n\n$indexing") }
+        writeModule(layout)
+        val undeclared = buildAndFail("detekt", "--continue")
+        assertEquals(TaskOutcome.SUCCESS, undeclared.task(":detektTest")!!.outcome, undeclared.output)
+        assertEquals(TaskOutcome.FAILED, undeclared.task(":detektAcceptance")!!.outcome, undeclared.output)
+
+        val declared = "$layout\nkotlinLint {\n    testSourceSets.add(\"acceptance\")\n    detektConfig.from(\"detekt.yml\")\n}\n"
+        write("detekt.yml", "conventions:\n  ListIndexing:\n    active: true\n")
+        writeModule(declared)
+        build("detekt", "detektBaseline")
+        assertFalse(projectDir.resolve("detekt-baseline-acceptance.xml").exists())
+
+        write("src/main/kotlin/test/Production.kt", "package test\n\n$indexing")
+        val production = buildAndFail("detekt", "--continue")
+        assertEquals(TaskOutcome.FAILED, production.task(":detektMain")!!.outcome, production.output)
+        assertEquals(TaskOutcome.UP_TO_DATE, production.task(":detektAcceptance")!!.outcome, production.output)
+
+        write("detekt.yml", "conventions:\n  ListIndexing:\n    excludes: ['**/Production.kt']\n")
+        val replaced = buildAndFail("detekt", "--continue")
+        assertEquals(TaskOutcome.SUCCESS, replaced.task(":detektMain")!!.outcome, replaced.output)
+        listOf("Test", "Acceptance").forEach {
+            assertEquals(TaskOutcome.FAILED, replaced.task(":detekt$it")!!.outcome, replaced.output)
+        }
+
+        writeModule("kotlinLint { testSourceSets.add(\"acceptence\") }\n")
+        val misnamed = buildAndFail("detekt").output
+        assertTrue(misnamed.contains("has unknown source sets in testSourceSets: [acceptence]."), misnamed)
+    }
+
+    @Test
+    fun runsConsumerRulesAlongsideSharedRules() {
+        write(
+            "a/build.gradle.kts",
+            """
+            plugins {
+                id("org.jetbrains.kotlin.jvm")
+                id("conventions.kotlin-jvm")
+            }
+
+            kotlinJvm { javaVersion = 17 }
+
+            dependencies { compileOnly(conventions.detekt.api) }
+            """.trimIndent() + "\n",
+        )
+        write("a/src/main/resources/META-INF/services/dev.detekt.api.RuleSetProvider", "house.HouseRules\n")
+        write(
+            "a/src/main/kotlin/house/HouseRules.kt",
+            """
+            package house
+
+            import dev.detekt.api.Config
+            import dev.detekt.api.Entity
+            import dev.detekt.api.Finding
+            import dev.detekt.api.Rule
+            import dev.detekt.api.RuleSet
+            import dev.detekt.api.RuleSetId
+            import dev.detekt.api.RuleSetProvider
+            import org.jetbrains.kotlin.psi.KtClass
+
+            class NoLegacyClass(config: Config) : Rule(config, "No class is called Legacy.") {
+                override fun visitClass(klass: KtClass) {
+                    if (klass.name == "Legacy") report(Finding(Entity.from(klass), "rename it"))
+                }
+            }
+
+            class HouseRules : RuleSetProvider {
+                override val ruleSetId = RuleSetId("house")
+
+                override fun instance() = RuleSet(ruleSetId, listOf(::NoLegacyClass))
+            }
+            """.trimIndent() + "\n",
+        )
+        write("detekt.yml", "house:\n  NoLegacyClass:\n    active: true\n")
+        writeModule("dependencies { detektPlugins(project(\":a\")) }\n\nkotlinLint { detektConfig.from(\"detekt.yml\") }\n")
+        build(":check")
+        assertTrue(build(":check").output.contains("Configuration cache entry reused."))
+
+        write("src/main/kotlin/sample/Legacy.kt", kotlinClass("Legacy", "fun first(ids: List<Int>): Int = ids[0]"))
+        val failed = buildAndFail(":check").output
+        listOf("NoLegacyClass", "ListIndexing").forEach { assertTrue(failed.contains("[$it]"), failed) }
+    }
+
+    private fun writeRuleSamples(samples: Map<String, String>) = samples.forEach { (rule, function) ->
+        write("src/main/kotlin/sample/$rule.kt", "package sample\n\ninternal class $rule {\n    $function\n}\n")
+    }
+
     private fun writeModules() {
         write(
             "build.gradle.kts",
@@ -355,6 +493,14 @@ class KotlinLintPluginTest {
         .withArguments(*arguments, "--configuration-cache")
 
     private companion object {
+        val violations = mapOf(
+            "ApplyOnDataClass" to "fun sample(row: Row): Row = row.apply { println(id) }",
+            "ChainDepth" to "fun sample(row: Row?): Int? = row?.next?.next?.next?.id",
+            "ElseIfChain" to "fun sample(id: Int): Int = if (id == 1) 2 else if (id == 2) 3 else 4",
+            "ListIndexing" to "fun sample(ids: List<Int>): Int = ids[0]",
+            "PositionalBoolean" to "fun sample(on: Boolean): Boolean = on && sample(false)",
+        )
+
         @TempDir
         @JvmStatic
         lateinit var checkoutDir: Path

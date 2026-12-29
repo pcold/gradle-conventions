@@ -1,0 +1,37 @@
+package conventions.rules
+
+import dev.detekt.api.Config
+import dev.detekt.test.lintWithContext
+import dev.detekt.test.utils.createEnvironment
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Test
+
+class ListIndexingTest {
+    @Test
+    fun reportsEveryKindOfList() {
+        assertEquals(
+            listOf("`items[0]` throws past the end of the list; use getOrNull, or suppress it where the size is proven"),
+            messages("fun probe(items: List<Int>) = items[0]"),
+        )
+        assertEquals(1, messages("fun probe(items: MutableList<Int>) = items[0]").size)
+        assertEquals(1, messages("fun probe() = \"a b\".split(' ')[1]").size)
+    }
+
+    @Test
+    fun acceptsMapsArraysStringsAndGetOrNull() {
+        listOf(
+            "fun map(items: Map<Int, Int>) = items[0]",
+            "fun array(items: Array<Int>) = items[0]",
+            "fun string(text: String) = text[0]",
+            "fun checked(items: List<Int>) = items.getOrNull(0)",
+        ).forEach { assertEquals(emptyList<String>(), messages(it), it) }
+    }
+
+    @Test
+    fun honorsSuppression() {
+        assertEquals(emptyList<String>(), messages("@Suppress(\"ListIndexing\")\nfun probe() = listOf(1, 2)[1]"))
+    }
+
+    private fun messages(code: String): List<String> =
+        ListIndexing(Config.empty).lintWithContext(createEnvironment(), code).map { it.message }
+}

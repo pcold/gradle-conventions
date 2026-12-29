@@ -69,6 +69,7 @@ Apply `conventions.kotlin-lint` in each Kotlin module, next to the Kotlin plugin
 | Setting | Default |
 | --- | --- |
 | `analyzedSourceSets` | every source set with a directory that is not generated |
+| `testSourceSets` | `"test"`; the source sets where `ListIndexing` is off; add your other test source sets with `testSourceSets.add`, whatever their directories |
 | `generatedDirectories` | the build directory; code inside these directories is not analyzed or formatted |
 | `additionalSources("main")` | empty; directories to analyze and format with that source set |
 | `additionalLintClasspath` | empty; added to the compile classpath of each source set |
@@ -79,6 +80,18 @@ Apply `conventions.kotlin-lint` in each Kotlin module, next to the Kotlin plugin
 | `testDependsOnDetekt`, `testDependsOnKtlint` | `true` |
 
 `detekt` runs one task per source set, such as `detektMain`. `detektBaseline` writes one baseline per source set, such as `detekt-baseline-main.xml`. A source set without its own file uses `baseline`. The build fails when a module changes `detekt.config` or `ktlint.additionalEditorconfig` directly, because that would drop the shared rules.
+
+The shared detekt configuration turns on these rules in the `conventions` rule set. Each one takes the standard `active` and `excludes` options in a `detektConfig` file:
+
+| Rule | Reports |
+| --- | --- |
+| `ApplyOnDataClass` | `apply` on a data class |
+| `ChainDepth` | more than `maxLinks` (`3`) `?.` operators in a chain, or scope functions in a row |
+| `ElseIfChain` | an `if` / `else if` chain with more than `maxBranches` (`2`) branches |
+| `ListIndexing` | `list[index]`, except in `testSourceSets`; a consumer's own `excludes` replaces that exception |
+| `PositionalBoolean` | a Boolean argument without its name, unless the parameter is a `vararg`, has no stable name or belongs to `require` or `check` |
+
+To run other rule sets next to the shared one, add them to `detektPlugins`, for example `detektPlugins(project(":my-rules"))`, and turn on their rules in a `detektConfig` file. Compile such a module for the Java version that runs Gradle or an older one, because detekt loads it into the Gradle process.
 
 ktlint gets the shared formatting rules without an `.editorconfig` file. When an `.editorconfig` file sets one of them to another value, `checkEditorConfig` fails.
 
