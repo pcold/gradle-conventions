@@ -8,3 +8,4 @@
 - Merge `main` only to resolve a conflict.
 - Before you push, run `./gradlew check`.
 - Anything that matters is a build check, not README text.
+- A new convention adds `src/main/plugins/<id>.properties`, `docs/conventions/<id>.md` and an entry class in `src/test/kotlin/conventions/matrix`, and never edits a shared list. `./gradlew updateConventionIndex` writes the README index. `check` fails when one of them is missing or the index is stale.

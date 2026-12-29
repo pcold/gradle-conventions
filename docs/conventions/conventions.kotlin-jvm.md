@@ -1,0 +1,18 @@
+Apply `conventions.kotlin-jvm` in each Kotlin module, next to the Kotlin plugin. The `kotlinJvm` extension belongs to that module only:
+
+| Setting | Default |
+| --- | --- |
+| `javaVersion` | `25` |
+| `languageVersion` | `"2.3"` |
+| `apiVersion` | the language version |
+| `contextParameters` | `false` |
+| `compilerFlags`, `disabledCompilerFlags` | empty |
+| `explicitApi()`, `serialization()` | not called |
+| `daemonHeapFloor` | `"2g"`; `daemonHeapFloor` in `gradle.properties` takes precedence |
+| `daemonHeapCheckEnabled` | `true`, or `daemonHeapCheckEnabled` in `gradle.properties` |
+
+The toolchain resolver downloads the JDK for `javaVersion` when it is not installed.
+
+The plugin adds `checkDaemonHeap` to `check`. It fails when the root `gradle.properties` has no `-Xmx` in `org.gradle.jvmargs`, or when that value or the running daemon's heap is below the floor. It runs once per build, so without a floor in `gradle.properties` the highest `daemonHeapFloor` of any module applies.
+
+`serialization()` needs `alias(conventions.plugins.kotlin.serialization) apply false` in the `plugins` block.
