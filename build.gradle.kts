@@ -37,6 +37,10 @@ gradlePlugin {
         id = "conventions.build-id"
         implementationClass = "conventions.BuildIdPlugin"
     }
+    plugins.register("diffSize") {
+        id = "conventions.diff-size"
+        implementationClass = "conventions.DiffSizePlugin"
+    }
     plugins.register("no-comments") {
         id = "conventions.no-comments"
         implementationClass = "conventions.NoCommentsPlugin"
