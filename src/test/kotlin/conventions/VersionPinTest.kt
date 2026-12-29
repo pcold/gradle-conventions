@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
+import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
 class VersionPinTest {
@@ -88,6 +89,16 @@ class VersionPinTest {
         )
         val consumer = consumerFor(checkout, "0.1.0")
         ConsumerBuild(consumer).fails("gradle-conventions checkout has uncommitted changes.", "help")
+    }
+
+    @Test
+    fun failsWhenOnlySettingsPluginIsAppliedFromAnotherTag() {
+        val consumer = consumerFor(taggedCheckout(), "0.2.0")
+        val settings = consumer.resolve("settings.gradle.kts")
+        settings.writeText(settings.readText() + "plugins { id(\"conventions.settings\") }\n")
+        consumer.resolve("build.gradle.kts").writeText("")
+        ConsumerBuild(consumer)
+            .fails("gradle-conventions checkout is at tag 0.1.0 but the build requests 0.2.0.", "help")
     }
 
     private fun consumerFor(checkout: Path, version: String): Path {

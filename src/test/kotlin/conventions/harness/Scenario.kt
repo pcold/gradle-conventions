@@ -26,6 +26,8 @@ data class PluginUnderTest(
     val optOuts: Map<Scenario, String> = emptyMap(),
     val alwaysRuns: Map<String, String> = emptyMap(),
     val writes: Set<String> = emptySet(),
+    val appliesToSettings: Boolean = false,
+    val tasks: List<String> = listOf("check"),
 ) {
     init {
         optOuts.forEach { (scenario, reason) ->

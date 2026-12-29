@@ -40,8 +40,17 @@ class ConsumerBuildTest {
     @Test
     fun rejectsFilesWrittenDuringConfiguration() = rejects(
         "file(\"build\").mkdirs(); file(\"build/early.txt\").writeText(\"early\"); tasks.register(\"work\") { $output }",
-        "Configuration wrote files: [build/early.txt]",
+        "Configuration changed files: [build/early.txt]",
     )
+
+    @Test
+    fun rejectsFilesDeletedDuringConfiguration() {
+        projectDir.resolve("keep.txt").writeText("keep\n")
+        rejects(
+            "file(\"keep.txt\").delete(); tasks.register(\"work\") { $output }",
+            "Configuration changed files: [keep.txt]",
+        )
+    }
 
     @Test
     fun rejectsDeprecatedApi() = rejects(
@@ -49,6 +58,27 @@ class ConsumerBuildTest {
             ".willBeRemovedInGradle10().undocumented().nagUser(); tasks.register(\"work\") { $output }",
         "Deprecated Gradle features were used",
     )
+
+    @Test
+    fun toleratesOnlyListedDeprecationsThatStillOccur() {
+        val nag = "org.gradle.internal.deprecation.DeprecationLogger.deprecate(\"%s\")" +
+            ".willBeRemovedInGradle10().undocumented().nagUser(); "
+        val build = ConsumerBuild(projectDir, toleratedDeprecations = mapOf("Known" to "ABC-1"))
+        val work = "tasks.register(\"work\") { $output }"
+        fixturePlugin(nag.format("Known") + work)
+        build.succeeds("work")
+
+        fixturePlugin(nag.format("Known") + nag.format("Other") + work)
+        val other = assertThrows(AssertionError::class.java) { build.succeeds("work") }
+        assertTrue(other.message!!.contains("Deprecated Gradle features were used: [Other"), other.message)
+
+        fixturePlugin(work)
+        val stale = assertThrows(AssertionError::class.java) { build.succeeds("work") }
+        assertTrue(stale.message!!.contains("Tolerated deprecations no longer occur: [Known]"), stale.message)
+        assertThrows(IllegalArgumentException::class.java) {
+            ConsumerBuild(projectDir, toleratedDeprecations = mapOf("Known" to "later"))
+        }
+    }
 
     @Test
     fun rejectsExpectedFailureThatHidesACacheProblem() {
@@ -67,6 +97,23 @@ class ConsumerBuildTest {
         assertThrows(IllegalArgumentException::class.java) {
             ConsumerBuild(projectDir, alwaysRuns = mapOf("work" to ""))
         }
+    }
+
+    @Test
+    fun rejectsAlwaysRunningTaskThatIsUpToDate() {
+        fixturePlugin("tasks.register(\"work\") { $output; doLast { outputs.files.singleFile.writeText(\"ok\") } }")
+        val build = ConsumerBuild(projectDir, alwaysRuns = mapOf("work" to "reason"))
+        val error = assertThrows(AssertionError::class.java) { build.succeeds("work") }
+        assertTrue(error.message!!.contains("Tasks declared as always running did not run again"), error.message)
+    }
+
+    @Test
+    fun acceptsExpectedFailureThatStopsCacheStorage() {
+        fixturePlugin(
+            "val broken = provider<String> { error(\"expected\") }; " +
+                "tasks.register(\"work\") { doLast { println(broken.get()) } }",
+        )
+        ConsumerBuild(projectDir).fails("expected", "work")
     }
 
     private fun rejects(body: String, message: String) {

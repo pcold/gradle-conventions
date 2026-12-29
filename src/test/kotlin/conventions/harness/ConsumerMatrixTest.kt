@@ -1,9 +1,11 @@
 package conventions.harness
 
 import conventions.DiffSizePluginTest
+import conventions.KotlinJvmPluginTest
 import conventions.ProducerCheckout
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestFactory
@@ -30,6 +32,17 @@ class ConsumerMatrixTest {
             alwaysRuns = DiffSizePluginTest.ALWAYS_RUNS,
             writes = setOf(".githooks/pre-push", ".git/config"),
         ),
+        PluginUnderTest(
+            "conventions.kotlin-jvm",
+            violation = Violation(
+                "context(value: String) fun greeting(): String = value",
+                "The feature \"context parameters\"",
+            ),
+            alwaysRuns = KotlinJvmPluginTest.ALWAYS_RUNS,
+        ),
+        PluginUnderTest("conventions.build-id", tasks = listOf("jar", "check")),
+        PluginUnderTest("conventions.frontend"),
+        PluginUnderTest("conventions.settings", appliesToSettings = true),
     )
 
     @Test
@@ -56,22 +69,28 @@ class ConsumerMatrixTest {
         }
     }
 
+    @Test
+    fun configurationWritesAboveTheGradleRootAreRejected() {
+        val placeholder = PluginUnderTest("conventions.placeholder")
+        val scenario = Scenario.GRADLE_ROOT_BELOW_GIT_ROOT
+        val consumer = Consumer(pluginCheckout, tempDir.resolve("writes-above-root"), placeholder, scenario)
+        consumer.appendToBuildScript("rootDir.resolve(\"../../.git/config\").appendText(\"\\n\")")
+        val error = assertThrows(AssertionError::class.java) { consumer.build.succeeds("check") }
+        assertTrue(error.message!!.contains("Configuration changed files: [.git/config]"), error.message)
+    }
+
     private fun verify(plugin: PluginUnderTest, scenario: Scenario) {
         val consumer = Consumer(pluginCheckout, tempDir.resolve("${plugin.id}-$scenario"), plugin, scenario)
         val before = consumer.trackedFiles()
-        consumer.build.succeeds("check")
-        assertEquals(emptySet<String>(), changedFiles(before, consumer.trackedFiles()) - allowedWrites(plugin, scenario, before))
+        consumer.build.succeeds(*plugin.tasks.toTypedArray())
+        val changed = ConsumerBuild.changedFiles(before, consumer.trackedFiles())
+        assertEquals(emptySet<String>(), changed - allowedWrites(plugin, scenario, before))
         plugin.violation?.let {
             consumer.append(it.line)
-            consumer.build.fails(it.message, "check", "--continue")
+            consumer.build.fails(it.message, *plugin.tasks.toTypedArray(), "--continue")
         }
     }
 
-    private fun changedFiles(before: Set<String>, after: Set<String>): Set<String> =
-        names((before - after) + (after - before))
-
     private fun allowedWrites(plugin: PluginUnderTest, scenario: Scenario, before: Set<String>): Set<String> =
-        if (scenario.hooksDir == null) plugin.writes else plugin.writes - names(before)
-
-    private fun names(states: Set<String>): Set<String> = states.map { it.substringBefore('|') }.toSet()
+        if (scenario.hooksDir == null) plugin.writes else plugin.writes - ConsumerBuild.fileNames(before)
 }

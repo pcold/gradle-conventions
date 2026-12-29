@@ -1,6 +1,7 @@
 package conventions.harness
 
 import org.gradle.testkit.runner.BuildResult
+import org.gradle.testkit.runner.BuildTask
 import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
 import java.nio.file.Files
@@ -16,18 +17,28 @@ class ConsumerBuild(
     private val injectPlugins: Boolean = false,
     private val environment: Map<String, String> = emptyMap(),
     private val alwaysRuns: Map<String, String> = emptyMap(),
+    private val snapshotRoot: Path = projectDir,
+    private val daemonArguments: String? = "-Xmx1g -XX:MaxMetaspaceSize=1g",
+    private val testKitDir: Path? = null,
+    private val toleratedDeprecations: Map<String, String> = emptyMap(),
 ) {
     init {
         alwaysRuns.forEach { (task, reason) ->
             require(reason.isNotBlank()) { "$task always runs without a reason." }
         }
+        toleratedDeprecations.forEach { (deprecation, ticket) ->
+            require(ticketId.matches(ticket)) { "A tolerated deprecation has no ticket: $deprecation" }
+        }
     }
 
     fun succeeds(vararg arguments: String): BuildResult {
-        requireNoWritesDuringConfiguration(arguments)
+        requireNoChangesDuringConfiguration(arguments)
         val (first, second) = buildTwice(arguments)
-        val rerun = second.tasks.filterNot { it.outcome in settled || it.path.substringAfterLast(':') in alwaysRuns + gradleAlwaysRuns }
-        verify(rerun.isEmpty(), second) { "Tasks were not up to date on the second run: $rerun" }
+        val (upToDate, rerun) = second.tasks.partition { it.outcome in settled }
+        val unexplained = rerun.filterNot { taskName(it) in alwaysRuns + gradleAlwaysRuns }
+        verify(unexplained.isEmpty(), second) { "Tasks were not up to date on the second run: $unexplained" }
+        val skipped = upToDate.filter { taskName(it) in alwaysRuns }
+        verify(skipped.isEmpty(), second) { "Tasks declared as always running did not run again: $skipped" }
         return first
     }
 
@@ -39,34 +50,63 @@ class ConsumerBuild(
         val second = runner(arguments).buildAndFail()
         listOf(first, second).forEach { result ->
             verify(message in result.output, result) { "The build failed without the message: $message" }
-            verify(strictFailures.none { it in result.output }, result) { "The build broke a Gradle rule." }
+            verify(brokenRules(result.output, message).isEmpty(), result) { "The build broke a Gradle rule." }
         }
         if (first.tasks.any { it.outcome == TaskOutcome.FAILED }) requireReused(second)
         return first
     }
 
+    fun failsWithAndWithoutCache(message: String, vararg arguments: String) {
+        fails(message, *arguments)
+        val result = runner(arrayOf(*arguments, "--no-configuration-cache"), strictArguments - "--configuration-cache")
+            .buildAndFail()
+        verify(message in result.output, result) { "The build without the cache failed without the message: $message" }
+    }
+
+    private fun brokenRules(output: String, expected: String): List<String> {
+        val expectedStopsStoring = SINGLE_STORING_PROBLEM in output &&
+            Regex("Configuration cache state could not be cached: .*\\n> .*${Regex.escape(expected)}").containsMatchIn(output)
+        return strictFailures.filter { it in output && !(it == STORING_PROBLEM && expectedStopsStoring) }
+    }
+
+    private fun taskName(task: BuildTask): String = task.path.substringAfterLast(':')
+
     private fun buildTwice(arguments: Array<out String>): Pair<BuildResult, BuildResult> {
         val first = runner(arguments).build()
         val second = runner(arguments).build()
         requireReused(second)
+        listOf(first, second).forEach(::requireOnlyToleratedDeprecations)
         return first to second
     }
 
     private fun requireReused(result: BuildResult) =
         verify(CACHE_REUSED in result.output, result) { "The second run did not reuse the configuration cache." }
 
-    private fun requireNoWritesDuringConfiguration(arguments: Array<out String>) {
-        val before = fileStates(projectDir, gradleOwned)
-        val result = runner(arrayOf(*arguments, "--dry-run")).build()
-        val changed = (fileStates(projectDir, gradleOwned) - before).map { it.substringBefore('|') }
-        verify(changed.isEmpty(), result) { "Configuration wrote files: $changed" }
+    private fun requireNoChangesDuringConfiguration(arguments: Array<out String>) {
+        val before = fileStates(snapshotRoot, gradleOwned)
+        val result = runner(arrayOf(*arguments, *separateCacheEntry, "--dry-run")).build()
+        val changed = changedFiles(before, fileStates(snapshotRoot, gradleOwned))
+        verify(changed.isEmpty(), result) { "Configuration changed files: $changed" }
+        requireOnlyToleratedDeprecations(result)
+        val stale = toleratedDeprecations.keys.filterNot { it in result.output }
+        verify(stale.isEmpty(), result) { "Tolerated deprecations no longer occur: $stale" }
     }
 
-    private fun runner(arguments: Array<out String>): GradleRunner {
+    private fun requireOnlyToleratedDeprecations(result: BuildResult) {
+        val other = result.output.lines().filter { line ->
+            deprecation.containsMatchIn(line) && toleratedDeprecations.keys.none { it in line }
+        }
+        verify(other.isEmpty(), result) { "Deprecated Gradle features were used: $other" }
+    }
+
+    private fun runner(arguments: Array<out String>, strict: List<String> = strictArguments): GradleRunner {
+        val warnings = if (toleratedDeprecations.isEmpty()) "--warning-mode=fail" else "--warning-mode=all"
+        val memory = listOfNotNull(daemonArguments?.let { "-Dorg.gradle.jvmargs=$it" })
         val runner = GradleRunner.create()
             .withProjectDir(projectDir.toFile())
             .withEnvironment(System.getenv() + isolatedGit + environment)
-            .withArguments(*arguments, *strictArguments)
+            .withArguments(arguments.toList() + strict + warnings + memory)
+        testKitDir?.let { runner.withTestKitDir(it.toFile()) }
         return if (injectPlugins) runner.withPluginClasspath() else runner
     }
 
@@ -76,22 +116,31 @@ class ConsumerBuild(
 
     companion object {
         private const val CACHE_REUSED = "Configuration cache entry reused."
-        private val strictArguments = arrayOf(
+        private const val STORING_PROBLEM = "found storing the configuration cache"
+        private const val SINGLE_STORING_PROBLEM = "\n1 problem was $STORING_PROBLEM"
+        private val separateCacheEntry = arrayOf("help")
+        private val strictArguments = listOf(
             "--configuration-cache",
             "--configuration-cache-problems=fail",
-            "--warning-mode=fail",
             "--stacktrace",
-            "-Dorg.gradle.jvmargs=-Xmx1g -XX:MaxMetaspaceSize=1g",
         )
         private val strictFailures = listOf(
-            "found storing the configuration cache",
+            STORING_PROBLEM,
             "found reusing the configuration cache",
             "Deprecated Gradle features were used",
         )
+        private val deprecation = Regex("""(scheduled to be removed|will fail with an error|will become an error) in Gradle \d+""")
+        private val ticketId = Regex("""[A-Z]+-\d+""")
         private val isolatedGit = mapOf("GIT_CONFIG_GLOBAL" to "/dev/null", "GIT_CONFIG_NOSYSTEM" to "1")
-        private val gradleAlwaysRuns = mapOf("help" to "Gradle never marks help up to date.")
+        private val gradleAlwaysRuns = listOf("help", "dependencies", "buildEnvironment")
+            .associateWith { "Gradle never marks this built-in task up to date." }
         private val settled = setOf(TaskOutcome.UP_TO_DATE, TaskOutcome.NO_SOURCE, TaskOutcome.SKIPPED)
         private val gradleOwned = Regex("""(.*/)?(\.gradle|\.kotlin|build/reports/(problems|configuration-cache))/.*""")
+
+        fun changedFiles(before: Set<String>, after: Set<String>): Set<String> =
+            fileNames((before - after) + (after - before))
+
+        fun fileNames(states: Set<String>): Set<String> = states.map { it.substringBefore('|') }.toSet()
 
         fun fileStates(root: Path, ignored: Regex): Set<String> = Files.walk(root).use { paths ->
             paths.filter { it.isRegularFile() }

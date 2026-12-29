@@ -22,12 +22,12 @@ class Consumer(
     private val git = ProducerCheckout(pluginCheckout.parent)
 
     val projectDir: Path = gradleRoot.resolve(scenario.module)
-    val build = ConsumerBuild(gradleRoot, alwaysRuns = plugin.alwaysRuns)
+    val build = ConsumerBuild(gradleRoot, alwaysRuns = plugin.alwaysRuns, snapshotRoot = repository)
 
     init {
         sources = projectDir.resolve("src/main/kotlin").createDirectories()
         repository.resolve(".gitignore").writeText(".gradle/\n.kotlin/\nbuild/\n")
-        writeBuildScripts(plugin.id)
+        writeBuildScripts(plugin)
         writeSource(scenario.renamedFrom ?: scenario.sourceName, "fun answer(): Int = 42")
         git.commitAndTag(repository, "consumer")
         git.git(repository, "update-ref", "refs/remotes/origin/main", "HEAD")
@@ -42,6 +42,8 @@ class Consumer(
         }
     }
 
+    fun appendToBuildScript(line: String) = projectDir.resolve("build.gradle.kts").appendText("$line\n")
+
     fun append(line: String) =
         sources.resolve(scenario.sourceName).appendText(line + scenario.lineEnding)
 
@@ -50,21 +52,26 @@ class Consumer(
     private fun writeSource(name: String, line: String) =
         sources.resolve(name).writeText(line + scenario.lineEnding)
 
-    private fun writeBuildScripts(pluginId: String) {
-        val settings = "pluginManagement { includeBuild(\"$pluginCheckout\") }\n" +
-            "dependencyResolutionManagement { repositories { mavenCentral() } }\n"
-        gradleRoot.resolve("gradle.properties").writeText("conventions.version=$PINNED_VERSION\n")
-        val versions = mapOf("org.jetbrains.kotlin.jvm" to "2.4.21") +
-            if (scenario.ownDetekt) mapOf("dev.detekt" to "2.0.0-alpha.7") else emptyMap()
-        val versioned = versions.map { (id, version) -> "id(\"$id\") version \"$version\"" }
+    private fun writeBuildScripts(plugin: PluginUnderTest) {
+        val foojay = "id(\"org.gradle.toolchains.foojay-resolver-convention\") version \"1.0.0\""
+        gradleRoot.resolve("settings.gradle.kts").writeText(
+            "pluginManagement { includeBuild(\"$pluginCheckout\") }\n" +
+                plugins(listOf("id(\"conventions.settings\")", foojay)) +
+                "dependencyResolutionManagement { repositories { mavenCentral() } }\n",
+        )
+        gradleRoot.resolve("gradle.properties").writeText(
+            "conventions.version=$PINNED_VERSION\ndaemonHeapFloor=1g\norg.gradle.jvmargs=-Xmx1g\n",
+        )
+        val tools = mapOf("org.jetbrains.kotlin.jvm" to "kotlin.jvm") +
+            if (scenario.ownDetekt) mapOf("dev.detekt" to "detekt") else emptyMap()
+        val aliases = tools.values.map { "alias(conventions.plugins.$it)" }
+        val underTest = if (plugin.appliesToSettings) emptyList() else listOf("id(\"${plugin.id}\")")
         if (scenario.module.isEmpty()) {
-            gradleRoot.resolve("settings.gradle.kts").writeText(settings)
-            projectDir.resolve("build.gradle.kts").writeText(plugins(versioned + "id(\"$pluginId\")"))
+            projectDir.resolve("build.gradle.kts").writeText(plugins(aliases + underTest))
         } else {
-            gradleRoot.resolve("settings.gradle.kts").writeText(settings + "include(\"${scenario.module}\")\n")
-            gradleRoot.resolve("build.gradle.kts").writeText(plugins(versioned.map { "$it apply false" }))
-            projectDir.resolve("build.gradle.kts")
-                .writeText(plugins(versions.keys.map { "id(\"$it\")" } + "id(\"$pluginId\")"))
+            gradleRoot.resolve("settings.gradle.kts").appendText("include(\"${scenario.module}\")\n")
+            gradleRoot.resolve("build.gradle.kts").writeText(plugins(aliases.map { "$it apply false" }))
+            projectDir.resolve("build.gradle.kts").writeText(plugins(tools.keys.map { "id(\"$it\")" } + underTest))
         }
         if (scenario.ownDetekt) {
             projectDir.resolve("build.gradle.kts").appendText("detekt { baseline = file(\"detekt-baseline.xml\") }\n")
