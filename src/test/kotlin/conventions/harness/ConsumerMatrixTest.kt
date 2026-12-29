@@ -1,5 +1,6 @@
 package conventions.harness
 
+import conventions.DiffSizePluginTest
 import conventions.ProducerCheckout
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
@@ -22,6 +23,12 @@ class ConsumerMatrixTest {
         PluginUnderTest(
             "conventions.no-comments",
             violation = Violation("// hidden", "NoComments: comment is not allowed."),
+        ),
+        PluginUnderTest(
+            "conventions.diff-size",
+            violation = Violation(List(401) { "val n$it = $it" }.joinToString("\n"), "over the cap of 400"),
+            alwaysRuns = DiffSizePluginTest.ALWAYS_RUNS,
+            writes = setOf(".githooks/pre-push", ".git/config"),
         ),
     )
 
@@ -50,13 +57,21 @@ class ConsumerMatrixTest {
     }
 
     private fun verify(plugin: PluginUnderTest, scenario: Scenario) {
-        val consumer = Consumer(pluginCheckout, tempDir.resolve("${plugin.id}-$scenario"), plugin.id, scenario)
+        val consumer = Consumer(pluginCheckout, tempDir.resolve("${plugin.id}-$scenario"), plugin, scenario)
         val before = consumer.trackedFiles()
         consumer.build.succeeds("check")
-        assertEquals(before, consumer.trackedFiles())
+        assertEquals(emptySet<String>(), changedFiles(before, consumer.trackedFiles()) - allowedWrites(plugin, scenario, before))
         plugin.violation?.let {
             consumer.append(it.line)
-            consumer.build.fails(it.message, "check")
+            consumer.build.fails(it.message, "check", "--continue")
         }
     }
+
+    private fun changedFiles(before: Set<String>, after: Set<String>): Set<String> =
+        names((before - after) + (after - before))
+
+    private fun allowedWrites(plugin: PluginUnderTest, scenario: Scenario, before: Set<String>): Set<String> =
+        if (scenario.hooksDir == null) plugin.writes else plugin.writes - names(before)
+
+    private fun names(states: Set<String>): Set<String> = states.map { it.substringBefore('|') }.toSet()
 }

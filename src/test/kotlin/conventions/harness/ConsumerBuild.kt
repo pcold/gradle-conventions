@@ -11,11 +11,22 @@ import kotlin.io.path.invariantSeparatorsPathString
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.relativeTo
 
-class ConsumerBuild(private val projectDir: Path, private val injectPlugins: Boolean = false) {
+class ConsumerBuild(
+    private val projectDir: Path,
+    private val injectPlugins: Boolean = false,
+    private val environment: Map<String, String> = emptyMap(),
+    private val alwaysRuns: Map<String, String> = emptyMap(),
+) {
+    init {
+        alwaysRuns.forEach { (task, reason) ->
+            require(reason.isNotBlank()) { "$task always runs without a reason." }
+        }
+    }
+
     fun succeeds(vararg arguments: String): BuildResult {
         requireNoWritesDuringConfiguration(arguments)
         val (first, second) = buildTwice(arguments)
-        val rerun = second.tasks.filterNot { it.outcome in settled || it.path.endsWith(":help") }
+        val rerun = second.tasks.filterNot { it.outcome in settled || it.path.substringAfterLast(':') in alwaysRuns + gradleAlwaysRuns }
         verify(rerun.isEmpty(), second) { "Tasks were not up to date on the second run: $rerun" }
         return first
     }
@@ -54,6 +65,7 @@ class ConsumerBuild(private val projectDir: Path, private val injectPlugins: Boo
     private fun runner(arguments: Array<out String>): GradleRunner {
         val runner = GradleRunner.create()
             .withProjectDir(projectDir.toFile())
+            .withEnvironment(System.getenv() + isolatedGit + environment)
             .withArguments(*arguments, *strictArguments)
         return if (injectPlugins) runner.withPluginClasspath() else runner
     }
@@ -76,6 +88,8 @@ class ConsumerBuild(private val projectDir: Path, private val injectPlugins: Boo
             "found reusing the configuration cache",
             "Deprecated Gradle features were used",
         )
+        private val isolatedGit = mapOf("GIT_CONFIG_GLOBAL" to "/dev/null", "GIT_CONFIG_NOSYSTEM" to "1")
+        private val gradleAlwaysRuns = mapOf("help" to "Gradle never marks help up to date.")
         private val settled = setOf(TaskOutcome.UP_TO_DATE, TaskOutcome.NO_SOURCE, TaskOutcome.SKIPPED)
         private val gradleOwned = Regex("""(.*/)?(\.gradle|\.kotlin|build/reports/(problems|configuration-cache))/.*""")
 

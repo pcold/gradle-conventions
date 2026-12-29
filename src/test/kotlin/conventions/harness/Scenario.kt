@@ -14,7 +14,7 @@ enum class Scenario(
     GRADLE_ROOT_BELOW_GIT_ROOT(gradleRoot = "services/backend"),
     DETEKT_WITH_OWN_BASELINE(ownDetekt = true),
     EXISTING_GIT_HOOKS(hooksDir = ".git/hooks"),
-    CUSTOM_HOOKS_PATH(hooksDir = ".githooks"),
+    CUSTOM_HOOKS_PATH(hooksDir = "team-hooks"),
     RENAMED_NON_ASCII_CRLF_FILE(sourceName = "Größe.kt", renamedFrom = "Before.kt", lineEnding = "\r\n"),
 }
 
@@ -24,6 +24,8 @@ data class PluginUnderTest(
     val id: String,
     val violation: Violation? = null,
     val optOuts: Map<Scenario, String> = emptyMap(),
+    val alwaysRuns: Map<String, String> = emptyMap(),
+    val writes: Set<String> = emptySet(),
 ) {
     init {
         optOuts.forEach { (scenario, reason) ->

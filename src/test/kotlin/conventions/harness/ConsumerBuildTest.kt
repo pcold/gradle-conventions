@@ -60,6 +60,15 @@ class ConsumerBuildTest {
         assertTrue(error.message!!.contains("The build broke a Gradle rule."), error.message)
     }
 
+    @Test
+    fun acceptsAlwaysRunningTaskOnlyWithAReason() {
+        fixturePlugin("tasks.register(\"work\") { doLast { println(\"ran\") } }")
+        ConsumerBuild(projectDir, alwaysRuns = mapOf("work" to "reason")).succeeds("work")
+        assertThrows(IllegalArgumentException::class.java) {
+            ConsumerBuild(projectDir, alwaysRuns = mapOf("work" to ""))
+        }
+    }
+
     private fun rejects(body: String, message: String) {
         fixturePlugin(body)
         val error = assertThrows(Throwable::class.java) { ConsumerBuild(projectDir).succeeds("work") }

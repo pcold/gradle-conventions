@@ -1,6 +1,7 @@
 package conventions
 
 import conventions.harness.Consumer
+import conventions.harness.PluginUnderTest
 import conventions.harness.pinned
 import org.gradle.testkit.runner.TaskOutcome
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -50,6 +51,9 @@ class NoCommentsPluginTest {
         consumer.build.fails("NoComments: comment is not allowed.", "check")
     }
 
-    private fun consumer() =
-        Consumer(ProducerCheckout(tempDir).pinned(tempDir), tempDir.resolve("consumer"), "conventions.no-comments")
+    private fun consumer() = Consumer(
+        ProducerCheckout(tempDir).pinned(tempDir),
+        tempDir.resolve("consumer"),
+        PluginUnderTest("conventions.no-comments"),
+    )
 }

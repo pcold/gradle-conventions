@@ -14,7 +14,7 @@ fun ProducerCheckout.pinned(tempDir: Path): Path =
 class Consumer(
     private val pluginCheckout: Path,
     private val repository: Path,
-    pluginId: String,
+    plugin: PluginUnderTest,
     private val scenario: Scenario = Scenario.SINGLE_PROJECT,
 ) {
     private val gradleRoot = repository.resolve(scenario.gradleRoot)
@@ -22,14 +22,15 @@ class Consumer(
     private val git = ProducerCheckout(pluginCheckout.parent)
 
     val projectDir: Path = gradleRoot.resolve(scenario.module)
-    val build = ConsumerBuild(gradleRoot)
+    val build = ConsumerBuild(gradleRoot, alwaysRuns = plugin.alwaysRuns)
 
     init {
         sources = projectDir.resolve("src/main/kotlin").createDirectories()
         repository.resolve(".gitignore").writeText(".gradle/\n.kotlin/\nbuild/\n")
-        writeBuildScripts(pluginId)
+        writeBuildScripts(plugin.id)
         writeSource(scenario.renamedFrom ?: scenario.sourceName, "fun answer(): Int = 42")
         git.commitAndTag(repository, "consumer")
+        git.git(repository, "update-ref", "refs/remotes/origin/main", "HEAD")
         scenario.renamedFrom?.let {
             git.git(sources, "mv", it, scenario.sourceName)
         }
