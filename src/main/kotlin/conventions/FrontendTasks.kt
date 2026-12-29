@@ -105,8 +105,8 @@ internal class FrontendTasks(
         val files = fileOperations
         task.doFirst {
             val location = output.get().asFile
-            if (inputs.files.any { it.startsWith(location) }) {
-                throw GradleException("$location contains inputs of $name. Set frontend.$setting to a path that holds only output.")
+            if (inputs.files.any { it.startsWith(location) || location.startsWith(it) }) {
+                throw GradleException("$location overlaps the inputs of $name. Set frontend.$setting to a path that holds only output.")
             }
             files.delete { delete(location) }
         }

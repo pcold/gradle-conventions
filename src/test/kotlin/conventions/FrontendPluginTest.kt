@@ -204,11 +204,14 @@ class FrontendPluginTest {
 
     @Test
     fun refusesToClearInputs() {
-        listOf("directory", "directory.dir(\"src\")").forEach { output ->
+        write("ui/src/app/page.js", "\n")
+        write("ui/public/build/page.js", "\n")
+        listOf("directory", "directory.dir(\"src\")", "directory.dir(\"src/app\")", "directory.dir(\"public/build\")").forEach { output ->
             writeBuild("frontend { outputDir = $output }")
             val result = buildAndFail("uiBuild")
-            assertTrue(result.output.contains("contains inputs of uiBuild."), result.output)
-            assertTrue(projectDir.resolve("ui/src/greeting.js").exists())
+            assertTrue(result.output.contains("overlaps the inputs of uiBuild."), result.output)
+            listOf("src/greeting.js", "src/app/page.js", "public/build/page.js")
+                .forEach { assertTrue(projectDir.resolve("ui/$it").exists(), it) }
         }
     }
 
