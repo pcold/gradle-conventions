@@ -44,13 +44,10 @@ class PlaceholderPluginTest {
     }
 
     private fun jdkHomeBelowFloor(): Path {
-        val candidates = listOfNotNull(
-            System.getenv("JAVA_HOME_17_X64"),
-            "/usr/lib/jvm/java-17-openjdk-amd64",
-            "/usr/lib/jvm/java-1.17.0-openjdk-amd64",
-        )
-        val found = candidates.map { Path.of(it) }.firstOrNull { Files.isRegularFile(it.resolve("bin/java")) }
-        check(found != null)
-        return found
+        val home = System.getProperty("jdk17.home")
+        check(!home.isNullOrBlank())
+        val path = Path.of(home)
+        check(Files.isRegularFile(path.resolve("bin/java")))
+        return path
     }
 }

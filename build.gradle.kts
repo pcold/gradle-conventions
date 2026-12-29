@@ -49,4 +49,8 @@ tasks.test {
         .withPropertyName("producerSources")
         .withPathSensitivity(PathSensitivity.RELATIVE)
     dependsOn("pluginDescriptors")
+    val jdk17Home = javaToolchains.launcherFor {
+        languageVersion.set(JavaLanguageVersion.of(17))
+    }.map { it.metadata.installationPath.asFile.absolutePath }
+    systemProperty("jdk17.home", jdk17Home.get())
 }

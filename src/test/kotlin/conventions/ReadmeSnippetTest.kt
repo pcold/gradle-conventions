@@ -18,52 +18,47 @@ class ReadmeSnippetTest {
 
     @Test
     fun readmeSnippetAppliesPluginFromPinnedCheckout() {
-        val producer = tempDir.resolve("producer")
-        copyProducer(Path.of(System.getProperty("user.dir")), producer)
-        git(producer, "init")
-        git(producer, "config", "user.name", "dev")
-        git(producer, "config", "user.email", "dev@example.com")
-        git(producer, "add", "-A")
-        git(producer, "commit", "-m", "producer")
-        git(producer, "tag", "0.1.0")
-
-        val snippets = kotlinSnippets(Path.of(System.getProperty("user.dir"), "README.md").readText())
+        val producer = taggedProducer("0.1.0")
+        val readme = Path.of(System.getProperty("user.dir"), "README.md").readText()
+        val snippets = kotlinSnippets(readme)
         assertEquals(2, snippets.size)
 
         val consumer = tempDir.resolve("consumer").createDirectories()
+        consumer.resolve("gradle.properties").writeText(propertiesSnippet(readme))
         consumer.resolve("settings.gradle.kts").writeText(snippets[0])
         consumer.resolve("build.gradle.kts").writeText(snippets[1])
 
         val checkout = consumer.resolve(includeBuildPath(snippets[0])).normalize()
         checkout.parent.createDirectories()
-        git(tempDir, "clone", "--branch", "0.1.0", producer.toUri().toString(), checkout.toString())
+        git(tempDir, "clone", "--branch", cloneBranch(readme), producer.toUri().toString(), checkout.toString())
 
         val result = GradleRunner.create()
             .withProjectDir(consumer.toFile())
-            .withArguments("help")
+            .withArguments("help", "--configuration-cache")
             .build()
         assertEquals(TaskOutcome.SUCCESS, result.task(":help")!!.outcome)
+        val reused = GradleRunner.create()
+            .withProjectDir(consumer.toFile())
+            .withArguments("help", "--configuration-cache")
+            .build()
+        assertEquals(TaskOutcome.SUCCESS, reused.task(":help")!!.outcome)
+        assertTrue(reused.output.contains("Configuration cache entry reused."))
     }
 
     @Test
     fun readmeSnippetFailsWhenCheckoutTagDiffersFromDeclaredVersion() {
-        val producer = tempDir.resolve("producer")
-        copyProducer(Path.of(System.getProperty("user.dir")), producer)
-        git(producer, "init")
-        git(producer, "config", "user.name", "dev")
-        git(producer, "config", "user.email", "dev@example.com")
-        git(producer, "add", "-A")
-        git(producer, "commit", "-m", "producer")
-        git(producer, "tag", "0.1.0")
+        val producer = taggedProducer("0.1.0")
         producer.resolve("README.md").writeText("changed\n")
         git(producer, "add", "-A")
         git(producer, "commit", "-m", "later")
         git(producer, "tag", "0.2.0")
 
-        val snippets = kotlinSnippets(Path.of(System.getProperty("user.dir"), "README.md").readText())
+        val readme = Path.of(System.getProperty("user.dir"), "README.md").readText()
+        val snippets = kotlinSnippets(readme)
         assertEquals(2, snippets.size)
 
         val consumer = tempDir.resolve("consumer").createDirectories()
+        consumer.resolve("gradle.properties").writeText(propertiesSnippet(readme))
         consumer.resolve("settings.gradle.kts").writeText(snippets[0])
         consumer.resolve("build.gradle.kts").writeText(snippets[1])
 
@@ -78,8 +73,36 @@ class ReadmeSnippetTest {
         assertTrue(result.output.contains("gradle-conventions checkout is at tag 0.2.0 but the build requests 0.1.0."))
     }
 
-    private fun kotlinSnippets(readme: String): List<String> {
-        val pattern = Regex("```kotlin\\n(.*?)```", RegexOption.DOT_MATCHES_ALL)
+    private fun taggedProducer(tag: String): Path {
+        val producer = tempDir.resolve("producer")
+        copyProducer(Path.of(System.getProperty("user.dir")), producer)
+        git(producer, "init")
+        git(producer, "config", "user.name", "dev")
+        git(producer, "config", "user.email", "dev@example.com")
+        git(producer, "add", "-A")
+        git(producer, "commit", "-m", "producer")
+        git(producer, "tag", tag)
+        return producer
+    }
+
+    private fun kotlinSnippets(readme: String): List<String> = fenced(readme, "kotlin")
+
+    private fun propertiesSnippet(readme: String): String {
+        val snippets = fenced(readme, "properties")
+        check(snippets.size == 1)
+        return snippets[0]
+    }
+
+    private fun cloneBranch(readme: String): String {
+        val snippets = fenced(readme, "sh")
+        check(snippets.size == 1)
+        val match = Regex("""--branch\s+(\S+)""").find(snippets[0])
+        check(match != null)
+        return match.groupValues[1]
+    }
+
+    private fun fenced(readme: String, language: String): List<String> {
+        val pattern = Regex("```$language\\n(.*?)```", RegexOption.DOT_MATCHES_ALL)
         return pattern.findAll(readme).map { it.groupValues[1] }.toList()
     }
 

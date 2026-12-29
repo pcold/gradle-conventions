@@ -6,63 +6,68 @@ import java.io.File
 
 object VersionPin {
     fun requireMatchingTag(project: Project) {
-        if (project.gradle.includedBuilds.isEmpty()) {
-            return
+        val checkout = pluginCheckout(project) ?: return
+        requireClean(project, checkout)
+        val tags = tagsAtHead(project, checkout)
+        val requested = requestedVersion(project)
+        if (requested !in tags) {
+            val found = tags.ifEmpty { setOf("no tag") }.joinToString()
+            throw GradleException(
+                "gradle-conventions checkout is at tag $found but the build requests $requested.",
+            )
         }
-        val tag = exactTag(pluginCheckout(project))
-        val requested = requestedVersions(project)
-        if (requested.isEmpty()) {
+    }
+
+    private fun pluginCheckout(project: Project): File? {
+        if (project.gradle.includedBuilds.isEmpty()) {
+            return null
+        }
+        return project.gradle.includedBuilds
+            .firstOrNull { it.name == "gradle-conventions" }
+            ?.projectDir
+            ?: throw GradleException("Cannot locate the gradle-conventions checkout.")
+    }
+
+    private fun requestedVersion(project: Project): String {
+        val requested = project.providers.gradleProperty("conventions.version").getOrNull()
+        if (requested.isNullOrBlank()) {
             throw GradleException(
                 "Declare the gradle-conventions plugin version and check out that git tag.",
             )
         }
-        requested.forEach { version ->
-            if (version != tag) {
-                throw GradleException(
-                    "gradle-conventions checkout is at tag $tag but the build requests $version.",
-                )
-            }
+        return requested
+    }
+
+    private fun requireClean(project: Project, checkout: File) {
+        val status = git(project, checkout, "status", "--porcelain")
+        if (status.isNotEmpty()) {
+            throw GradleException(
+                "gradle-conventions checkout has uncommitted changes.",
+            )
         }
     }
 
-    private fun pluginCheckout(project: Project): File {
-        val checkout = project.gradle.includedBuilds
-            .map { it.projectDir }
-            .firstOrNull { dir ->
-                File(dir, "settings.gradle.kts").isFile && File(dir, "src/main/kotlin/conventions").isDirectory
-            }
-        return checkout ?: throw GradleException("Cannot locate the gradle-conventions checkout.")
+    private fun tagsAtHead(project: Project, checkout: File): Set<String> {
+        return git(project, checkout, "tag", "--points-at", "HEAD")
+            .lineSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toSet()
     }
 
-    private fun exactTag(checkout: File): String {
-        val process = ProcessBuilder(
-            "git",
-            "-C",
-            checkout.absolutePath,
-            "describe",
-            "--exact-match",
-            "--tags",
-            "HEAD",
-        )
-            .redirectErrorStream(true)
-            .start()
-        val output = process.inputStream.bufferedReader().readText().trim()
-        if (process.waitFor() != 0 || output.isEmpty()) {
+    private fun git(project: Project, checkout: File, vararg args: String): String {
+        val exec = project.providers.exec {
+            commandLine(listOf("git", "-C", checkout.absolutePath) + args)
+            isIgnoreExitValue = true
+        }
+        val output = exec.standardOutput.asText.get().trim()
+        val error = exec.standardError.asText.get().trim()
+        val combined = listOf(output, error).filter { it.isNotEmpty() }.joinToString("\n")
+        if (exec.result.get().exitValue != 0) {
             throw GradleException(
-                "Check out a gradle-conventions git tag that matches the plugin version.",
+                "Check out a gradle-conventions git tag that matches the plugin version. $combined".trim(),
             )
         }
         return output
-    }
-
-    private fun requestedVersions(project: Project): List<String> {
-        val buildFile = project.buildFile
-        if (!buildFile.isFile) {
-            return emptyList()
-        }
-        return Regex("""id\("conventions\.[^"]+"\)\s+version\s+"([^"]+)"""")
-            .findAll(buildFile.readText())
-            .map { it.groupValues[1] }
-            .toList()
     }
 }
