@@ -22,7 +22,12 @@ class Consumer(
     private val git = ProducerCheckout(pluginCheckout.parent)
 
     val projectDir: Path = gradleRoot.resolve(scenario.module)
-    val build = ConsumerBuild(gradleRoot, alwaysRuns = plugin.alwaysRuns, snapshotRoot = repository)
+    val build = ConsumerBuild(
+        gradleRoot,
+        alwaysRuns = plugin.alwaysRuns,
+        snapshotRoot = repository,
+        toleratedDeprecations = plugin.toleratedDeprecations,
+    )
 
     init {
         sources = projectDir.resolve("src/main/kotlin").createDirectories()

@@ -66,7 +66,10 @@ class ConsumerBuild(
 
     private fun requireOnlyExpectedFailure(result: BuildResult, message: String) {
         verify(message in result.output, result) { "The build failed without the message: $message" }
-        val broken = brokenRules(result.output, message) + reportedDeprecations(result.output)
+        val deprecations = reportedDeprecations(result.output)
+        val untolerated = deprecations - toleratedDeprecations.keys
+        val explained = if (deprecations.isNotEmpty() && untolerated.isEmpty()) setOf(DEPRECATIONS_USED) else emptySet()
+        val broken = brokenRules(result.output, message) - explained + untolerated
         verify(broken.isEmpty(), result) { "The build broke a Gradle rule: $broken" }
     }
 

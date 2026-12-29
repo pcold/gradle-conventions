@@ -98,6 +98,18 @@ class ConsumerBuildTest {
     }
 
     @Test
+    fun toleratesOnlyKnownDeprecationsInExpectedFailures() {
+        val failing = "tasks.register(\"work\") { doLast { error(\"expected\") } }"
+        fixturePlugin("$known; $failing")
+        tolerating(KNOWN_MESSAGE).fails("expected", "work")
+
+        fixturePlugin("$known; $unknownWording; $failing")
+        val error = assertThrows(AssertionError::class.java) { tolerating(KNOWN_MESSAGE).fails("expected", "work") }
+        val broken = "The build broke a Gradle rule: [Deprecated Gradle features were used, $UNKNOWN_MESSAGE]"
+        assertTrue(error.message!!.contains(broken), error.message)
+    }
+
+    @Test
     fun rejectsStaleAndUntrackedTolerance() {
         rejects(work, "Tolerated deprecations no longer occur: [$KNOWN_MESSAGE]", tolerating(KNOWN_MESSAGE))
         assertThrows(IllegalArgumentException::class.java) {

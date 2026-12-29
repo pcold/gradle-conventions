@@ -1,7 +1,8 @@
 package conventions
 
+import conventions.harness.ConsumerBuild
+import conventions.harness.pinned
 import org.gradle.testkit.runner.BuildResult
-import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -23,7 +24,7 @@ class CoveragePluginTest {
 
     @BeforeEach
     fun writeBuild() {
-        write("gradle.properties", "conventions.version=0.1.0\norg.gradle.jvmargs=-Xmx2g\n")
+        write("gradle.properties", "conventions.version=0.1.0\ndaemonHeapFloor=1g\norg.gradle.jvmargs=-Xmx1g\n")
         write(
             "settings.gradle.kts",
             """
@@ -58,15 +59,13 @@ class CoveragePluginTest {
             assertTrue(xmlReport(module).readText().contains("<class name=\"sample/Sample\""))
             assertFalse(htmlReport(module).exists())
         }
-        assertTrue(build("check").output.contains("Configuration cache entry reused."))
 
         writeModule("a", "coverage { htmlReportEnabled = true }")
         writeModule("b", "coverage { minLineCoverage = 95 }")
         xmlReport("b").deleteExisting()
-        val failed = buildAndFail("check", "--continue")
+        val failed = assertFails("expected minimum is 95", "check", "--continue")
         assertEquals(TaskOutcome.SUCCESS, failed.task(":a:koverVerify")!!.outcome, failed.output)
         assertEquals(TaskOutcome.FAILED, failed.task(":b:koverVerify")!!.outcome, failed.output)
-        assertTrue(failed.output.contains("expected minimum is 95"), failed.output)
         assertTrue(htmlReport("a").exists())
         assertFalse(htmlReport("b").exists())
         assertTrue(xmlReport("b").exists())
@@ -99,21 +98,30 @@ class CoveragePluginTest {
     fun keepsPackagesRegisteredBeforeThePluginIsApplied() {
         write("a/src/main/kotlin/Tables.kt", untested("sample.generated", "Tables"))
         assertFails("expected minimum is 85", ":a:check")
-        val register = "GeneratedPackages.of(project).add(\"sample.generated\")"
-        writeModule("a", "$register\napply(plugin = \"conventions.coverage\")", coverage = " apply false")
+        write(
+            "build.gradle.kts",
+            """
+            import conventions.GeneratedPackages
+            plugins {
+                alias(conventions.plugins.kotlin.jvm) apply false
+                alias(conventions.plugins.kover) apply false
+                id("conventions.coverage") apply false
+            }
+            subprojects { GeneratedPackages.of(this).add("sample.generated") }
+            """,
+        )
         build(":a:check")
     }
 
     @Test
     fun failsWithoutTestsAndWritesReport() {
         projectDir.resolve("a/src/test/kotlin/SampleTest.kt").deleteExisting()
-        val failed = buildAndFail(":a:check", "--continue").output
-        assertTrue(failed.contains("lines covered percentage is 0"), failed)
+        assertFails("lines covered percentage is 0", ":a:check", "--continue")
         assertTrue(xmlReport("a").readText().contains("<class name=\"sample/Sample\""))
 
-        projectDir.resolve("a/src/main/kotlin/Sample.kt").deleteExisting()
-        build(":a:check")
-        assertTrue(xmlReport("a").exists())
+        listOf("main/kotlin/Sample.kt", "test/kotlin/SampleTest.kt").forEach { projectDir.resolve("b/src/$it").deleteExisting() }
+        build(":b:check")
+        assertTrue(xmlReport("b").exists())
     }
 
     @Test
@@ -139,15 +147,13 @@ class CoveragePluginTest {
             "package sample\nclass ManyTest : io.kotest.core.spec.style.FunSpec({\n    test(\"many\") {\n$lines\n    }\n})\n",
         )
         writeModule("a", "$sources\ncoverage { minLineCoverage = 95 }")
-        val failed = buildAndFail(":a:check")
+        val failed = assertFails("expected minimum is 95", ":a:check")
         assertEquals(TaskOutcome.SUCCESS, failed.task(":a:integrationTest")!!.outcome, failed.output)
-        assertTrue(failed.output.contains("expected minimum is 95"), failed.output)
         val report = xmlReport("a").readText()
         listOf("ManyTest", "Fixture").forEach { assertFalse(report.contains(it), report) }
 
         writeModule("a", sources)
         build(":a:check")
-        assertTrue(build(":a:check").output.contains("Configuration cache entry reused."))
     }
 
     @Test
@@ -187,7 +193,7 @@ class CoveragePluginTest {
         assertFails("Add the org.jetbrains.kotlinx.kover plugin with a version to the plugins block of project ':a'.", "help")
     }
 
-    private fun writeModule(name: String, settings: String = "", coverage: String = "") {
+    private fun writeModule(name: String, settings: String = "") {
         write(
             "$name/build.gradle.kts",
             """
@@ -195,7 +201,7 @@ class CoveragePluginTest {
             plugins {
                 id("conventions.kotlin-jvm")
                 id("conventions.testing")
-                id("conventions.coverage")$coverage
+                id("conventions.coverage")
             }
             kotlinJvm { javaVersion = 21 }
             """.trimIndent() + "\n" + settings.trimIndent(),
@@ -222,34 +228,44 @@ class CoveragePluginTest {
         file.writeText(text.trimIndent() + "\n")
     }
 
-    private fun build(vararg arguments: String): BuildResult = runner(*arguments).build()
+    private fun build(vararg arguments: String): BuildResult =
+        if (arguments.any { it.endsWith("check") }) {
+            consumer(KotlinJvmPluginTest.ALWAYS_RUNS + ALWAYS_RUNS).succeeds(*arguments)
+        } else {
+            consumer(toleratedDeprecations = CONFIGURATION_DEPRECATION).succeeds(*arguments)
+        }
 
-    private fun buildAndFail(vararg arguments: String): BuildResult = runner(*arguments).buildAndFail()
+    private fun assertFails(message: String, vararg arguments: String): BuildResult = consumer().fails(message, *arguments)
 
-    private fun assertFails(message: String, vararg arguments: String) {
-        val output = buildAndFail(*arguments).output
-        assertTrue(output.contains(message), output)
-    }
+    private fun consumer(
+        alwaysRuns: Map<String, String> = emptyMap(),
+        toleratedDeprecations: Map<String, String> = KOVER_DEPRECATIONS,
+    ) = ConsumerBuild(projectDir, alwaysRuns = alwaysRuns, toleratedDeprecations = toleratedDeprecations)
 
-    private fun runner(vararg arguments: String): GradleRunner = GradleRunner.create()
-        .withProjectDir(projectDir.toFile())
-        .withArguments(*arguments, "--configuration-cache")
-
-    private companion object {
-        const val TESTED = 9
-        const val MANY = 40
+    companion object {
+        val ALWAYS_RUNS = mapOf(
+            "koverVerify" to "Kover never marks it up to date.",
+            "check" to "It depends on koverVerify.",
+        )
+        private val CONFIGURATION_DEPRECATION = mapOf(
+            "The Configuration.setVisible(boolean) method has been deprecated. " +
+                "This is scheduled to be removed in Gradle 11." to "SCA-349",
+        )
+        val KOVER_DEPRECATIONS = CONFIGURATION_DEPRECATION +
+            ("The Task.getAnt() method has been deprecated. This is scheduled to be removed in Gradle 10." to "SCA-349")
+        private const val TESTED = 9
+        private const val MANY = 40
 
         @TempDir
         @JvmStatic
         lateinit var checkoutDir: Path
 
-        lateinit var checkout: Path
+        private lateinit var checkout: Path
 
         @BeforeAll
         @JvmStatic
         fun checkOutPlugins() {
-            val checkouts = ProducerCheckout(checkoutDir)
-            checkout = checkouts.clone(checkouts.tagged("0.1.0"), "0.1.0", checkoutDir.resolve("gradle-conventions"))
+            checkout = ProducerCheckout(checkoutDir).pinned(checkoutDir)
         }
     }
 }
