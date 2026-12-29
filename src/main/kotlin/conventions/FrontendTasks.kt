@@ -4,7 +4,6 @@ import org.gradle.api.GradleException
 import org.gradle.api.Project
 import org.gradle.api.Task
 import org.gradle.api.file.Directory
-import org.gradle.api.file.FileCollection
 import org.gradle.api.file.FileSystemLocation
 import org.gradle.api.file.FileSystemOperations
 import org.gradle.api.file.RegularFileProperty
@@ -13,6 +12,7 @@ import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.TaskProvider
 import org.gradle.kotlin.dsl.withGroovyBuilder
 import org.gradle.language.jvm.tasks.ProcessResources
+import java.io.File
 
 internal class FrontendTasks(
     private val project: Project,
@@ -24,7 +24,6 @@ internal class FrontendTasks(
     private val npmTask = project.plugins.getPlugin(nodePlugin).javaClass.classLoader
         .loadClass("com.github.gradle.node.npm.task.NpmTask")
         .asSubclass(Task::class.java)
-    private val rootFiles = rootFiles(frontend.ignoredFiles)
     private val install = npm("uiInstall", "Installs the locked front-end dependencies.", frontend.installArgs.map { listOf("ci") + it }) {
         inputs.files(
             listOf("package.json", "package-lock.json", "npm-shrinkwrap.json", ".npmrc").map { frontend.directory.file(it) },
@@ -70,8 +69,7 @@ internal class FrontendTasks(
             dependsOn(install)
             inputs.property("installArgs", frontend.installArgs)
             inputs.files(
-                rootFiles,
-                frontend.directory.file(".gitignore"),
+                rootFiles(),
                 frontend.directory.dir("public"),
                 project.file(".editorconfig"),
                 project.rootDir.resolve(".editorconfig"),
@@ -97,9 +95,11 @@ internal class FrontendTasks(
             configure()
         }
 
-    private fun rootFiles(ignored: Provider<Set<String>>): FileCollection =
-        project.files(project.fileTree(frontend.directory) { include("*") })
-            .filter { it.name !in ignored.get() && it.extension !in setOf("info", "tsbuildinfo") }
+    private fun rootFiles(): Provider<List<File>> =
+        project.providers.of(FrontendRootFiles::class.java) {
+            parameters.directory.set(frontend.directory)
+            parameters.ignoredFiles.set(frontend.ignoredFiles)
+        }
 
     private fun requireWritten(task: Task, output: Provider<out FileSystemLocation>, setting: String) {
         val files = fileOperations

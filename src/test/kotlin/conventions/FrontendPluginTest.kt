@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
+import kotlin.io.path.createSymbolicLinkPointingTo
 import kotlin.io.path.deleteExisting
 import kotlin.io.path.exists
 import kotlin.io.path.readText
@@ -96,7 +97,7 @@ class FrontendPluginTest {
             write(it, "\n")
             build("uiFormatCheck").assertOutcome("uiFormatCheck", TaskOutcome.SUCCESS)
         }
-        listOf("ui/.eslintcache", "ui/tsconfig.tsbuildinfo", "ui/node_modules/.vite/results.json").forEach { write(it, "\n") }
+        listOf("ui/.DS_Store", "ui/.eslintcache", "ui/tsconfig.tsbuildinfo", "ui/node_modules/.vite/results.json").forEach { write(it, "\n") }
         val result = build("uiFormatCheck")
         result.assertOutcome("uiInstall", TaskOutcome.UP_TO_DATE)
         result.assertOutcome("uiFormatCheck", TaskOutcome.UP_TO_DATE)
@@ -300,6 +301,13 @@ class FrontendPluginTest {
         )
         val earlier = buildAndFail("help").output
         assertTrue(earlier.contains("Declare the Node mirror as a repository in the settings file"), earlier)
+    }
+
+    @Test
+    fun toleratesDirectoriesThatVanishBesideTheConfiguration() {
+        projectDir.resolve("ui/vanished").createSymbolicLinkPointingTo(projectDir.resolve("missing"))
+        val result = build("check", "uiBuild")
+        listOf("uiBuild", "uiTest", "uiLint", "uiFormatCheck").forEach { result.assertOutcome(it, TaskOutcome.SUCCESS) }
     }
 
     @Test

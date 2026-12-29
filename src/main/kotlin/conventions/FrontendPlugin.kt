@@ -16,7 +16,7 @@ class FrontendPlugin @Inject constructor(private val fileOperations: FileSystemO
         frontend.nodeVersion.convention(SharedCatalog.version(catalog, "node-runtime"))
         frontend.directory.convention(project.layout.projectDirectory.dir("ui"))
         frontend.sourceDirs.from(frontend.directory.dir("src"))
-        frontend.ignoredFiles.add(".eslintcache")
+        frontend.ignoredFiles.addAll(".DS_Store", ".eslintcache")
         frontend.outputDir.convention(frontend.directory.dir("dist"))
         frontend.lcovReport.convention(frontend.directory.file("coverage/lcov.info"))
         frontend.build.script.convention("build")

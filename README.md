@@ -80,7 +80,7 @@ Apply `conventions.frontend` next to `alias(conventions.plugins.node.gradle)` fo
 | `installInputs` | empty; other files the installation reads, such as patches |
 | `sourceDirs` | `src` in the front-end directory |
 | `extraInputs` | empty; files or file trees that every script reads |
-| `ignoredFiles` | `.eslintcache`; names of files that scripts write directly into the front-end directory |
+| `ignoredFiles` | `.DS_Store` and `.eslintcache`; names of files that scripts write directly into the front-end directory |
 | `build`, `test`, `lint`, `formatCheck` | `script` is `build`, `test:coverage`, `lint` or `format:check`; `inputs` is empty |
 | `outputDir` | `dist` in the front-end directory; `uiBuild` clears it before the script runs |
 | `resourcePath` | unset; set it to bundle `outputDir` into the main resources under that path |
