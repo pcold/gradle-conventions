@@ -21,6 +21,7 @@ class ConsumerBuild(
     private val snapshotRoot: Path = projectDir,
     private val daemonArguments: String? = DAEMON_ARGUMENTS,
     private val testKitDir: Path? = null,
+    private val buildCache: Boolean = false,
     private val toleratedDeprecations: Map<String, String> = emptyMap(),
     private val unsetVariables: Set<String> = emptySet(),
 ) {
@@ -118,11 +119,12 @@ class ConsumerBuild(
     }
 
     private fun runner(arguments: Array<out String>, strict: List<String> = strictArguments): GradleRunner {
+        val cache = if (buildCache) "--build-cache" else "--no-build-cache"
         val memory = listOfNotNull(daemonArguments?.let { "-Dorg.gradle.jvmargs=$it" })
         val runner = GradleRunner.create()
             .withProjectDir(projectDir.toFile())
             .withEnvironment(System.getenv() - unsetVariables + isolatedGit + environment)
-            .withArguments(arguments.toList() + strict + memory)
+            .withArguments(arguments.toList() + strict + cache + memory)
         testKitDir?.let { runner.withTestKitDir(it.toFile()) }
         return if (injectPlugins) runner.withPluginClasspath() else runner
     }

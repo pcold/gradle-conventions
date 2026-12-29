@@ -1,6 +1,7 @@
 package conventions
 
 import conventions.harness.ConsumerBuild
+import conventions.harness.PinnedCheckout
 import org.gradle.testkit.runner.BuildResult
 import org.gradle.testkit.runner.TaskOutcome
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -78,9 +79,7 @@ class TestingPluginTest {
 
     @Test
     fun runsSpecsFromPinnedCheckout() {
-        val checkouts = ProducerCheckout(tempDir)
-        val checkout = checkouts.clone(checkouts.tagged("0.1.0"), "0.1.0", tempDir.resolve("gradle-conventions"))
-        writeModule(pluginSource = "includeBuild(\"$checkout\")")
+        writeModule(pluginSource = "includeBuild(\"${PinnedCheckout.path}\")")
         val result = ConsumerBuild(projectDir).succeeds("test")
         assertEquals(specs.size * TESTS, order(result).size, result.output)
         assertEquals(1, seeds(result).size, result.output)

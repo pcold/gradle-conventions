@@ -120,7 +120,7 @@ class ConventionFilesTest {
         gradle().fails(message, "checkConventionFiles")
     }
 
-    private fun gradle(alwaysRuns: Map<String, String> = emptyMap()) = ConsumerBuild(producer, alwaysRuns = alwaysRuns)
+    private fun gradle(alwaysRuns: Map<String, String> = emptyMap()) = ConsumerBuild(producer, alwaysRuns = alwaysRuns, buildCache = true)
 
     private fun addConvention(name: String, type: String) {
         descriptor(name).writeText("implementationClass=conventions.$type\n")

@@ -43,7 +43,7 @@ class VersionPinTest {
             }
             """.trimIndent() + "\n",
         )
-        val result = ConsumerBuild(consumer).succeeds(":app:help")
+        val result = ConsumerBuild(consumer, buildCache = true).succeeds(":app:help")
         assertEquals(TaskOutcome.SUCCESS, result.task(":app:help")!!.outcome)
     }
 
@@ -67,7 +67,7 @@ class VersionPinTest {
             }
             """.trimIndent() + "\n",
         )
-        val result = ConsumerBuild(consumer).succeeds("help")
+        val result = ConsumerBuild(consumer, buildCache = true).succeeds("help")
         assertEquals(TaskOutcome.SUCCESS, result.task(":help")!!.outcome)
     }
 
@@ -77,7 +77,7 @@ class VersionPinTest {
         checkouts.git(producer, "tag", "0.2.0")
         val checkout = clone(producer, "0.1.0")
         val consumer = consumerFor(checkout, "0.2.0")
-        val result = ConsumerBuild(consumer).succeeds("help")
+        val result = ConsumerBuild(consumer, buildCache = true).succeeds("help")
         assertEquals(TaskOutcome.SUCCESS, result.task(":help")!!.outcome)
     }
 
@@ -88,7 +88,7 @@ class VersionPinTest {
             checkout.resolve("src/main/kotlin/conventions/PlaceholderPlugin.kt").toFile().readText() + "\n",
         )
         val consumer = consumerFor(checkout, "0.1.0")
-        ConsumerBuild(consumer).fails("gradle-conventions checkout has uncommitted changes.", "help")
+        ConsumerBuild(consumer, buildCache = true).fails("gradle-conventions checkout has uncommitted changes.", "help")
     }
 
     @Test
@@ -97,7 +97,7 @@ class VersionPinTest {
         val settings = consumer.resolve("settings.gradle.kts")
         settings.writeText(settings.readText() + "plugins { id(\"conventions.settings\") }\n")
         consumer.resolve("build.gradle.kts").writeText("")
-        ConsumerBuild(consumer)
+        ConsumerBuild(consumer, buildCache = true)
             .fails("gradle-conventions checkout is at tag 0.1.0 but the build requests 0.2.0.", "help")
     }
 

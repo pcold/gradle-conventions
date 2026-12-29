@@ -1,6 +1,7 @@
 package conventions
 
 import conventions.harness.ConsumerBuild
+import conventions.harness.PinnedCheckout
 import conventions.harness.catalogVersion
 import org.gradle.testkit.runner.BuildResult
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -19,9 +20,7 @@ class SharedSettingsPluginTest {
 
     @Test
     fun importsCatalogBesideLocalCatalogAndConstrainsEveryProject() {
-        val checkouts = ProducerCheckout(tempDir)
-        val checkout = checkouts.clone(checkouts.tagged("0.1.0"), "0.1.0", tempDir.resolve("gradle-conventions"))
-        writeSettings("include(\"app\", \"nested:library\")", "includeBuild(\"$checkout\")")
+        writeSettings("include(\"app\", \"nested:library\")", "includeBuild(\"${PinnedCheckout.path}\")")
         write("gradle.properties", "conventions.version=0.1.0\n")
         write("gradle/libs.versions.toml", "[libraries]\nlocal = \"org.slf4j:slf4j-api:2.0.17\"\n")
         write(

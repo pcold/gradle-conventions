@@ -3,7 +3,6 @@ package conventions
 import conventions.harness.Consumer
 import conventions.harness.ConsumerBuild
 import conventions.harness.PluginUnderTest
-import conventions.harness.pinned
 import org.gradle.testkit.runner.TaskOutcome
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -179,7 +178,6 @@ class NoCommentsPluginTest {
     )
 
     private fun consumer() = Consumer(
-        ProducerCheckout(tempDir).pinned(tempDir),
         tempDir.resolve("consumer"),
         PluginUnderTest("conventions.no-comments"),
     )

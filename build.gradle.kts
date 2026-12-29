@@ -2,7 +2,11 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 import java.lang.reflect.Modifier
 import java.net.URLClassLoader
+import java.time.Duration
+import java.time.Instant
+import java.util.Locale
 import java.util.Properties
+import javax.xml.parsers.DocumentBuilderFactory
 
 plugins {
     `java-gradle-plugin`
@@ -164,6 +168,47 @@ val checkConventionFiles = tasks.register<CheckConventionFiles>("checkConvention
 
 tasks.check { dependsOn(checkConventionFiles) }
 
+abstract class CheckTestBudget : DefaultTask() {
+    @get:InputFiles @get:SkipWhenEmpty @get:PathSensitive(PathSensitivity.NONE) abstract val results: ConfigurableFileCollection
+    @get:Input abstract val classSeconds: Property<Int>
+    @get:Input abstract val totalSeconds: Property<Int>
+
+    private class Suite(val name: String, val start: Instant, val time: Duration)
+
+    @TaskAction
+    fun check() {
+        val suites = results.files.map(::read).sortedByDescending { it.time }
+        val total = Duration.between(suites.minOf { it.start }, suites.maxOf { it.start + it.time })
+        logger.lifecycle("Tests took ${seconds(total)}. Slowest classes:")
+        suites.take(10).forEach { logger.lifecycle("  ${seconds(it.time)} ${it.name}") }
+        val problems = suites.filter { it.time > Duration.ofSeconds(classSeconds.get().toLong()) }
+            .map { "${it.name} took ${seconds(it.time)}, over the class budget of ${classSeconds.get()} s." } +
+            listOf("The tests took ${seconds(total)}, over the total budget of ${totalSeconds.get()} s.")
+                .filter { total > Duration.ofSeconds(totalSeconds.get().toLong()) }
+        if (problems.isNotEmpty()) {
+            throw GradleException(problems.joinToString("\n") + "\nTo measure again, run ./gradlew test --rerun checkTestBudget.")
+        }
+    }
+
+    private fun read(file: File): Suite {
+        val suite = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file).documentElement
+        val time = Duration.ofMillis((suite.getAttribute("time").toDouble() * 1000).toLong())
+        return Suite(suite.getAttribute("name"), Instant.parse(suite.getAttribute("timestamp")), time)
+    }
+
+    private fun seconds(time: Duration): String = "%.1f s".format(Locale.ROOT, time.toMillis() / 1000.0)
+}
+
+val checkTestBudget = tasks.register<CheckTestBudget>("checkTestBudget") {
+    group = "verification"
+    classSeconds = 60
+    totalSeconds = 180
+    results.from(tasks.test.map { test -> test.reports.junitXml.outputLocation.asFileTree.matching { include("*.xml") } })
+    outputs.upToDateWhen { true }
+}
+
+tasks.check { dependsOn(checkTestBudget) }
+
 dependencies {
     implementation("com.google.code.gson:gson:2.14.0")
     implementation("org.ec4j.core:ec4j-core:1.1.1")
@@ -196,4 +241,9 @@ tasks.test {
         languageVersion.set(JavaLanguageVersion.of(17))
     }.map { it.metadata.installationPath.asFile.absolutePath }
     systemProperty("jdk17.home", jdk17Home.get())
+    systemProperty("junit.jupiter.execution.parallel.enabled", true)
+    systemProperty("junit.jupiter.execution.parallel.mode.classes.default", "concurrent")
+    systemProperty("junit.jupiter.execution.parallel.config.strategy", "fixed")
+    systemProperty("junit.jupiter.execution.parallel.config.fixed.parallelism", 4)
+    systemProperty("junit.jupiter.execution.parallel.config.fixed.max-pool-size", 4)
 }

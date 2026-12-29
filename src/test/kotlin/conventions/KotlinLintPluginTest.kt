@@ -1,12 +1,12 @@
 package conventions
 
 import conventions.harness.ConsumerBuild
+import conventions.harness.PinnedCheckout
 import org.gradle.testkit.runner.BuildResult
 import org.gradle.testkit.runner.TaskOutcome
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
-import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -29,7 +29,7 @@ class KotlinLintPluginTest {
             "settings.gradle.kts",
             """
             pluginManagement {
-                includeBuild("$checkout")
+                includeBuild("${PinnedCheckout.path}")
             }
 
             plugins {
@@ -502,18 +502,5 @@ class KotlinLintPluginTest {
 
     private companion object {
         val editorConfigCheck = mapOf("checkEditorConfig" to "It reads .editorconfig files that Gradle does not track.")
-
-        @TempDir
-        @JvmStatic
-        lateinit var checkoutDir: Path
-
-        lateinit var checkout: Path
-
-        @BeforeAll
-        @JvmStatic
-        fun checkOutPlugins() {
-            val checkouts = ProducerCheckout(checkoutDir)
-            checkout = checkouts.clone(checkouts.tagged("0.1.0"), "0.1.0", checkoutDir.resolve("gradle-conventions"))
-        }
     }
 }

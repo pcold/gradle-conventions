@@ -30,7 +30,7 @@ class ReadmeSnippetTest {
         val checkout = consumer.resolve(includeBuildPath(snippets[0])).normalize()
         checkouts.clone(producer, cloneBranch(readme), checkout)
 
-        val result = ConsumerBuild(consumer).succeeds("help")
+        val result = ConsumerBuild(consumer, buildCache = true).succeeds("help")
         assertEquals(TaskOutcome.SUCCESS, result.task(":help")!!.outcome)
     }
 
@@ -55,7 +55,7 @@ class ReadmeSnippetTest {
         val checkout = consumer.resolve(includeBuildPath(snippets[0])).normalize()
         checkouts.clone(producer, "0.2.0", checkout)
 
-        ConsumerBuild(consumer)
+        ConsumerBuild(consumer, buildCache = true)
             .fails("gradle-conventions checkout is at tag 0.2.0 but the build requests 0.1.0.", "help")
     }
 

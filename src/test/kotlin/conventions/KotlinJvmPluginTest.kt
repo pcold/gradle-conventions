@@ -1,8 +1,8 @@
 package conventions
 
 import conventions.harness.ConsumerBuild
+import conventions.harness.PinnedCheckout
 import conventions.harness.catalogVersion
-import conventions.harness.pinned
 import org.gradle.testkit.runner.BuildResult
 import org.gradle.testkit.runner.TaskOutcome
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -133,13 +133,12 @@ class KotlinJvmPluginTest {
     }
 
     private fun writeApplicationAndLibrary() {
-        val checkout = ProducerCheckout(tempDir).pinned(tempDir)
         write("gradle.properties", "conventions.version=0.1.0\norg.gradle.jvmargs=-Xmx1g\ndaemonHeapFloor=1g\n")
         write(
             "settings.gradle.kts",
             """
             pluginManagement {
-                includeBuild("$checkout")
+                includeBuild("${PinnedCheckout.path}")
                 repositories { gradlePluginPortal() }
             }
             plugins {
