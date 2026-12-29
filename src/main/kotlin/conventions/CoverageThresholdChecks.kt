@@ -41,6 +41,7 @@ internal class CoverageThresholdChecks(private val project: Project, private val
                         .mapNotNull { it.orNull }
                 },
             )
+            removedFiles.from(frontends.map { all -> all.map { it.removedCoverageConfigFiles } })
             moduleDirectories.from(project.projectDir, frontend.directory)
             nestedModules.from(project.provider { project.subprojects.map { it.projectDir } })
             baseRef.set(frontend.coverageBaseRef)

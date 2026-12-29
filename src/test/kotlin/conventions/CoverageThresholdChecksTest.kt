@@ -224,6 +224,96 @@ class CoverageThresholdChecksTest {
     }
 
     @Test
+    fun registeringBothFilesDoesNotLowerWhatVitestEnforces() {
+        write(CONFIG, thresholds("lines: 80"))
+        land()
+        write("ui/vitest.config.ts", thresholds("lines: 10"))
+        configure("coverageConfigs.register(\"unit\") { configFile = directory.file(\"vitest.config.ts\") }")
+        assertMessage(fail(), "ui/vitest.config.ts: lines was lowered from 80 to 10.")
+        val swapped = "coverageConfigs.register(\"unit\") { configFile = directory.file(\"vite.config.ts\") }"
+        configure("coverageConfigFile = directory.file(\"vitest.config.ts\")\n$swapped")
+        assertMessage(fail(), "ui/vitest.config.ts: lines was lowered from 80 to 10.")
+        write("ui/vitest.config.ts", thresholds("lines: 80"))
+        runner("check").build()
+    }
+
+    @Test
+    fun deletedConfigurationsCanBeDropped() {
+        write("settings.gradle.kts", file("settings.gradle.kts").readText() + "\ninclude(\"other\")\n")
+        write("other/build.gradle.kts", file("build.gradle.kts").readText())
+        write("other/ui/vite.config.ts", thresholds("lines: 80"))
+        write("ui/e2e.config.ts", thresholds("lines: 90"))
+        configure("coverageConfigs.register(\"e2e\") { configFile = directory.file(\"e2e.config.ts\") }")
+        land()
+        val removed = "removedCoverageConfigFiles.from(\"ui/e2e.config.ts\")"
+        configure(removed)
+        assertMessage(runner(":checkCoverageThresholds").buildAndFail(), "e2e.config.ts still exists.")
+        file("ui/e2e.config.ts").deleteExisting()
+        runner("check", "--configuration-cache").build()
+        configure()
+        assertMessage(fail(), "ui/e2e.config.ts has landed with coverage thresholds that are no longer checked.")
+        git("checkout", "--", "ui/e2e.config.ts")
+        git("rm", "-r", "-q", "ui/e2e.config.ts")
+        configure(removed)
+        land()
+        configure()
+        runner("check").build()
+    }
+
+    @Test
+    fun deletedMainConfigurationCanBeDropped() {
+        write(CONFIG, thresholds("lines: 80"))
+        land()
+        file(CONFIG).deleteExisting()
+        assertMessage(fail(), "ui/vite.config.ts: lines was removed; it was 80.")
+        configure("removedCoverageConfigFiles.from(\"ui/vite.config.ts\")")
+        runner("check").build()
+    }
+
+    @Test
+    fun renamedMainConfigurationIsNotComparedWithALowerPriorityFile() {
+        val vite = "coverageConfigs.register(\"other\") { configFile = directory.file(\"vite.config.ts\") }"
+        configure("coverageConfigFile = directory.file(\"vitest.config.ts\")\n$vite")
+        write("ui/vitest.config.ts", thresholds("lines: 80"))
+        write(CONFIG, thresholds("lines: 90"))
+        land()
+        file("ui/vitest.config.ts").moveTo(file("ui/vitest.config.mts"))
+        val previous = "previousCoverageConfigFile = directory.file(\"vitest.config.ts\")"
+        configure("coverageConfigFile = directory.file(\"vitest.config.mts\")\n$previous\n$vite")
+        runner("check").build()
+    }
+
+    @Test
+    fun renamedModuleCannotDropItsThresholds() {
+        val settings = file("settings.gradle.kts").readText()
+        val build = file("build.gradle.kts").readText()
+        write("settings.gradle.kts", settings + "\ninclude(\"first\")\n")
+        write("build.gradle.kts", "")
+        write("first/build.gradle.kts", build)
+        write("first/ui/vite.config.ts", thresholds("lines: 80"))
+        land()
+        write("settings.gradle.kts", settings + "\ninclude(\"second\")\n")
+        git("mv", "first", "second")
+        write("second/ui/vite.config.ts", "export default {};\n")
+        assertMessage(fail(), "first/ui/vite.config.ts has landed with coverage thresholds that are no longer checked.")
+    }
+
+    @Test
+    fun deletedModuleDoesNotFailAnotherWithoutThresholds() {
+        val settings = file("settings.gradle.kts").readText()
+        val build = file("build.gradle.kts").readText()
+        write("settings.gradle.kts", settings + "\ninclude(\"first\", \"second\")\n")
+        write("build.gradle.kts", "")
+        write("first/build.gradle.kts", build)
+        write("second/build.gradle.kts", build)
+        write("second/ui/vite.config.ts", thresholds("lines: 80"))
+        land()
+        write("settings.gradle.kts", settings + "\ninclude(\"first\")\n")
+        git("rm", "-r", "-q", "second")
+        runner("check").build()
+    }
+
+    @Test
     fun missingRepositoryFailsOnlyWithThresholds() {
         Files.move(file(".git"), tempDir.resolve("moved"))
         runner("check").build()

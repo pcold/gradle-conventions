@@ -55,6 +55,7 @@ class CoverageThresholdsTest {
             "export default { test: { coverage: { lines: 80, watermarks: { thresholds: { lines: 80 } } } } }",
             "export default { groups: [{ name: 'vendor', test: vendorPattern }, { test: new RegExp('x') }, { test: /x/ }] }",
             "const groups = [{ name: 'vendor', test: vendorPattern }];\nexport default defineConfig({ build: { groups } })",
+            "export default defineConfig(({ mode }) => { const groups = [{ test: /x/ }]; return { build: { groups } } })",
             "export default { plugins: [{ config() { return { test: shared } } }] }",
         )
         sources.forEach { assertEquals(emptyMap<String, String>(), read(it), it) }
@@ -74,6 +75,8 @@ class CoverageThresholdsTest {
     fun ignoresSharedSettingsOfOtherProjects() {
         val source = "export default { test: { projects: [{ test: { ...shared } }], coverage: { thresholds: { lines: 80 } } } }"
         assertEquals(mapOf("lines" to "80"), read(source))
+        val declared = "const unit = defineProject({ ...shared, test: { name: 'unit' } });\n"
+        assertEquals(mapOf("lines" to "80"), read(declared + source.replace("{ test: { ...shared } }", "unit")))
     }
 
     @Test
@@ -98,6 +101,12 @@ class CoverageThresholdsTest {
             "export default { test: mode === 'ci' ? { coverage: { thresholds: { lines: 80 } } } : {} }" to "must be object literals",
             "const config: UserConfig = { test: shared };\nexport default config" to "must be object literals",
             "const config = defineConfig(() => { return { test: shared } });\nmodule.exports = config" to "must be object literals",
+            "const base = ${config("lines: 80").removePrefix("export default ")}export default { ...base, test: { css: true } }" to "after any spread",
+            "const base = ${config("lines: 80").removePrefix("export default ")}export default { ...base, test: { coverage: { all: true } } }" to
+                "after any spread",
+            "export default defineConfig(() => { if (ci) { return { test: ciTest } } return { test: { coverage: { thresholds: { lines: 80 } } } } })" to
+                "more than once",
+            "export default defineConfig(() => { const test = shared; return { test } })" to "must be object literals",
             "export default { test }" to "must be object literals",
         )
         sources.forEach { (source, reason) ->

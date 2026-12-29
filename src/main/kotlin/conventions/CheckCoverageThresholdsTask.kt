@@ -18,6 +18,7 @@ abstract class CheckCoverageThresholdsTask : DefaultTask() {
     @get:Internal abstract val defaultConfigFile: RegularFileProperty
     @get:Internal abstract val configuredFiles: ConfigurableFileCollection
     @get:Internal abstract val previousFiles: ConfigurableFileCollection
+    @get:Internal abstract val removedFiles: ConfigurableFileCollection
     @get:Internal abstract val moduleDirectories: ConfigurableFileCollection
     @get:Internal abstract val nestedModules: ConfigurableFileCollection
     @get:Internal abstract val baseRef: Property<String>
@@ -27,6 +28,8 @@ abstract class CheckCoverageThresholdsTask : DefaultTask() {
         val file = configFile.get().asFile
         if (!file.isFile && file != defaultConfigFile.get().asFile) throw GradleException("Coverage configuration $file does not exist.")
         requirePreferred(file)
+        removedFiles.files.firstOrNull { it.exists() }?.let { throw GradleException("Removed coverage configuration $it still exists.") }
+        if (file in removedFiles.files) return
         val current = readCurrent(file)
         val root = generateSequence(file.canonicalFile.parentFile) { it.parentFile }.firstOrNull { it.resolve(".git").exists() }
         if (root == null) {
@@ -40,8 +43,10 @@ abstract class CheckCoverageThresholdsTask : DefaultTask() {
         if (previous != null && sources.isEmpty()) {
             throw GradleException("Neither $path nor the previous coverage configuration $previous exists at the merge base with '${baseRef.get()}'.")
         }
-        val landed = sources.map { (source, text) -> readLanded(source, text!!) }
-        requireNoneReplaced(root, path, history, landed.all { it.isEmpty() })
+        val shadowed = if (path in sources) null else shadowed(path, history)
+        val landed = (sources + listOfNotNull(shadowed)).map { (source, text) -> readLanded(source, text!!) }
+        val introduced = landed.all { it.isEmpty() } && (current.isNotEmpty() || (file.isFile && sources.isEmpty()))
+        requireNoneReplaced(root, path, history, introduced)
         val violations = landed.flatMap { violations(path, it, current) }.distinct()
         if (violations.isNotEmpty()) {
             throw GradleException(violations.joinToString("\n", prefix = "Coverage thresholds must not be lowered or removed:\n"))
@@ -91,8 +96,16 @@ abstract class CheckCoverageThresholdsTask : DefaultTask() {
         throw GradleException("Vitest reads $preferred instead of $file. Set frontend.coverageConfigFile or add it to frontend.coverageConfigs.")
     }
 
+    private fun shadowed(path: String, history: CoverageHistory): Pair<String, String?>? {
+        val name = path.substringAfterLast('/')
+        val rank = CoverageHistory.lookupOrder.indexOf(name).takeIf { it >= 0 } ?: return null
+        return CoverageHistory.lookupOrder.map { path.removeSuffix(name) + it }.withIndex()
+            .firstNotNullOfOrNull { (index, sibling) -> history.source(sibling)?.let { index to (sibling to it) } }
+            ?.takeIf { it.first > rank }?.second
+    }
+
     private fun requireNoneReplaced(root: File, path: String, history: CoverageHistory, introduced: Boolean) {
-        val known = (configuredFiles + previousFiles).files.filter { it.canonicalFile.startsWith(root) }.map { path(root, it) }
+        val known = (configuredFiles + previousFiles + removedFiles).files.filter { it.canonicalFile.startsWith(root) }.map { path(root, it) }
         val owned = moduleDirectories.files.map { it.canonicalFile }
         val nested = nestedModules.files.map { it.canonicalFile }
         val replaced = (history.candidates() - known).firstOrNull { candidate ->
@@ -103,7 +116,8 @@ abstract class CheckCoverageThresholdsTask : DefaultTask() {
         } ?: return
         throw GradleException(
             "$replaced has landed with coverage thresholds that are no longer checked. Set the previous coverage configuration " +
-                "file of $path to it, or add it to frontend.coverageConfigs if both are in use.",
+                "file of $path to it, add it to frontend.coverageConfigs if both are in use, " +
+                "or to frontend.removedCoverageConfigFiles if what it covered is gone.",
         )
     }
 

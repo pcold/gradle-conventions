@@ -11,29 +11,33 @@ internal object CoverageThresholds {
         """\s+|//[^\n]*|/\*[\s\S]*?\*/|"[^"\\\n]*+(?:\\[\s\S][^"\\\n]*+)*+"|'[^'\\\n]*+(?:\\[\s\S][^'\\\n]*+)*+'|""" +
             """`[^`\\]*+(?:\\[\s\S][^`\\]*+)*+`|\.\.\.|=>|\.?\d[\w.]*|[\p{L}_$][\p{L}\w$]*|[\s\S]""",
     )
-    private val factories = setOf("defineConfig", "mergeConfig", "defineProject")
-    private val exports = setOf("default", "exports")
-    private val declarations = setOf("const", "let", "var")
+    private val factories = setOf("defineConfig", "mergeConfig")
+    private val exports = setOf("default", "exports", "return")
+    private val branches = setOf("if", "switch", "try")
+    private val declarations = setOf("const", "let", "var") + branches
 
     fun read(source: String): Map<String, BigDecimal> {
-        val thresholds = objects(parse(source).children)
-            .filter { (node) -> entries(node).any { it.key == "test" } }
+        val objects = scope(parse(source).children).filter { (node) -> entries(node).any { it.key == "test" } }
+        val thresholds = objects
             .mapNotNull { (node, exported) -> find(node, "test")?.takeIf { exported || literal(it) != null } }
             .mapNotNull { inside(it, "coverage") }
             .mapNotNull { inside(it, "thresholds") }
         if (thresholds.size > 1) throw UnreadableThresholds("test.coverage.thresholds is set more than once")
         val value = thresholds.firstOrNull() ?: return emptyMap()
-        val node = literal(value)
-            ?: throw UnreadableThresholds("test, coverage and thresholds must be object literals without a later spread")
+        val replaced = objects.any { (node, exported) ->
+            exported && entries(node).any { it.key == null } && find(node, "test")?.let { inside(it, "coverage") }?.let { inside(it, "thresholds") } == null
+        }
+        val node = literal(value)?.takeUnless { replaced }
+            ?: throw UnreadableThresholds("test, coverage and thresholds must be object literals, written together and after any spread")
         return limits(node, null)
     }
 
-    private fun objects(file: List<Node>): List<Pair<Node, Boolean>> {
+    private fun scope(file: List<Node>): List<Pair<Node, Boolean>> {
         val (declared, exported) = file.indexOfFirst { it.text in exports }.let { if (it < 0) file to emptyList() else file.take(it) to file.drop(it) }
         val names = names(exported)
         val cuts = listOf(0) + declared.indices.filter { declared[it].text in declarations } + declared.size
         return cuts.zipWithNext().flatMap { (from, to) ->
-            declared.subList(from, to).let { objects(it, it.getOrNull(1)?.text in names) }
+            declared.subList(from, to).let { objects(it, it.firstOrNull()?.text in branches || it.getOrNull(1)?.text in names) }
         } + objects(exported, true)
     }
 
@@ -41,7 +45,7 @@ internal object CoverageThresholds {
         nodes.flatMapIndexed { index, node ->
             val inner = exported || nodes.getOrNull(index - 1)?.text in factories
             when (node.text) {
-                "{" -> listOf(node to inner) + entries(node).filterNot { it.property }.flatMap { objects(it.value, inner) }
+                "{" -> listOf(node to inner) + if (inner && node.children.any { it.text == "return" }) scope(node.children) else entries(node).filterNot { it.property }.flatMap { objects(it.value, inner) }
                 "(", "[" -> objects(node.children, inner)
                 else -> emptyList()
             }
