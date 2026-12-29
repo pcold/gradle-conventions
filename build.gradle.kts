@@ -3,6 +3,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
     `java-gradle-plugin`
     `kotlin-dsl`
+    `version-catalog`
 }
 
 group = "conventions"
@@ -28,10 +29,38 @@ repositories {
     mavenCentral()
 }
 
+catalog {
+    versionCatalog {
+        from(files("gradle/conventions.versions.toml"))
+        version("gradle-conventions", project.version.toString())
+    }
+}
+
+val writeRelease = tasks.register<WriteProperties>("writeRelease") {
+    dependsOn(tasks.generateCatalogAsToml)
+    destinationFile = layout.buildDirectory.file("release/release.properties")
+    property("version", project.version)
+    property("catalog", tasks.generateCatalogAsToml.flatMap { it.outputFile.locationOnly }.map { it.asFile.absolutePath })
+}
+
+tasks.processResources {
+    from(writeRelease) {
+        into("conventions")
+    }
+}
+
 gradlePlugin {
     plugins.register("placeholder") {
         id = "conventions.placeholder"
         implementationClass = "conventions.PlaceholderPlugin"
+    }
+    plugins.register("frontend") {
+        id = "conventions.frontend"
+        implementationClass = "conventions.FrontendPlugin"
+    }
+    plugins.register("settings") {
+        id = "conventions.settings"
+        implementationClass = "conventions.SharedSettingsPlugin"
     }
 }
 
@@ -42,7 +71,7 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
-    inputs.files("build.gradle.kts", "settings.gradle.kts", "README.md")
+    inputs.files("build.gradle.kts", "settings.gradle.kts", "README.md", "gradle/conventions.versions.toml")
         .withPropertyName("producerBuild")
         .withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.dir("src/main")

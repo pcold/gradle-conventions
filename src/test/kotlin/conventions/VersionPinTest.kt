@@ -6,14 +6,16 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
-import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
+import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
 class VersionPinTest {
     @TempDir
     lateinit var tempDir: Path
+
+    private val checkouts by lazy { ProducerCheckout(tempDir) }
 
     @Test
     fun appliesWhenRootDeclaresVersionAndSubprojectAppliesPlugin() {
@@ -58,12 +60,7 @@ class VersionPinTest {
         other.resolve("src/main/kotlin/conventions").createDirectories()
             .resolve("Dummy.kt")
             .writeText("package conventions\n")
-        git(other, "init")
-        git(other, "config", "user.name", "dev")
-        git(other, "config", "user.email", "dev@example.com")
-        git(other, "add", "-A")
-        git(other, "commit", "-m", "logic")
-        git(other, "tag", "9.9.9")
+        checkouts.commitAndTag(other, "9.9.9")
 
         val consumer = consumerFor(checkout, "0.1.0")
         consumer.resolve("settings.gradle.kts").writeText(
@@ -81,7 +78,7 @@ class VersionPinTest {
     @Test
     fun appliesWhenHeadHasEveryRequestedTag() {
         val producer = producerCheckout()
-        git(producer, "tag", "0.2.0")
+        checkouts.git(producer, "tag", "0.2.0")
         val checkout = clone(producer, "0.1.0")
         val consumer = consumerFor(checkout, "0.2.0")
         val result = runner(consumer).build()
@@ -97,6 +94,16 @@ class VersionPinTest {
         val consumer = consumerFor(checkout, "0.1.0")
         val result = runner(consumer).buildAndFail()
         assertTrue(result.output.contains("gradle-conventions checkout has uncommitted changes."))
+    }
+
+    @Test
+    fun failsWhenOnlySettingsPluginIsAppliedFromAnotherTag() {
+        val consumer = consumerFor(taggedCheckout(), "0.2.0")
+        val settings = consumer.resolve("settings.gradle.kts")
+        settings.writeText(settings.readText() + "plugins { id(\"conventions.settings\") }\n")
+        consumer.resolve("build.gradle.kts").writeText("")
+        val result = runner(consumer).buildAndFail()
+        assertTrue(result.output.contains("gradle-conventions checkout is at tag 0.1.0 but the build requests 0.2.0."))
     }
 
     private fun consumerFor(checkout: Path, version: String): Path {
@@ -121,68 +128,12 @@ class VersionPinTest {
 
     private fun taggedCheckout(): Path = clone(producerCheckout(), "0.1.0")
 
-    private fun producerCheckout(): Path {
-        val producer = tempDir.resolve("producer")
-        if (Files.isDirectory(producer.resolve(".git"))) {
-            return producer
-        }
-        copyProducer(Path.of(System.getProperty("user.dir")), producer)
-        git(producer, "init")
-        git(producer, "config", "user.name", "dev")
-        git(producer, "config", "user.email", "dev@example.com")
-        git(producer, "add", "-A")
-        git(producer, "commit", "-m", "producer")
-        git(producer, "tag", "0.1.0")
-        return producer
-    }
+    private fun producerCheckout(): Path = checkouts.tagged("0.1.0")
 
-    private fun clone(producer: Path, tag: String): Path {
-        val checkout = tempDir.resolve("gradle-conventions")
-        if (Files.exists(checkout)) {
-            checkout.toFile().deleteRecursively()
-        }
-        git(tempDir, "clone", "--branch", tag, producer.toUri().toString(), checkout.toString())
-        return checkout
-    }
+    private fun clone(producer: Path, tag: String): Path =
+        checkouts.clone(producer, tag, tempDir.resolve("gradle-conventions"))
 
     private fun runner(consumer: Path) = GradleRunner.create()
         .withProjectDir(consumer.toFile())
         .withArguments("help")
-
-    private fun copyProducer(from: Path, to: Path) {
-        Files.walk(from).use { paths ->
-            paths.forEach { path ->
-                val relative = from.relativize(path)
-                val first = relative.firstOrNull()?.toString().orEmpty()
-                if (first == ".git" || first == ".gradle" || first == ".kotlin" || first == "build") {
-                    return@forEach
-                }
-                val target = to.resolve(relative)
-                if (Files.isDirectory(path)) {
-                    target.createDirectories()
-                } else {
-                    target.parent.createDirectories()
-                    Files.copy(path, target)
-                }
-            }
-        }
-    }
-
-    private fun git(dir: Path, vararg args: String) {
-        val emptyConfig = tempDir.resolve("empty-gitconfig")
-        if (!Files.exists(emptyConfig)) {
-            Files.createFile(emptyConfig)
-        }
-        val process = ProcessBuilder(
-            listOf("git", "-c", "commit.gpgsign=false", "-c", "tag.gpgSign=false") + args,
-        )
-            .directory(dir.toFile())
-            .apply {
-                environment()["GIT_CONFIG_GLOBAL"] = emptyConfig.toAbsolutePath().toString()
-                environment()["GIT_CONFIG_NOSYSTEM"] = "1"
-            }
-            .inheritIO()
-            .start()
-        check(process.waitFor() == 0)
-    }
 }
