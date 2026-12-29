@@ -14,6 +14,7 @@ object SharedCatalog {
     }
 
     val file: String = release.getProperty("catalog")
+    val kotestConfig: String = release.getProperty("kotestConfig")
     val pluginVersion: String = release.getProperty("version")
 
     fun requireMatchingVersion(project: Project) {
