@@ -64,6 +64,24 @@ The plugin adds `checkDaemonHeap` to `check`. It fails when the root `gradle.pro
 
 `serialization()` needs `alias(conventions.plugins.kotlin.serialization) apply false` in the `plugins` block.
 
+Apply `conventions.kotlin-lint` in each Kotlin module, next to the Kotlin plugin, `alias(conventions.plugins.detekt)` and `alias(conventions.plugins.ktlint)`. In a multi-module build, the root project can declare those three with `apply false`. `check` fails on every detekt or ktlint violation, and also when detekt has no classpath or meets code that does not resolve. The `kotlinLint` extension belongs to that module only:
+
+| Setting | Default |
+| --- | --- |
+| `analyzedSourceSets` | every source set with a directory that is not generated |
+| `generatedDirectories` | the build directory; code inside these directories is not analyzed or formatted |
+| `additionalSources("main")` | empty; directories to analyze and format with that source set |
+| `additionalLintClasspath` | empty; added to the compile classpath of each source set |
+| `detektJvmTarget` | the JVM target of `compileKotlin` |
+| `detektConfig` | empty; files layered over the shared detekt configuration |
+| `baseline` | `detekt-baseline.xml` in the module |
+| `formattingOverrides` | empty; `.editorconfig` properties that replace or extend the [shared formatting rules](src/main/resources/conventions/formatting.properties) |
+| `testDependsOnDetekt`, `testDependsOnKtlint` | `true` |
+
+`detekt` runs one task per source set, such as `detektMain`. `detektBaseline` writes one baseline per source set, such as `detekt-baseline-main.xml`. A source set without its own file uses `baseline`. The build fails when a module changes `detekt.config` or `ktlint.additionalEditorconfig` directly, because that would drop the shared rules.
+
+ktlint gets the shared formatting rules without an `.editorconfig` file. When an `.editorconfig` file sets one of them to another value, `checkEditorConfig` fails.
+
 Apply `conventions.testing` in each module with Kotest specs. It adds the `kotest` bundle to `testImplementation`, runs every `Test` task on the JUnit Platform with full exception logging, and passes `-Dkotest.filter.specs` and `-Dkotest.filter.tests` on to the tests. The `testConventions` extension belongs to that module only. Set it before anything creates the tasks, because a value cannot change once a task has read it.
 
 | Setting | Default |

@@ -95,6 +95,10 @@ gradlePlugin {
         id = "conventions.kotlin-jvm"
         implementationClass = "conventions.KotlinJvmPlugin"
     }
+    plugins.register("kotlin-lint") {
+        id = "conventions.kotlin-lint"
+        implementationClass = "conventions.KotlinLintPlugin"
+    }
     plugins.register("testing") {
         id = "conventions.testing"
         implementationClass = "conventions.TestingPlugin"
@@ -106,6 +110,7 @@ gradlePlugin {
 }
 
 dependencies {
+    implementation("org.ec4j.core:ec4j-core:1.1.1")
     "kotestConfigCompileOnly"(conventions.kotest.runner.junit5)
     compileOnly("dev.detekt:detekt-api:2.0.0-alpha.7")
     testImplementation("org.junit.jupiter:junit-jupiter:5.13.4")
