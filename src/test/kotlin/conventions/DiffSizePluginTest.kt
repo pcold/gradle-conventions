@@ -51,6 +51,31 @@ class DiffSizePluginTest {
     }
 
     @Test
+    fun committedOverTheCapFails() {
+        git("checkout", "-b", "work")
+        writeLines("src/main/App.kt", 401)
+        git("add", "src/main/App.kt")
+        git("commit", "-m", "big")
+        val result = runner("check").buildAndFail()
+        assertTrue(result.output.contains("401 non-test lines changed"))
+        assertTrue(result.output.contains("over the cap of 400"))
+    }
+
+    @Test
+    fun exactlyTheCapPasses() {
+        writeLines("src/main/App.kt", 400)
+        val untracked = runner("check").build()
+        assertEquals(TaskOutcome.SUCCESS, untracked.task(":diffSize")!!.outcome)
+        assertTrue(untracked.output.contains("400 non-test lines changed"))
+        git("checkout", "-b", "work")
+        git("add", "src/main/App.kt")
+        git("commit", "-m", "cap")
+        val committed = runner("check").build()
+        assertEquals(TaskOutcome.SUCCESS, committed.task(":diffSize")!!.outcome)
+        assertTrue(committed.output.contains("400 non-test lines changed"))
+    }
+
+    @Test
     fun betweenPlanSizeAndCapWarns() {
         writeLines("src/main/App.kt", 251)
         val result = runner("check").build()
@@ -93,6 +118,37 @@ class DiffSizePluginTest {
         )
         val result = runner("check").build()
         assertEquals(TaskOutcome.SUCCESS, result.task(":diffSize")!!.outcome)
+    }
+
+    @Test
+    fun exceptionEnvironmentBypassesTheCap() {
+        writeLines("src/main/App.kt", 401)
+        projectDir.resolve("build.gradle.kts").writeText(
+            """
+            plugins {
+                id("conventions.diff-size")
+            }
+            diffSize {
+                baseRef.set("main")
+                exceptionEnvironment.set("SIZE_EXCEPTION")
+            }
+            """.trimIndent() + "\n",
+        )
+        val environment = HashMap(System.getenv())
+        environment["SIZE_EXCEPTION"] = "1"
+        val result = runner("check").withEnvironment(environment).build()
+        assertEquals(TaskOutcome.SUCCESS, result.task(":diffSize")!!.outcome)
+    }
+
+    @Test
+    fun quotedTestPathDoesNotCount() {
+        git("checkout", "-b", "work")
+        writeLines("src/test/CaféTest.kt", 500)
+        git("add", "src/test/CaféTest.kt")
+        git("commit", "-m", "test")
+        val result = runner("check").build()
+        assertEquals(TaskOutcome.SUCCESS, result.task(":diffSize")!!.outcome)
+        assertTrue(result.output.contains("0 non-test lines changed"))
     }
 
     @Test

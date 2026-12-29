@@ -63,12 +63,15 @@ abstract class DiffSizeTask : DefaultTask() {
 
     private fun count(root: Path, mergeBase: String): Int {
         var total = 0
-        Git.require(root.toFile(), "diff", "--numstat", "--no-renames", mergeBase).lineSequence().filter { it.isNotBlank() }.forEach { line ->
-            val parts = line.split('\t')
-            if (parts.size >= 3 && parts[0] != "-" && parts[1] != "-" && !ignored(parts[2])) {
-                total += parts[0].toInt() + parts[1].toInt()
+        Git.require(root.toFile(), "diff", "--numstat", "-z", "--no-renames", mergeBase)
+            .split('\u0000')
+            .filter { it.isNotBlank() }
+            .forEach { record ->
+                val parts = record.split('\t', limit = 3)
+                if (parts.size == 3 && parts[0] != "-" && parts[1] != "-" && !ignored(parts[2])) {
+                    total += parts[0].toInt() + parts[1].toInt()
+                }
             }
-        }
         Git.require(root.toFile(), "ls-files", "--others", "--exclude-standard", "-z").split('\u0000').filter { it.isNotBlank() }.forEach { path ->
             if (!ignored(path)) {
                 total += lineCount(root.resolve(path))
@@ -80,8 +83,8 @@ abstract class DiffSizeTask : DefaultTask() {
     private fun ignored(path: String): Boolean {
         val normalized = path.replace('\\', '/')
         val first = normalized.substringBefore('/')
-        val hooks = hooksDirectory.get().trim('/').replace('\\', '/')
-        if (first == ".gradle" || first == ".kotlin" || first == "build" || normalized == hooks || normalized.startsWith("$hooks/")) {
+        val hook = hooksDirectory.get().trim('/').replace('\\', '/') + "/pre-push"
+        if (first == ".gradle" || first == ".kotlin" || first == "build" || normalized == hook) {
             return true
         }
         val candidate = Path.of(normalized)
@@ -97,6 +100,7 @@ abstract class DiffSizeTask : DefaultTask() {
         if (!Files.isRegularFile(path)) return 0
         val bytes = Files.readAllBytes(path)
         if (bytes.isEmpty() || bytes.any { it == 0.toByte() }) return 0
-        return bytes.toString(Charsets.UTF_8).lineSequence().count()
+        val newlines = bytes.count { it == '\n'.code.toByte() }
+        return if (bytes.last() == '\n'.code.toByte()) newlines else newlines + 1
     }
 }

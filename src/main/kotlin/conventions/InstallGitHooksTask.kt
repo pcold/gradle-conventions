@@ -6,6 +6,7 @@ import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.TaskAction
+import java.io.File
 import java.nio.file.Files
 
 abstract class InstallGitHooksTask : DefaultTask() {
@@ -18,22 +19,52 @@ abstract class InstallGitHooksTask : DefaultTask() {
 
     @TaskAction
     fun install() {
-        val top = Git.run(projectDirectory.get().asFile, "rev-parse", "--show-toplevel")
+        val start = projectDirectory.get().asFile
+        val top = Git.run(start, "rev-parse", "--show-toplevel")
         if (top.code != 0 || top.output.isBlank()) return
-        val root = java.io.File(top.output.trim())
+        val root = File(top.output.trim())
         val relative = hooksDirectory.get()
         val hook = root.toPath().resolve(relative).resolve("pre-push")
-        val desired = javaClass.classLoader.getResourceAsStream("conventions/hooks/pre-push")!!.use { it.readBytes() }
+        val prefix = Git.run(start, "rev-parse", "--show-prefix").output.trim().trimEnd('/')
+        val desired = hookScript(prefix)
         Files.createDirectories(hook.parent)
-        if (!Files.isRegularFile(hook) || !Files.readAllBytes(hook).contentEquals(desired)) {
+        if (!Files.isRegularFile(hook)) {
             Files.write(hook, desired)
+        } else if (!Files.readAllBytes(hook).contentEquals(desired)) {
+            logger.warn("installGitHooks: leaving existing $relative/pre-push unchanged")
         }
-        if (!Files.isExecutable(hook)) {
+        if (Files.isRegularFile(hook) && Files.readAllBytes(hook).contentEquals(desired) && !Files.isExecutable(hook)) {
             hook.toFile().setExecutable(true, false)
         }
-        val current = Git.run(root, "config", "--local", "--get", "core.hooksPath")
-        if (current.code != 0 || current.output.trim() != relative) {
-            Git.require(root, "config", "--local", "core.hooksPath", relative)
+        val current = Git.run(root, "config", "--get", "core.hooksPath")
+        val configured = current.output.trim()
+        if (current.code == 0 && configured == relative) return
+        if (current.code == 0 && configured.isNotEmpty()) {
+            logger.warn("installGitHooks: leaving core.hooksPath=$configured unchanged")
+            return
         }
+        if (hasCustomHooks(root)) {
+            logger.warn("installGitHooks: leaving existing .git/hooks unchanged")
+            return
+        }
+        Git.require(root, "config", "--local", "core.hooksPath", relative)
+    }
+
+    private fun hookScript(prefix: String): ByteArray {
+        val target = if (prefix.isEmpty()) "\$root" else "\$root/$prefix"
+        return """
+            |#!/bin/sh
+            |root=${'$'}(git rev-parse --show-toplevel) || exit 1
+            |cd "$target" || exit 1
+            |exec ./gradlew check
+            |
+        """.trimMargin().toByteArray()
+    }
+
+    private fun hasCustomHooks(root: File): Boolean {
+        val gitDirValue = Git.require(root, "rev-parse", "--git-common-dir").trim()
+        val gitDir = File(gitDirValue).let { if (it.isAbsolute) it else File(root, gitDirValue) }
+        val hooks = File(gitDir, "hooks")
+        return hooks.listFiles()?.any { it.isFile && !it.name.endsWith(".sample") } == true
     }
 }
