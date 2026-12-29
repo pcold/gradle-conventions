@@ -243,8 +243,21 @@ class NoCommentsTest {
         val code = "// TODO: first\n// more detail\n// HACK: second\nval n = 1 // plain\n" +
             "// ktlint-disable standard:filename -- TODO rename\n"
         assertEquals(
-            listOf("// TODO: first\n// more detail", "// HACK: second", "// ktlint-disable standard:filename -- TODO rename"),
+            listOf("// TODO: first\n// more detail\n// HACK: second", "// ktlint-disable standard:filename -- TODO rename"),
             marked.lint(code).map { it.message },
         )
+    }
+
+    @Test
+    fun markerReportsTheWholeRunFromItsFirstLine() {
+        val marked = NoComments(TestConfig("autoCorrect" to true, "marker" to "TODO|workaround"))
+        val code = "val a = 1 // plain\n// The first call is dropped, so retry\n// as a workaround.\n\n// apart\n" +
+            "val b = 2 // TODO: trailing\n// and its detail\n"
+        val findings = marked.lint(code)
+        assertEquals(
+            listOf("// The first call is dropped, so retry\n// as a workaround.", "// TODO: trailing\n// and its detail"),
+            findings.map { it.message },
+        )
+        assertEquals(listOf(2, 6), findings.map { it.entity.location.source.line })
     }
 }

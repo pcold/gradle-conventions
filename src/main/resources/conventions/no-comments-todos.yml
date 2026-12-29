@@ -2,4 +2,4 @@ NoComments:
   active: true
   ForbiddenSuppress:
     active: true
-    marker: '(?i)\b(?:TODO|FIXME|HACK|work-?around)'
+    marker: '(?i)\b(?:TODO|FIXME|HACK|work(?:s|ed|ing)?[- ]?around)'

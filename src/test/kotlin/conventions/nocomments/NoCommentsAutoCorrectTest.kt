@@ -44,6 +44,12 @@ class NoCommentsAutoCorrectTest {
     }
 
     @Test
+    fun removesACommentWithTrailingSpacesAboveTheLastComment() {
+        assertFixed("val a = 1 // x  \n\n// y\n", "val a = 1\n")
+        assertFixed("val a = 1\n// x  \n  \n\n// y", "val a = 1\n")
+    }
+
+    @Test
     fun keepsTokensApartWhenACommentSeparatedThem() {
         assertFixed("val/* x */a = 1 /* y */ + 2\n", "val a = 1 + 2\n")
         assertFixed("val a = maxOf(/* x */1, /* y */ 2 /* z */)\n", "val a = maxOf(1, 2)\n")

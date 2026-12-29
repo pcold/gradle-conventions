@@ -45,14 +45,17 @@ class NoComments(config: Config) :
     }
 
     private fun reportMarked(comments: List<PsiElement>, pattern: Regex) {
-        comments.forEachIndexed { index, comment ->
-            if (!pattern.containsMatchIn(comment.text)) return@forEachIndexed
-            val block = mutableListOf(comment)
-            for (next in comments.drop(index + 1)) {
-                if (!continues(block.last(), next) || pattern.containsMatchIn(next.text)) break
-                block += next
-            }
-            report(Finding(Entity.from(comment), block.joinToString("\n") { it.text }))
+        val runs = mutableListOf<MutableList<PsiElement>>()
+        for (comment in comments) {
+            if (runs.isEmpty() || !continues(runs.last().last(), comment)) runs += mutableListOf<PsiElement>()
+            runs.last() += comment
+        }
+        for (run in runs) {
+            val marked = run.filter { pattern.containsMatchIn(it.text) }
+            if (marked.isEmpty()) continue
+            val first = run.first()
+            val lines = if (first in marked || codeBefore(first).isBlank()) run else run.drop(1)
+            report(Finding(Entity.from(lines.first()), lines.joinToString("\n") { it.text }))
         }
     }
 

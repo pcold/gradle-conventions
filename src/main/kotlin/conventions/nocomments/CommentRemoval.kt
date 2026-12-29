@@ -25,7 +25,7 @@ internal object CommentRemoval {
         val gapAbove = head.removeSuffix("\n").substringAfterLast('\n').isBlank()
         return when {
             !gapAbove -> head + tail
-            tail.isBlank() -> if (head.isBlank()) "" else head.trimEnd() + "\n"
+            tail.isBlank() -> if (head.isBlank()) "" else head.replace(trailingBlankLines, "\n")
             tail.substringBefore('\n').isBlank() -> head + tail.substringAfter('\n')
             else -> head + tail
         }
@@ -35,4 +35,6 @@ internal object CommentRemoval {
         val touching = before.last() != ';' && (before.last() in "([" || after.first() in ",;)]")
         return before + (if (touching) "" else " ") + after
     }
+
+    private val trailingBlankLines = Regex("""\n\s*\z""")
 }

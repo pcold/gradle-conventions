@@ -32,13 +32,13 @@ abstract class NoCommentsFixTask @Inject constructor(private val execOperations:
 
     @TaskAction
     fun fix() {
-        val comments = config.get().asFile
+        val removalConfig = config.get().asFile
         if (preview.get()) reportFile().delete()
-        if (detekt(comments, emptyList(), setOf(CLEAN, FINDINGS)) == FINDINGS) writeReport()
+        if (detekt(removalConfig, emptyList(), setOf(CLEAN, FINDINGS)) == FINDINGS) writeReport()
         if (preview.get()) return
         val recorded = baseline.get().asFile
         val shrink = if (recorded.exists()) listOf("--baseline", recorded.path, "--create-baseline") else emptyList()
-        detekt(comments, listOf("--auto-correct") + shrink, setOf(CLEAN))
+        detekt(removalConfig, listOf("--auto-correct") + shrink, setOf(CLEAN))
     }
 
     private fun writeReport() {

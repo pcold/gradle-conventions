@@ -67,10 +67,10 @@ class NoCommentsPluginTest {
         assertEquals(TaskOutcome.SUCCESS, second.task(":check")!!.outcome)
         assertEquals(listOf(fixed, "", emptied, reported), listOf(source, clean, baseline, report).map { it.readText() })
 
-        source.writeText(fixed + "// FIXME: later\n")
+        source.writeText(fixed + "\n// Works around a slow start\n")
         runner("noCommentsFix", "--configuration-cache").build()
         assertEquals(reported, report.readText())
-        assertTrue(reports.resolve("todos-2.md").readText().contains("// FIXME: later"))
+        assertTrue(reports.resolve("todos-2.md").readText().contains("src/main/kotlin/Sample.kt:6:1"))
         runner("noCommentsFix", "--preview", "--configuration-cache").build()
         assertTrue(Files.notExists(reports.resolve("todos-preview.md")))
         val order = runner("compileKotlin", "noCommentsFix", "--dry-run").build().output
