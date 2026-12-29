@@ -13,6 +13,7 @@ class ConsumerBuildTest {
 
     private val output = "outputs.file(layout.buildDirectory.file(\"out.txt\"))"
     private val work = "tasks.register(\"work\") { $output }"
+    private val failing = "tasks.register(\"work\") { doLast { error(\"expected\") } }"
     private val logger = "org.gradle.internal.deprecation.DeprecationLogger"
     private val nag = ".undocumented().nagUser()"
     private val known = "$logger.deprecate(\"Known\").willBeRemovedInGradle10()$nag"
@@ -98,15 +99,27 @@ class ConsumerBuildTest {
     }
 
     @Test
-    fun toleratesOnlyKnownDeprecationsInExpectedFailures() {
-        val failing = "tasks.register(\"work\") { doLast { error(\"expected\") } }"
+    fun toleratesKnownDeprecationInExpectedFailure() {
         fixturePlugin("$known; $failing")
         tolerating(KNOWN_MESSAGE).fails("expected", "work")
+    }
 
+    @Test
+    fun rejectsUnknownDeprecationInExpectedFailure() {
         fixturePlugin("$known; $unknownWording; $failing")
         val error = assertThrows(AssertionError::class.java) { tolerating(KNOWN_MESSAGE).fails("expected", "work") }
         val broken = "The build broke a Gradle rule: [Deprecated Gradle features were used, $UNKNOWN_MESSAGE]"
         assertTrue(error.message!!.contains(broken), error.message)
+    }
+
+    @Test
+    fun rejectsDeprecationsLeftOutOfTheReportInExpectedFailure() {
+        fixturePlugin("repeat(20) { $logger.deprecateBehaviour(\"Many.\").startingWithGradle10(\"\$it\")$nag }; $failing")
+        val reported = (0..14).associate { "Many. This behavior has been deprecated. Starting with Gradle 10, $it." to "ABC-1" }
+        val error = assertThrows(IllegalStateException::class.java) {
+            ConsumerBuild(projectDir, toleratedDeprecations = reported).fails("expected", "work")
+        }
+        assertTrue(error.message!!.contains("Gradle left problems out of its report"), error.message)
     }
 
     @Test
