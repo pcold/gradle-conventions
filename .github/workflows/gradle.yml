@@ -14,3 +14,6 @@ jobs:
     uses: pcold/actions/.github/workflows/gradle-ci.yml@main
     with:
       java-version: "21"
+      docs-paths: |
+        docs/**/*.md
+        LICENSE
