@@ -1,0 +1,1 @@
+Apply `conventions.frontend` in a module with `com.github.node-gradle.node`. It downloads Node at `nodeVersion` in the `frontend` extension, by default the version in the shared catalog. The build fails when that version is below the security floor for its major version, or when the catalog has no floor for that major version.

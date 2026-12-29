@@ -10,7 +10,6 @@ import org.jetbrains.kotlin.analysis.api.KaSession
 import org.jetbrains.kotlin.analysis.api.analyze
 import org.jetbrains.kotlin.analysis.api.types.KaClassType
 import org.jetbrains.kotlin.analysis.api.types.KaType
-import org.jetbrains.kotlin.builtins.jvm.JavaToKotlinClassMap
 import org.jetbrains.kotlin.name.FqName
 import org.jetbrains.kotlin.psi.KtDestructuringDeclarationEntry
 import org.jetbrains.kotlin.psi.KtNamedDeclaration
@@ -61,10 +60,11 @@ private fun wordsOf(name: String): List<String> = name.split(wordBoundary).filte
 
 private fun affix(entry: String): Affix {
     require(entry.matches(affixFormat)) { "TypeEncodedName needs `word` or `word=qualified.Type`, not `$entry`." }
-    val declared = entry.substringAfter('=', "")
-    val type = JavaToKotlinClassMap.mapJavaToKotlin(FqName(declared))?.asSingleFqName()?.asString() ?: declared
-    return Affix(wordsOf(entry.substringBefore('='))) { type.isEmpty() || isOrExtends(it, type) }
+    val type = FqName(entry.substringAfter('=', ""))
+    return Affix(wordsOf(entry.substringBefore('='))) { type.isRoot || isOrExtends(it, type) }
 }
 
-private fun KaSession.isOrExtends(type: KaType, name: String): Boolean =
-    (sequenceOf(type) + type.allSupertypes).any { (it as? KaClassType)?.classId?.asSingleFqName()?.asString() == name }
+private fun KaSession.isOrExtends(type: KaType, name: FqName): Boolean {
+    val names = classNames(name)
+    return (sequenceOf(type) + type.allSupertypes).any { (it as? KaClassType)?.classId?.asSingleFqName() in names }
+}

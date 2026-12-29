@@ -114,6 +114,43 @@ class TypeEncodedNameTest {
     }
 
     @Test
+    fun expandsAliasesInAdditionalWords() {
+        val code =
+            """
+            package sample
+
+            typealias Key = String
+            typealias Rows<T> = MutableList<T>?
+
+            class Outer { class Inner }
+
+            typealias Leaf = Outer.Inner
+
+            val sqlBuilder = StringBuilder()
+            val lastFailure = IllegalStateException("a")
+            val idBuffer = arrayListOf(1)
+            val userKey: Key = "a"
+            val plainKey = "a"
+            val otherKey = 1
+            val openRows: Rows<Int> = null
+            val lastLeaf = Outer.Inner()
+            val javaItems: java.util.List<Int>? = null
+            """.trimIndent()
+        val suffixes = listOf(
+            "builder=kotlin.text.StringBuilder",
+            "failure=kotlin.Exception",
+            "buffer=kotlin.collections.ArrayList",
+            "key=sample.Key",
+            "rows=sample.Rows",
+            "leaf=sample.Leaf",
+            "items=java.util.List",
+        )
+        val expected =
+            listOf("sqlBuilder", "lastFailure", "idBuffer", "userKey", "plainKey", "openRows", "lastLeaf", "javaItems")
+        assertEquals(expected, messages(code, suffixes = suffixes).map { it.substringAfter('`').substringBefore('`') })
+    }
+
+    @Test
     fun rejectsMalformedAdditionalWords() {
         listOf("", "_", "date=", "date=LocalDate", "date = java.time.LocalDate").forEach {
             val error = assertThrows(IllegalArgumentException::class.java, { messages("val count = 1", suffixes = listOf(it)) }, it)

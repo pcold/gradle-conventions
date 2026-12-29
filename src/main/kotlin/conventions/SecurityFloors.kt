@@ -77,6 +77,9 @@ abstract class JacksonPlatformRule : ComponentMetadataRule {
     }
 }
 
-@Suppress("UNCHECKED_CAST")
 internal fun <T : Any> toolProperty(project: Project, extension: String, name: String): Property<T> =
-    project.extensions.getByName(extension).withGroovyBuilder { getProperty(name) } as Property<T>
+    propertyOf(project.extensions.getByName(extension), name)
+
+@Suppress("UNCHECKED_CAST")
+internal fun <T : Any> propertyOf(target: Any, name: String): Property<T> =
+    target.withGroovyBuilder { getProperty(name) } as Property<T>
