@@ -22,8 +22,9 @@ object SharedKotestConfig : AbstractProjectConfig() {
     override var randomOrderSeed: Long? = seed
 
     init {
-        val others = ClassGraph().disableJarScanning().enableClassInfo().ignoreClassVisibility().scan().use {
-            it.getSubclasses(AbstractProjectConfig::class.java.name).names
+        val scan = ClassGraph().enableClassInfo().ignoreClassVisibility().rejectPackages("io.kotest", "java", "kotlin", "kotlinx")
+        val others = scan.scan().use { result ->
+            result.getSubclasses(AbstractProjectConfig::class.java.name).filter { !it.isAbstract }.names - javaClass.name
         }
         check(others.isEmpty()) {
             "The shared Kotest configuration is enabled, so remove $others and list its extensions in kotestExtensions."

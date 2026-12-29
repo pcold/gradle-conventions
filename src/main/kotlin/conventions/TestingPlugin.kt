@@ -12,6 +12,9 @@ import org.gradle.api.tasks.JavaExec
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.testing.Test
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
+import java.io.File
+import java.net.URLClassLoader
+import java.util.Properties
 import kotlin.random.Random
 
 interface TestConventionsExtension : TestcontainersSettings {
@@ -113,9 +116,14 @@ private val kotestFilters = listOf("kotest.filter.specs", "kotest.filter.tests")
 private fun forkCount(value: String): Int = value.toIntOrNull()?.takeIf { it > 0 }
     ?: throw GradleException("testForks must be a positive whole number, but it is '$value'.")
 
-private fun requireSharedConfig(classpath: Iterable<java.io.File>) {
-    classpath.map { it.resolve("kotest.properties") }.firstOrNull { it.isFile && CONFIG_PROPERTY in it.readText() }?.let {
-        throw GradleException("Remove $CONFIG_PROPERTY from $it or set sharedKotestConfigEnabled to false.")
+private fun requireSharedConfig(classpath: Iterable<File>) {
+    URLClassLoader(classpath.map { it.toURI().toURL() }.toTypedArray(), null).use { loader ->
+        val properties = Properties()
+        loader.getResourceAsStream("kotest.properties")?.use(properties::load)
+        if (properties.containsKey(CONFIG_PROPERTY)) {
+            val source = loader.getResource("kotest.properties")
+            throw GradleException("Remove $CONFIG_PROPERTY from $source or set sharedKotestConfigEnabled to false.")
+        }
     }
 }
 

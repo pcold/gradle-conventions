@@ -12,6 +12,7 @@ import org.junit.jupiter.api.io.TempDir
 import java.io.DataInputStream
 import java.nio.file.Path
 import java.util.jar.JarFile
+import kotlin.io.path.appendText
 import kotlin.io.path.createDirectories
 import kotlin.io.path.deleteExisting
 import kotlin.io.path.writeText
@@ -58,6 +59,21 @@ class TestingPluginTest {
         assertEquals(setOf("SampleA"), order(oneSpec).map { it.substringBefore(' ') }.toSet())
         val oneTest = build("test", "-Dkotest.filter.tests=case 3")
         assertEquals(specs.map { "$it 3" }.toSet(), order(oneTest).toSet())
+    }
+
+    @Test
+    fun keepsOrderThatSpecsDeclare() {
+        writeModule()
+        write("src/test/kotlin/OrderedSpecs.kt", orderedSpecs)
+        val runs = listOf("42", "7").map { build("test", "-PtestForks=1", environment = mapOf("KOTEST_ORDER_SEED" to it)) }
+        fun tests(result: BuildResult, name: String) = order(result).filter { it.startsWith("$name ") }
+        runs.forEach { result ->
+            listOf("Property", "Function").forEach { name ->
+                assertEquals((1..TESTS).map { "$name $it" }, tests(result, name), result.output)
+            }
+        }
+        assertEquals(TESTS, tests(runs[0], "Annotation").size, runs[0].output)
+        assertEquals(tests(runs[0], "Annotation"), tests(runs[1], "Annotation"))
     }
 
     @Test
@@ -113,8 +129,20 @@ class TestingPluginTest {
         writeModule("testConventions { sharedKotestConfigEnabled = false }")
         assertFalse(build("test").output.contains("KOTEST_ORDER_SEED"))
 
-        writeModule()
+        writeModule("dependencies { testImplementation(project(\":support\")) }")
         projectDir.resolve("src/test/kotlin/OtherConfig.kt").deleteExisting()
+        projectDir.resolve("settings.gradle.kts").appendText("include(\"support\")\n")
+        val support = "plugins { id(\"conventions.kotlin-jvm\") }\nkotlinJvm { javaVersion = 21 }\n"
+        write("support/build.gradle.kts", support + "dependencies { api(conventions.kotest.runner.junit5) }\n")
+        val base = "abstract class BaseConfig : io.kotest.core.config.AbstractProjectConfig()"
+        write("support/src/main/kotlin/SupportConfig.kt", "package support\n$base\nclass SupportConfig : BaseConfig()\n")
+        assertFails("The shared Kotest configuration is enabled, so remove [support.SupportConfig]", "test")
+        write("support/src/main/resources/kotest.properties", "kotest.framework.config.fqn=support.SupportConfig\n")
+        assertFails("support.jar!/kotest.properties or set sharedKotestConfigEnabled to false.", "test")
+
+        writeModule()
+        write("src/test/resources/kotest.properties", "#kotest.framework.config.fqn=sample.OtherConfig\n")
+        build("test")
         write("src/test/resources/kotest.properties", "kotest.framework.config.fqn=sample.OtherConfig\n")
         assertFails("Remove kotest.framework.config.fqn from ", "test")
 
@@ -302,6 +330,32 @@ class TestingPluginTest {
             "GITHUB_ACTIONS", "KOTEST_ORDER_SEED", "TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX",
             "DOCKER_HOST", "DOCKER_API_VERSION", "TESTCONTAINERS_RYUK_DISABLED",
         )
+        val orderedSpecs = """
+            package sample
+            import io.kotest.core.spec.style.AnnotationSpec
+            import io.kotest.core.spec.style.FunSpec
+            import io.kotest.core.test.TestCaseOrder
+            private fun ran(name: String, number: Int) = println("ran ${'$'}name ${'$'}number worker")
+            class PropertyOrder : FunSpec({
+                testOrder = TestCaseOrder.Sequential
+                (1..$TESTS).forEach { test("case ${'$'}it") { ran("Property", it) } }
+            })
+            class FunctionOrder : FunSpec({
+                (1..$TESTS).forEach { test("case ${'$'}it") { ran("Function", it) } }
+            }) {
+                override fun testCaseOrder() = TestCaseOrder.Sequential
+            }
+            class AnnotationOrder : AnnotationSpec() {
+                @Test fun zulu() = ran("Annotation", 1)
+                @Test fun alpha() = ran("Annotation", 2)
+                @Test fun yankee() = ran("Annotation", 3)
+                @Test fun bravo() = ran("Annotation", 4)
+                @Test fun xray() = ran("Annotation", 5)
+                @Test fun charlie() = ran("Annotation", 6)
+                @Test fun whiskey() = ran("Annotation", 7)
+                @Test fun delta() = ran("Annotation", 8)
+            }
+        """
         val afterEverything = """
             package sample
             import io.kotest.core.listeners.AfterProjectListener
