@@ -28,8 +28,10 @@ class SharedDetektRulesTest {
     @Test
     fun passesCompliantCode() {
         write("src/test/kotlin/sample/TestOnly.kt", testOnly)
+        val fixtures = "package sample\n\nclass Fixtures {\n    fun head(values: List<Int>): Int = values.first()\n}\n"
+        write("src/testFixtures/kotlin/sample/Fixtures.kt", fixtures)
         val result = runner("detekt").build()
-        listOf(":detektMain", ":detektTest").forEach { assertEquals(TaskOutcome.SUCCESS, result.task(it)!!.outcome, result.output) }
+        listOf(":detektMain", ":detektTest", ":detektTestFixtures").forEach { assertEquals(TaskOutcome.SUCCESS, result.task(it)!!.outcome, result.output) }
         assertTrue(runner("detekt").build().output.contains("Configuration cache entry reused."))
     }
 
@@ -110,13 +112,11 @@ class SharedDetektRulesTest {
         Regex("\\.kt:\\d+:\\d+ .* \\[([\\w/]+)]").findAll(output).map { it.groupValues[1] }.toSet()
 
     private fun writeForbiddenImports() {
-        val stubs = forbiddenImports.map { it.second }.filter { it.endsWith(".Stub") }
-        stubs.forEach {
-            val type = it.removeSuffix(".Stub")
-            write("src/main/java/${type.replace('.', '/')}/Stub.java", "package $type;\n\npublic class Stub {}\n")
+        forbiddenImports.map { it.second }.filterNot { it.startsWith("java.") || it.endsWith("Assertions.check") }.forEach {
+            val name = it.substringAfterLast('.')
+            val source = "package ${it.substringBeforeLast('.')};\n\npublic class $name {\n    public static void check() {}\n}\n"
+            write("src/main/java/${it.replace('.', '/')}.java", source)
         }
-        val assertions = "package org.junit.jupiter.api;\n\npublic class Assertions {\n    public static void fail() {}\n}\n"
-        write("src/main/java/org/junit/jupiter/api/Assertions.java", assertions)
         val imports = forbiddenImports.withIndex().joinToString("\n") { (index, entry) -> "import ${entry.second} as Name$index" }
         write("src/main/kotlin/sample/Imports.kt", "package sample\n\n$imports\n\nclass Imports\n")
     }
@@ -151,9 +151,12 @@ class SharedDetektRulesTest {
 
             dependencies {
                 implementation(conventions.jooq)
+                implementation(conventions.jooq.kotlin.coroutines)
                 implementation(conventions.kotest.assertions.core)
                 implementation(conventions.kotlinx.coroutines.core)
             }
+
+            sourceSets.create("testFixtures")
 
             kotlinLint { $lint }
             """.trimIndent(),
@@ -198,9 +201,14 @@ class SharedDetektRulesTest {
             "inject" to "com.google.inject.Stub",
             "inject" to "javax.inject.Stub",
             "inject" to "jakarta.inject.Stub",
-            "assertions" to "org.junit.jupiter.api.Assertions.fail",
+            "assertions" to "org.junit.jupiter.api.Assertions",
+            "assertions" to "org.junit.jupiter.api.Assertions.check",
+            "assertions" to "org.junit.jupiter.api.assertThrows",
+            "assertions" to "org.junit.jupiter.api.fail",
+            "assertions" to "org.junit.Assert",
             "assertions" to "kotlin.test.Stub",
             "assertions" to "org.assertj.core.api.Stub",
+            "assertions" to "org.hamcrest.Stub",
             "reflection" to "kotlin.reflect.full.Stub",
             "reflection" to "kotlin.reflect.jvm.Stub",
             "reflection" to "java.lang.reflect.Method",
@@ -231,6 +239,7 @@ class SharedDetektRulesTest {
             "jooq" to "org.jooq.DSLContext.transactionPublisher",
             "jooq" to "org.jooq.DSLContext.startTransaction",
             "jooq" to "org.jooq.impl.DSL.startTransaction",
+            "jooq" to "org.jooq.kotlin.coroutines.transactionCoroutine",
         )
 
         val compliant =
@@ -314,6 +323,7 @@ class SharedDetektRulesTest {
             import org.jooq.Publisher
             import org.jooq.RowCountQuery
             import org.jooq.impl.DSL
+            import org.jooq.kotlin.coroutines.transactionCoroutine
             import java.util.concurrent.CompletionStage
 
             class Transactions(private val dsl: DSLContext) {
@@ -326,6 +336,8 @@ class SharedDetektRulesTest {
                 fun resultAsync(): CompletionStage<Int> = dsl.transactionResultAsync { _ -> 1 }
 
                 fun publish(publisher: Publisher<Int>): Publisher<Int> = dsl.transactionPublisher { _ -> publisher }
+
+                suspend fun suspending(): Int = dsl.transactionCoroutine { _ -> 1 }
 
                 fun start(): List<RowCountQuery> = listOf(dsl.startTransaction(), DSL.startTransaction())
             }

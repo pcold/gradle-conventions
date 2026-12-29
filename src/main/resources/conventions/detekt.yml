@@ -10,7 +10,7 @@ libraries:
     active: false
   LibraryCodeMustSpecifyReturnType:
     active: true
-    excludes: &tests ['**/test/**', '**/*Test/**']
+    excludes: &tests ['**/test/**', '**/*Test/**', '**/testFixtures/**']
   LibraryEntitiesShouldNotBePublic:
     active: false
 
@@ -116,9 +116,13 @@ style:
   ForbiddenImport/assertions:
     active: true
     forbiddenImports:
-      - { value: org.junit.jupiter.api.Assertions.**, reason: &kotest Use Kotest assertions. }
+      - { value: org.junit.jupiter.api.Assertions*, reason: &kotest Use Kotest assertions. }
+      - { value: org.junit.jupiter.api.assert*, reason: *kotest }
+      - { value: org.junit.jupiter.api.fail*, reason: *kotest }
+      - { value: org.junit.Assert*, reason: *kotest }
       - { value: kotlin.test.**, reason: *kotest }
       - { value: org.assertj.**, reason: *kotest }
+      - { value: org.hamcrest.**, reason: *kotest }
   ForbiddenImport/reflection:
     active: true
     excludes: *tests
@@ -144,7 +148,7 @@ style:
     active: true
     excludes: *tests
     methods:
-      - { value: kotlinx.coroutines.runBlocking, reason: Call it only in a main function or a test. }
+      - { value: kotlinx.coroutines.runBlocking, reason: Use a suspend function. Suppress this rule in a main function. }
   ForbiddenMethodCall/runCatching:
     active: true
     excludes: *tests
@@ -175,3 +179,4 @@ style:
       - { value: org.jooq.DSLContext.transactionPublisher, reason: *transaction }
       - { value: org.jooq.DSLContext.startTransaction, reason: *transaction }
       - { value: org.jooq.impl.DSL.startTransaction, reason: *transaction }
+      - { value: org.jooq.kotlin.coroutines.transactionCoroutine, reason: *transaction }
