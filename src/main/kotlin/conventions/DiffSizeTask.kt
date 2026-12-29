@@ -9,6 +9,7 @@ import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.TaskAction
+import java.nio.file.FileSystems
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -29,9 +30,20 @@ abstract class DiffSizeTask : DefaultTask() {
 
     @TaskAction
     fun checkSize() {
-        val root = Git.repositoryRoot(projectDirectory.get().asFile, "diff-size")
+        val top = Git.run(projectDirectory.get().asFile, "rev-parse", "--show-toplevel")
+        if (top.code != 0 || top.output.isBlank()) {
+            throw GradleException("diff-size requires a git repository.")
+        }
+        val root = java.io.File(top.output.trim())
         val ref = baseRef.get()
-        val counted = count(root.toPath(), Git.mergeBase(root, ref, "diff-size"))
+        if (Git.run(root, "rev-parse", "--verify", "--quiet", ref).code != 0) {
+            throw GradleException("diff-size cannot resolve base ref '$ref'. Fetch the default branch; a shallow clone may omit it.")
+        }
+        val mergeBase = Git.run(root, "merge-base", "HEAD", ref)
+        if (mergeBase.code != 0 || mergeBase.output.isBlank()) {
+            throw GradleException("diff-size cannot find the merge base with '$ref'. Fetch the default branch; a shallow clone may omit it.")
+        }
+        val counted = count(root.toPath(), mergeBase.output.trim())
         logger.lifecycle("diff-size: $counted non-test lines changed against $ref")
         val excepted = exceptionFile.orNull?.asFile?.exists() == true ||
             (exceptionEnvironment.get().isNotBlank() && exceptionEnvironmentValue.get().isNotBlank())
@@ -87,8 +99,14 @@ abstract class DiffSizeTask : DefaultTask() {
         if (first == ".gradle" || first == ".kotlin" || first == "build" || normalized == hook) {
             return true
         }
-        return Globs.matchesAny(normalized, testGlobs.get())
+        val candidate = Path.of(normalized)
+        return testGlobs.get().any { glob ->
+            matches(candidate, glob) || (glob.startsWith("**/") && matches(candidate, glob.removePrefix("**/")))
+        }
     }
+
+    private fun matches(path: Path, glob: String): Boolean =
+        FileSystems.getDefault().getPathMatcher("glob:$glob").matches(path)
 
     private fun lineCount(path: Path): Int {
         if (!Files.isRegularFile(path)) return 0

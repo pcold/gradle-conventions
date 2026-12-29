@@ -10,6 +10,7 @@ git clone --branch 0.1.0 https://github.com/pcold/gradle-conventions.git ../grad
 conventions.version=0.1.0
 daemonHeapFloor=2g
 org.gradle.jvmargs=-Xmx2g
+toolchainResolver.version=1.0.0
 ```
 
 `settings.gradle.kts`:
@@ -17,11 +18,14 @@ org.gradle.jvmargs=-Xmx2g
 ```kotlin
 pluginManagement {
     includeBuild("../gradle-conventions")
+    plugins {
+        id("org.gradle.toolchains.foojay-resolver-convention") version providers.gradleProperty("toolchainResolver.version").get()
+    }
 }
 
 plugins {
     id("conventions.settings")
-    id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
+    id("org.gradle.toolchains.foojay-resolver-convention")
 }
 ```
 
@@ -59,13 +63,12 @@ The plugin adds `checkDaemonHeap` to `check`. It fails when the root `gradle.pro
 
 `serialization()` needs `alias(conventions.plugins.kotlin.serialization) apply false` in the `plugins` block.
 
-Apply `conventions.version-literals` to the root project to fail `check` on dependency and plugin versions written in tracked build scripts, including versions interpolated from anything but a catalog. The pinned version of these conventions is allowed. For these conventions only, an interpolated version is also allowed, whatever the variable holds.
-
-A settings script cannot use a catalog in its `plugins` block. When you apply this check, move a plugin version from there to `gradle.properties` and read it with `providers.gradleProperty("name").get()` in the `plugins` block of `pluginManagement`.
+Apply `conventions.version-literals` to the root project to fail `check` on dependency and plugin versions in tracked Gradle scripts. A version passes only when it is read directly from a version catalog. A plugin version may also come from `providers.gradleProperty("name").get()`, because a settings script cannot use a catalog in its `plugins` block. Anything else fails, including variables and `ext` maps. For these conventions only, the pinned version and any variable are allowed too.
 
 The `versionLiterals` extension configures the check:
 
-- `includePatterns` and `excludePatterns` are globs relative to the git repository root. By default every `.gradle` and `.gradle.kts` file is scanned.
+- `includePatterns` and `excludePatterns` are git glob patterns relative to the repository root. By default every `.gradle` and `.gradle.kts` file is scanned.
 - `allowlistFile` defaults to `version-literal-allowlist.txt`. Each line is `path:literal` as printed in the failure, once per occurrence. Lines that start with `#` are ignored.
 - `baseRef` defaults to `origin/main`. The allowlist may only shrink relative to the merge base with it. A new allowlist may list only literals that the merge base already contains.
+- `catalogNames` adds catalogs that only an included build declares. The root project's catalogs are always known.
 - `sharedVersion` defaults to the `conventions.version` property, or to the applied release without one. Read it from any other property with `providers.gradleProperty`.

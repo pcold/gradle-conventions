@@ -1,6 +1,7 @@
 package conventions
 
 import org.gradle.api.Project
+import org.gradle.api.artifacts.VersionCatalogsExtension
 
 class VersionLiteralsPlugin : ConventionPlugin() {
     override fun applyConvention(project: Project) {
@@ -20,6 +21,8 @@ class VersionLiteralsPlugin : ConventionPlugin() {
             excludePatterns.set(extension.excludePatterns)
             allowlistFile.set(extension.allowlistFile)
             baseRef.set(extension.baseRef)
+            catalogNames.addAll(extension.catalogNames)
+            catalogNames.addAll(project.extensions.findByType(VersionCatalogsExtension::class.java)?.catalogNames.orEmpty())
             sharedVersions.add(extension.sharedVersion)
             sharedVersions.add(SharedCatalog.pluginVersion)
             projectDirectory.set(project.layout.projectDirectory)
