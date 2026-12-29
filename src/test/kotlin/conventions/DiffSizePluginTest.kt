@@ -134,10 +134,98 @@ class DiffSizePluginTest {
             }
             """.trimIndent() + "\n",
         )
-        val environment = HashMap(System.getenv())
+        val environment = isolatedEnvironment()
         environment["SIZE_EXCEPTION"] = "1"
         val result = runner("check").withEnvironment(environment).build()
         assertEquals(TaskOutcome.SUCCESS, result.task(":diffSize")!!.outcome)
+    }
+
+    @Test
+    fun productionCodeInATestPackageCounts() {
+        writeLines("src/main/kotlin/com/example/test/Runner.kt", 401)
+        val result = runner("check").buildAndFail()
+        assertTrue(result.output.contains("401 non-test lines changed"))
+        assertTrue(result.output.contains("over the cap of 400"))
+    }
+
+    @Test
+    fun pureRenameCountsZero() {
+        writeLines("src/main/App.kt", 201)
+        git("add", "src/main/App.kt")
+        git("commit", "-m", "source")
+        git("checkout", "-b", "work")
+        git("mv", "src/main/App.kt", "src/main/Renamed.kt")
+        git("commit", "-m", "rename")
+        val result = runner("check").build()
+        assertEquals(TaskOutcome.SUCCESS, result.task(":diffSize")!!.outcome)
+        assertTrue(result.output.contains("0 non-test lines changed"))
+    }
+
+    @Test
+    fun autocrlfWarningDoesNotBreakCounting() {
+        writeLines("src/main/App.kt", 2)
+        git("add", "src/main/App.kt")
+        git("commit", "-m", "source")
+        git("checkout", "-b", "work")
+        git("config", "core.autocrlf", "true")
+        writeLines("src/main/App.kt", 3)
+        val result = runner("check").build()
+        assertEquals(TaskOutcome.SUCCESS, result.task(":diffSize")!!.outcome)
+        assertTrue(result.output.contains("1 non-test lines changed"))
+    }
+
+    @Test
+    fun subprojectHookUsesTheRootWrapper() {
+        projectDir.resolve("settings.gradle.kts").writeText("rootProject.name = \"sample\"\ninclude(\"app\")\n")
+        projectDir.resolve("build.gradle.kts").writeText("\n")
+        projectDir.resolve("app").createDirectories().resolve("build.gradle.kts").writeText(
+            """
+            plugins {
+                id("conventions.diff-size")
+            }
+            diffSize {
+                baseRef.set("main")
+            }
+            """.trimIndent() + "\n",
+        )
+        val result = runner(":app:installGitHooks").build()
+        assertEquals(TaskOutcome.SUCCESS, result.task(":app:installGitHooks")!!.outcome)
+        val hook = projectDir.resolve(".githooks/pre-push").readText()
+        assertTrue(hook.contains("./gradlew -p app check"))
+        assertFalse(hook.contains("cd \"\$root/app\""))
+    }
+
+    @Test
+    fun customGitHooksAreLeftAlone() {
+        val custom = projectDir.resolve(".git/hooks/pre-commit")
+        custom.writeText("#!/bin/sh\nexit 0\n")
+        custom.toFile().setExecutable(true, false)
+        val result = runner("installGitHooks").build()
+        assertEquals(TaskOutcome.SUCCESS, result.task(":installGitHooks")!!.outcome)
+        val hooksPath = gitOutputAllowFailure("config", "--local", "--get", "core.hooksPath")
+        assertEquals("", hooksPath.trim())
+        assertTrue(custom.readText().contains("exit 0"))
+    }
+
+    @Test
+    fun existingHooksPathIsLeftAlone() {
+        git("config", "--local", "core.hooksPath", "custom-hooks")
+        val result = runner("installGitHooks").build()
+        assertEquals(TaskOutcome.SUCCESS, result.task(":installGitHooks")!!.outcome)
+        assertEquals("custom-hooks", gitOutput("config", "--local", "--get", "core.hooksPath").trim())
+    }
+
+    @Test
+    fun existingPrePushIsLeftAlone() {
+        val hook = projectDir.resolve(".githooks/pre-push")
+        hook.parent.createDirectories()
+        hook.writeText("#!/bin/sh\necho custom\n")
+        hook.toFile().setExecutable(true, false)
+        val before = hook.readBytes()
+        val result = runner("installGitHooks").build()
+        assertEquals(TaskOutcome.SUCCESS, result.task(":installGitHooks")!!.outcome)
+        assertTrue(before.contentEquals(hook.readBytes()))
+        assertTrue(hook.readText().contains("echo custom"))
     }
 
     @Test
@@ -179,6 +267,7 @@ class DiffSizePluginTest {
         val result = GradleRunner.create()
             .withProjectDir(nongitDir.toFile())
             .withPluginClasspath()
+            .withEnvironment(isolatedEnvironment())
             .withArguments("diffSize")
             .buildAndFail()
         assertTrue(result.output.contains("diff-size requires a git repository."))
@@ -206,6 +295,7 @@ class DiffSizePluginTest {
         val result = GradleRunner.create()
             .withProjectDir(shallow.toFile())
             .withPluginClasspath()
+            .withEnvironment(isolatedEnvironment())
             .withArguments("diffSize")
             .buildAndFail()
         assertTrue(
@@ -223,10 +313,42 @@ class DiffSizePluginTest {
         GradleRunner.create()
             .withProjectDir(projectDir.toFile())
             .withPluginClasspath()
+            .withEnvironment(isolatedEnvironment())
             .withArguments(*args)
+
+    private fun isolatedEnvironment(): HashMap<String, String> {
+        val emptyConfig = projectDir.resolve("empty-gitconfig")
+        if (!Files.exists(emptyConfig)) {
+            Files.createFile(emptyConfig)
+        }
+        val environment = HashMap(System.getenv())
+        environment["GIT_CONFIG_GLOBAL"] = emptyConfig.toAbsolutePath().toString()
+        environment["GIT_CONFIG_NOSYSTEM"] = "1"
+        return environment
+    }
 
     private fun git(vararg args: String) {
         gitOutput(*args)
+    }
+
+    private fun gitOutputAllowFailure(vararg args: String): String {
+        val emptyConfig = projectDir.resolve("empty-gitconfig")
+        if (!Files.exists(emptyConfig)) {
+            Files.createFile(emptyConfig)
+        }
+        val process = ProcessBuilder(
+            listOf("git", "-c", "commit.gpgsign=false", "-c", "tag.gpgSign=false") + args,
+        )
+            .directory(projectDir.toFile())
+            .apply {
+                environment()["GIT_CONFIG_GLOBAL"] = emptyConfig.toAbsolutePath().toString()
+                environment()["GIT_CONFIG_NOSYSTEM"] = "1"
+            }
+            .start()
+        val output = process.inputStream.bufferedReader().readText()
+        process.errorStream.bufferedReader().readText()
+        process.waitFor()
+        return output
     }
 
     private fun gitOutput(vararg args: String): String {

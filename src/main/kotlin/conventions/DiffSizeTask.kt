@@ -63,15 +63,27 @@ abstract class DiffSizeTask : DefaultTask() {
 
     private fun count(root: Path, mergeBase: String): Int {
         var total = 0
-        Git.require(root.toFile(), "diff", "--numstat", "-z", "--no-renames", mergeBase)
-            .split('\u0000')
-            .filter { it.isNotBlank() }
-            .forEach { record ->
-                val parts = record.split('\t', limit = 3)
-                if (parts.size == 3 && parts[0] != "-" && parts[1] != "-" && !ignored(parts[2])) {
-                    total += parts[0].toInt() + parts[1].toInt()
-                }
+        val fields = Git.require(root.toFile(), "diff", "--numstat", "-z", "-M", mergeBase).split('\u0000')
+        var index = 0
+        while (index < fields.size) {
+            val record = fields[index]
+            if (record.isBlank()) {
+                index++
+                continue
             }
+            val parts = record.split('\t', limit = 3)
+            val path = if (parts.size == 3 && parts[2].isEmpty()) {
+                val renamed = fields.getOrElse(index + 2) { "" }
+                index += 3
+                renamed
+            } else {
+                index++
+                parts.getOrElse(2) { "" }
+            }
+            if (parts.size == 3 && parts[0] != "-" && parts[1] != "-" && path.isNotEmpty() && !ignored(path)) {
+                total += parts[0].toInt() + parts[1].toInt()
+            }
+        }
         Git.require(root.toFile(), "ls-files", "--others", "--exclude-standard", "-z").split('\u0000').filter { it.isNotBlank() }.forEach { path ->
             if (!ignored(path)) {
                 total += lineCount(root.resolve(path))

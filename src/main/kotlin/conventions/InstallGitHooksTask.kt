@@ -10,7 +10,8 @@ import java.io.File
 import java.nio.file.Files
 
 abstract class InstallGitHooksTask : DefaultTask() {
-    @get:Internal abstract val projectDirectory: DirectoryProperty
+    @get:Internal abstract val rootDirectory: DirectoryProperty
+    @get:Input abstract val projectPath: Property<String>
     @get:Input abstract val hooksDirectory: Property<String>
 
     init {
@@ -19,14 +20,14 @@ abstract class InstallGitHooksTask : DefaultTask() {
 
     @TaskAction
     fun install() {
-        val start = projectDirectory.get().asFile
+        val start = rootDirectory.get().asFile
         val top = Git.run(start, "rev-parse", "--show-toplevel")
         if (top.code != 0 || top.output.isBlank()) return
         val root = File(top.output.trim())
         val relative = hooksDirectory.get()
         val hook = root.toPath().resolve(relative).resolve("pre-push")
         val prefix = Git.run(start, "rev-parse", "--show-prefix").output.trim().trimEnd('/')
-        val desired = hookScript(prefix)
+        val desired = hookScript(prefix, projectPath.get())
         Files.createDirectories(hook.parent)
         if (!Files.isRegularFile(hook)) {
             Files.write(hook, desired)
@@ -50,13 +51,14 @@ abstract class InstallGitHooksTask : DefaultTask() {
         Git.require(root, "config", "--local", "core.hooksPath", relative)
     }
 
-    private fun hookScript(prefix: String): ByteArray {
-        val target = if (prefix.isEmpty()) "\$root" else "\$root/$prefix"
+    private fun hookScript(prefix: String, projectPath: String): ByteArray {
+        val wrapper = if (prefix.isEmpty()) "\$root" else "\$root/$prefix"
+        val gradle = if (projectPath.isEmpty()) "./gradlew check" else "./gradlew -p $projectPath check"
         return """
             |#!/bin/sh
             |root=${'$'}(git rev-parse --show-toplevel) || exit 1
-            |cd "$target" || exit 1
-            |exec ./gradlew check
+            |cd "$wrapper" || exit 1
+            |exec $gradle
             |
         """.trimMargin().toByteArray()
     }

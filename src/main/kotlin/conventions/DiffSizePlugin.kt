@@ -1,15 +1,14 @@
 package conventions
 
-import org.gradle.api.Plugin
 import org.gradle.api.Project
 
-class DiffSizePlugin : Plugin<Project> {
-    override fun apply(project: Project) {
+class DiffSizePlugin : ConventionPlugin() {
+    override fun applyConvention(project: Project) {
         val extension = project.extensions.create("diffSize", DiffSizeExtension::class.java)
         extension.baseRef.convention("origin/main")
         extension.cap.convention(400)
         extension.planSize.convention(250)
-        extension.testGlobs.convention(listOf("**/src/test/**", "**/src/testFixtures/**", "**/test/**"))
+        extension.testGlobs.convention(listOf("**/src/test/**", "**/src/*Test/**", "**/src/testFixtures/**"))
         extension.hooksDirectory.convention(".githooks")
         project.pluginManager.apply("base")
         val diffSize = project.tasks.register("diffSize", DiffSizeTask::class.java) {
@@ -28,7 +27,8 @@ class DiffSizePlugin : Plugin<Project> {
             )
         }
         val installGitHooks = project.tasks.register("installGitHooks", InstallGitHooksTask::class.java) {
-            projectDirectory.set(project.layout.projectDirectory)
+            rootDirectory.set(project.rootProject.layout.projectDirectory)
+            projectPath.set(project.path.removePrefix(":").replace(':', '/'))
             hooksDirectory.set(extension.hooksDirectory)
         }
         project.tasks.named("check").configure { dependsOn(diffSize, installGitHooks) }
