@@ -1,0 +1,69 @@
+package conventions.rules
+
+import dev.detekt.api.Config
+import dev.detekt.api.Entity
+import dev.detekt.api.Finding
+import dev.detekt.api.Rule
+import dev.detekt.api.config
+import org.jetbrains.kotlin.lexer.KtTokens
+import org.jetbrains.kotlin.psi.KtBlockExpression
+import org.jetbrains.kotlin.psi.KtCallExpression
+import org.jetbrains.kotlin.psi.KtExpression
+import org.jetbrains.kotlin.psi.KtFile
+import org.jetbrains.kotlin.psi.KtIfExpression
+import org.jetbrains.kotlin.psi.KtNamedFunction
+import org.jetbrains.kotlin.psi.KtQualifiedExpression
+import org.jetbrains.kotlin.psi.psiUtil.collectDescendantsOfType
+
+class RouteDispatcherShape(config: Config) :
+    Rule(config, "Routing mounts route functions, and each of those has one line per verb.") {
+    private val routeFunctionSuffix: String by config("Routes")
+
+    override fun visitKtFile(file: KtFile) {
+        require(routeFunctionSuffix.isNotBlank()) { "RouteDispatcherShape needs a `routeFunctionSuffix` that is not blank." }
+        super.visitKtFile(file)
+    }
+
+    override fun visitCallExpression(expression: KtCallExpression) {
+        super.visitCallExpression(expression)
+        if (expression.calleeName() != "routing") return
+        val message = "`routing` holds only calls to route functions; move this into a `Route.xxx$routeFunctionSuffix()` function"
+        expression.lambdaStatements().flatMap { unmounted(it) }.forEach { report(Finding(Entity.from(it), message)) }
+    }
+
+    override fun visitNamedFunction(function: KtNamedFunction) {
+        super.visitNamedFunction(function)
+        if (function.receiverTypeReference?.text != "Route" || function.name?.endsWith(routeFunctionSuffix) != true) return
+        val handlers = function.containingKtFile.declarations.filterIsInstance<KtNamedFunction>()
+            .filter { it.hasModifier(KtTokens.PRIVATE_KEYWORD) && it.receiverTypeReference?.text == "RoutingContext" }
+            .mapNotNull { it.name }
+        function.collectDescendantsOfType<KtCallExpression> { it.calleeName() in verbs && it.lambdaArguments.isNotEmpty() }
+            .filterNot { call -> call.lambdaStatements().singleOrNull()?.calleeName() in handlers }
+            .forEach { call ->
+                val message = "the body of `${call.calleeName()}` must be one call to a private `RoutingContext` function in this file"
+                report(Finding(Entity.from(call), message))
+            }
+    }
+
+    private fun unmounted(statement: KtExpression): List<KtExpression> = when {
+        statement.mountedName()?.endsWith(routeFunctionSuffix) == true -> emptyList()
+        statement is KtCallExpression && statement.calleeName() == "route" -> statement.lambdaStatements().flatMap(::unmounted)
+        statement is KtIfExpression && statement.`else` == null -> statement.then?.let(::unmounted).orEmpty()
+        statement is KtBlockExpression -> statement.statements.flatMap(::unmounted)
+        else -> listOf(statement)
+    }
+}
+
+private val verbs = setOf("get", "post", "put", "patch", "delete", "head", "options")
+
+private fun KtExpression.calleeName(): String? = (this as? KtCallExpression)?.calleeExpression?.text
+
+private fun KtCallExpression.lambdaStatements(): List<KtExpression> =
+    lambdaArguments.firstOrNull()?.getLambdaExpression()?.bodyExpression?.statements.orEmpty()
+
+private fun KtExpression.mountedName(): String? =
+    if (this is KtQualifiedExpression && selectorExpression?.calleeName() == "invoke") {
+        receiverExpression.text.substringAfterLast('.')
+    } else {
+        calleeName()
+    }

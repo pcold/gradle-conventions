@@ -1,0 +1,90 @@
+package conventions.rules
+
+import dev.detekt.test.TestConfig
+import dev.detekt.test.lint
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Test
+
+class RouteDispatcherShapeTest {
+    @Test
+    fun acceptsMountsUnderPrefixesConditionsAndNullableValues() {
+        val body =
+            """
+            itemRoutes()
+            route("/api") {
+                orderRoutes(service)
+                if (enabled) { debugRoutes(service) }
+                if (enabled) debugRoutes(service)
+            }
+            support.debugRoutes?.invoke(this)
+            """.trimIndent()
+        assertEquals(emptyList<String>(), routing(body))
+    }
+
+    @Test
+    fun reportsAnythingElseInRouting() {
+        val expected = "`routing` holds only calls to route functions; move this into a `Route.xxxRoutes()` function"
+        listOf(
+            "get(\"/x\") { call.respond(1) }",
+            "route(\"/api\") { get(\"/x\") { list() } }",
+            "println(1)",
+            "if (enabled) debugRoutes() else otherRoutes()",
+        ).forEach { assertEquals(listOf(expected), routing(it), it) }
+    }
+
+    @Test
+    fun acceptsVerbsThatCallOnePrivateHandler() {
+        val body = "get(\"/items\") { list(service) }\nroute(\"/nested\") {\n    post { list(service) }\n}"
+        assertEquals(emptyList<String>(), messages("fun Route.itemRoutes(service: Service) {\n$body\n}\n$HANDLERS"))
+    }
+
+    @Test
+    fun reportsVerbsWithAnyOtherBody() {
+        listOf(
+            "call.respond(1)",
+            "list(service)\nlist(service)",
+            "",
+            "shared(service)",
+            "helper(service)",
+            "elsewhere(service)",
+        ).forEach {
+            val code = "fun Route.itemRoutes(service: Service) {\n    get(\"/items\") {\n$it\n    }\n}\n$HANDLERS"
+            assertEquals(listOf("the body of `get` must be one call to a private `RoutingContext` function in this file"), messages(code), it)
+        }
+    }
+
+    @Test
+    fun ignoresVerbsOutsideRouteFunctionsAndCallsWithoutLambda() {
+        listOf(
+            "fun Route.other() {\n    get(\"/x\") { call.respond(1) }\n}",
+            "fun itemRoutes() {\n    get(\"/x\") { call.respond(1) }\n}",
+            "fun Route.itemRoutes(cache: Map<Int, Int>) {\n    cache.get(1)\n}",
+        ).forEach { assertEquals(emptyList<String>(), messages(it), it) }
+    }
+
+    @Test
+    fun usesTheConfiguredSuffix() {
+        val suffix = "routeFunctionSuffix" to "Endpoints"
+        assertEquals(emptyList<String>(), routing("itemEndpoints()", suffix))
+        val expected = "`routing` holds only calls to route functions; move this into a `Route.xxxEndpoints()` function"
+        assertEquals(listOf(expected), routing("itemRoutes()", suffix))
+        assertEquals(1, messages("fun Route.itemEndpoints() {\n    get(\"/x\") { call.respond(1) }\n}", suffix).size)
+        val failure = assertThrows(IllegalArgumentException::class.java) { routing("", "routeFunctionSuffix" to " ") }
+        assertEquals("RouteDispatcherShape needs a `routeFunctionSuffix` that is not blank.", failure.message)
+    }
+
+    private fun routing(body: String, vararg options: Pair<String, Any>): List<String> =
+        messages("fun Application.module() {\n    routing {\n$body\n    }\n}", *options)
+
+    private fun messages(code: String, vararg options: Pair<String, Any>): List<String> =
+        RouteDispatcherShape(TestConfig(*options)).lint(code, compile = false).map { it.message }
+
+    private companion object {
+        const val HANDLERS = """
+            private suspend fun RoutingContext.list(service: Service) = Unit
+            internal suspend fun RoutingContext.shared(service: Service) = Unit
+            private fun helper(service: Service) = Unit
+        """
+    }
+}

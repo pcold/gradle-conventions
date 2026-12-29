@@ -1,5 +1,20 @@
 conventions:
   active: true
+  RouteDispatcherShape:
+    active: false
+    routeFunctionSuffix: 'Routes'
+  SealedResultError:
+    active: false
+    resultType: ''
+    resultTypes: []
+  SilentQueryParam:
+    active: false
+    queryParserFunction: ''
+    queryParserFunctions: []
+  TransactorInWithContext:
+    active: false
+    transactionType: ''
+    transactionTypes: []
 
 NoComments:
   active: false

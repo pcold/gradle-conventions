@@ -80,6 +80,34 @@ Apply `conventions.kotlin-lint` in each Kotlin module, next to the Kotlin plugin
 
 `detekt` runs one task per source set, such as `detektMain`. `detektBaseline` writes one baseline per source set, such as `detekt-baseline-main.xml`. A source set without its own file uses `baseline`. The build fails when a module changes `detekt.config` or `ktlint.additionalEditorconfig` directly, because that would drop the shared rules.
 
+These rules of the `conventions` rule set are off until a `detektConfig` file turns them on:
+
+| Rule | Reports | Options |
+| --- | --- | --- |
+| `RouteDispatcherShape` | in `routing { }`, anything but a call to a route function, directly or inside `route(...) { }` or an `if` without `else`; in a `Route.xxxRoutes()` function, a verb such as `get` whose lambda is not one call to a private `RoutingContext` function in the same file | `routeFunctionSuffix`: `"Routes"` |
+| `SealedResultError` | a result type whose last type argument, the error, is a class that is neither sealed nor a final subtype of a sealed type; a function that returns `kotlin.Result` | `resultType`, `resultTypes` |
+| `SilentQueryParam` | a call chained with `?.` on `queryParameters[...]` | `queryParserFunction`, `queryParserFunctions`: the functions that the message recommends |
+| `TransactorInWithContext` | a call to a member of the transaction type in the lambda of `kotlinx.coroutines.withContext` | `transactionType`, `transactionTypes` |
+
+The last three need the option with the singular name, and detekt fails without it. The plural option adds more names, for example from other modules. Every name must be fully qualified, and a type that a module cannot resolve matches nothing there. Exclude the file that defines a query parser yourself:
+
+```yaml
+conventions:
+  RouteDispatcherShape:
+    active: true
+  SealedResultError:
+    active: true
+    resultType: 'sample.result.Result'
+    resultTypes: ['sample.jobs.JobResult']
+  SilentQueryParam:
+    active: true
+    excludes: ['**/QueryParams.kt']
+    queryParserFunction: 'sample.http.optionalQueryParam'
+  TransactorInWithContext:
+    active: true
+    transactionType: 'sample.db.Transactor'
+```
+
 ktlint gets the shared formatting rules without an `.editorconfig` file. When an `.editorconfig` file sets one of them to another value, `checkEditorConfig` fails.
 
 Apply `conventions.testing` in each module with Kotest specs. It adds the `kotest` bundle to `testImplementation`, runs every `Test` task on the JUnit Platform with full exception logging, and passes `-Dkotest.filter.specs` and `-Dkotest.filter.tests` on to the tests. The `testConventions` extension belongs to that module only. Set it before anything creates the tasks, because a value cannot change once a task has read it.
