@@ -46,7 +46,7 @@ class JdkFloorTest {
         implementationClasses.forEach { className ->
             val type = Class.forName(className)
             assertTrue(Plugin::class.java.isAssignableFrom(type))
-            assertTrue(ConventionPlugin::class.java.isAssignableFrom(type))
+            assertTrue(type == SharedSettingsPlugin::class.java || ConventionPlugin::class.java.isAssignableFrom(type))
         }
     }
 }

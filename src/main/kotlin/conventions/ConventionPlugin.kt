@@ -7,6 +7,7 @@ abstract class ConventionPlugin : Plugin<Project> {
     final override fun apply(project: Project) {
         JdkFloor.requireAtLeast()
         VersionPin.requireMatchingTag(project)
+        SharedCatalog.requireMatchingVersion(project)
         applyConvention(project)
     }
 
