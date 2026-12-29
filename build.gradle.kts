@@ -107,6 +107,10 @@ gradlePlugin {
         id = "conventions.migrations"
         implementationClass = "conventions.MigrationsPlugin"
     }
+    plugins.register("diff-coverage") {
+        id = "conventions.diff-coverage"
+        implementationClass = "conventions.DiffCoveragePlugin"
+    }
 }
 
 dependencies {
