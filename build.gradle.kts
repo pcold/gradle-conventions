@@ -37,10 +37,17 @@ gradlePlugin {
         id = "conventions.build-id"
         implementationClass = "conventions.BuildIdPlugin"
     }
+    plugins.register("no-comments") {
+        id = "conventions.no-comments"
+        implementationClass = "conventions.NoCommentsPlugin"
+    }
 }
 
 dependencies {
+    compileOnly("dev.detekt:detekt-api:2.0.0-alpha.7")
     testImplementation("org.junit.jupiter:junit-jupiter:5.13.4")
+    testImplementation("dev.detekt:detekt-api:2.0.0-alpha.7")
+    testImplementation("dev.detekt:detekt-test:2.0.0-alpha.7")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
