@@ -92,7 +92,7 @@ class CoveragePluginTest {
         writeModule("a", "coverage { minLineCoverage = 90 }\n" + exclusions.joinToString("\n"))
         build(":a:check")
         val report = xmlReport("a").readText()
-        listOf("Marked", "Launch", "Bench", "Tables").forEach { assertFalse(report.contains("<class name=\"sample/$it"), report) }
+        listOf("Marked", "Launch", "bench/nested/Bench", "generated/Tables").forEach { assertFalse(report.contains("<class name=\"sample/$it"), report) }
     }
 
     @Test
