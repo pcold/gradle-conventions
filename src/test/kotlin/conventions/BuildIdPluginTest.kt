@@ -3,6 +3,7 @@ package conventions
 import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -29,6 +30,8 @@ class BuildIdPluginTest {
         Files.copy(first.resolve("libs/dep.jar"), second.resolve("libs").createDirectories().resolve("dep.jar"))
         first.resolve("extra.txt").writeText("shared\n")
         second.resolve("extra.txt").writeText("shared\n")
+        first.resolve("src/main/resources").createDirectories().resolve("app.properties").writeText("name=sample\n")
+        second.resolve("src/main/resources").createDirectories().resolve("app.properties").writeText("name=sample\n")
         first.resolve("build.gradle.kts").writeText(first.resolve("build.gradle.kts").readText() + additionalInputsBlock())
         second.resolve("build.gradle.kts").writeText(second.resolve("build.gradle.kts").readText() + additionalInputsBlock())
         val firstModified = Files.getLastModifiedTime(first.resolve("src/main/java/Sample.java"))
@@ -43,6 +46,10 @@ class BuildIdPluginTest {
         Files.setLastModifiedTime(
             second.resolve("extra.txt"),
             FileTime.fromMillis(firstModified.toMillis() + 180_000),
+        )
+        Files.setLastModifiedTime(
+            second.resolve("src/main/resources/app.properties"),
+            FileTime.fromMillis(firstModified.toMillis() + 240_000),
         )
         val firstId = buildAndReadId(first)
         val secondId = buildAndReadId(second)
@@ -71,6 +78,36 @@ class BuildIdPluginTest {
         writeDependencyJar(projectDir.resolve("libs/dep.jar"), "one")
         val before = buildAndReadId(projectDir)
         writeDependencyJar(projectDir.resolve("libs/dep.jar"), "two")
+        val after = buildAndReadId(projectDir)
+        assertNotEquals(before, after)
+    }
+
+    @Test
+    fun identifierChangesWhenARuntimeDependencyIsRenamed() {
+        val projectDir = writeProject(tempDir.resolve("dependency-rename"), withDependency = true)
+        writeDependencyJar(projectDir.resolve("libs/dep.jar"), "shared")
+        val before = buildAndReadId(projectDir)
+        Files.move(projectDir.resolve("libs/dep.jar"), projectDir.resolve("libs/dep-renamed.jar"))
+        projectDir.resolve("build.gradle.kts").writeText(
+            """
+            plugins {
+                java
+                id("conventions.build-id")
+            }
+            dependencies { implementation(files("libs/dep-renamed.jar")) }
+            """.trimIndent() + "\n",
+        )
+        val after = buildAndReadId(projectDir)
+        assertNotEquals(before, after)
+    }
+
+    @Test
+    fun identifierChangesWhenAResourceChanges() {
+        val projectDir = writeProject(tempDir.resolve("resource-change"))
+        val resources = projectDir.resolve("src/main/resources").createDirectories()
+        resources.resolve("app.properties").writeText("name=one\n")
+        val before = buildAndReadId(projectDir)
+        resources.resolve("app.properties").writeText("name=two\n")
         val after = buildAndReadId(projectDir)
         assertNotEquals(before, after)
     }
@@ -125,6 +162,51 @@ class BuildIdPluginTest {
                 assertEquals(id, reader.readText())
             }
         }
+    }
+
+    @Test
+    fun changingResourcePathDropsThePreviousGeneratedFile() {
+        val projectDir = writeProject(tempDir.resolve("resource-path-change"))
+        val first = runner(projectDir, "jar").build()
+        assertEquals(TaskOutcome.SUCCESS, first.task(":jar")!!.outcome)
+        projectDir.resolve("build.gradle.kts").writeText(
+            """
+            plugins {
+                java
+                id("conventions.build-id")
+            }
+            buildId {
+                resourcePath.set("meta/id.txt")
+            }
+            """.trimIndent() + "\n",
+        )
+        val second = runner(projectDir, "jar").build()
+        assertEquals(TaskOutcome.SUCCESS, second.task(":jar")!!.outcome)
+        val jar = Files.list(projectDir.resolve("build/libs")).use { paths ->
+            paths.filter { it.fileName.toString().endsWith(".jar") }.findFirst().orElseThrow()
+        }
+        JarFile(jar.toFile()).use { packed ->
+            assertTrue(packed.getJarEntry("meta/id.txt") != null)
+            assertFalse(packed.getJarEntry("build-id.txt") != null)
+        }
+    }
+
+    @Test
+    fun rejectsIdLengthOutsideBounds() {
+        val projectDir = writeProject(tempDir.resolve("id-length"))
+        projectDir.resolve("build.gradle.kts").writeText(
+            """
+            plugins {
+                java
+                id("conventions.build-id")
+            }
+            buildId {
+                idLength.set(0)
+            }
+            """.trimIndent() + "\n",
+        )
+        val result = runner(projectDir, "generateBuildId").buildAndFail()
+        assertTrue(result.output.contains("idLength must be between 1 and 64."))
     }
 
     @Test

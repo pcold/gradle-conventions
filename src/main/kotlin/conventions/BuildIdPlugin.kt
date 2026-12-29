@@ -19,22 +19,17 @@ class BuildIdPlugin : Plugin<Project> {
 
     private fun configure(project: Project, extension: BuildIdExtension) {
         val generated = project.layout.buildDirectory.dir("generated/build-id")
+        val main = project.extensions.getByType(SourceSetContainer::class.java).named("main")
         val generateBuildId = project.tasks.register("generateBuildId", GenerateBuildId::class.java)
         generateBuildId.configure {
             group = "build"
-            classes.from(
-                project.extensions.getByType(SourceSetContainer::class.java)
-                    .named("main")
-                    .map { sourceSet -> sourceSet.output.classesDirs },
-            )
+            classes.from(main.map { sourceSet -> sourceSet.output.classesDirs })
+            resources.from(main.map { sourceSet -> sourceSet.resources })
             runtimeDependencies.from(externalRuntimeDependencies(project))
             additionalInputs.from(extension.additionalInputs)
             idLength.set(extension.idLength)
-            outputFile.set(
-                extension.resourcePath.flatMap { path ->
-                    generated.map { directory -> directory.file(path) }
-                },
-            )
+            resourcePath.set(extension.resourcePath)
+            outputDirectory.set(generated)
         }
         project.tasks.named("processResources", ProcessResources::class.java).configure {
             dependsOn(generateBuildId)
