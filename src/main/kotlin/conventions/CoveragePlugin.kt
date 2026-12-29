@@ -27,13 +27,12 @@ class CoveragePlugin : ConventionPlugin() {
         settings.htmlReportEnabled.convention(false)
         val kover = project.extensions.getByName("kover")
         val generatedPackages = GeneratedPackages.of(project)
-        val reports = kover.property<Any>("reports")
-        val total = reports.property<Any>("total")
+        val report = kover.property<Any>("reports").property<Any>("total")
         val sources = kover.property<Any>("currentProject").property<Any>("sources")
         project.afterEvaluate {
             sources.property<SetProperty<String>>("excludedSourceSets").addAll(testSourceSets(this))
-            listOf(reports, total).forEach { excludeClasses(it, settings, generatedPackages) }
-            requireMinimum(this, total.property("verify"), settings)
+            excludeClasses(report, settings, generatedPackages)
+            requireMinimum(this, report.property("verify"), settings)
         }
         project.tasks.named("check") {
             dependsOn("koverXmlReport", "koverVerify")
@@ -48,8 +47,8 @@ class CoveragePlugin : ConventionPlugin() {
             .map { it.name }
     }
 
-    private fun excludeClasses(reports: Any, settings: CoverageExtension, generatedPackages: SetProperty<String>) {
-        val excludes = reports.property<Any>("filters").property<Any>("excludes")
+    private fun excludeClasses(report: Any, settings: CoverageExtension, generatedPackages: SetProperty<String>) {
+        val excludes = report.property<Any>("filters").property<Any>("excludes")
         listOf(settings.excludedPackages, generatedPackages).forEach { packages ->
             excludes.withGroovyBuilder { "packages"(packages) }
         }

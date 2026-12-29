@@ -107,7 +107,7 @@ Apply `conventions.coverage` in each Kotlin module, next to the Kotlin plugin an
 | --- | --- |
 | `minLineCoverage` | `85`; a whole number from 0 to 100 |
 | `excludedPackages` | empty; each package is excluded with its subpackages |
-| `excludedClasses`, `excludedAnnotations` | empty; fully qualified names, where `*` matches any characters |
+| `excludedClasses`, `excludedAnnotations` | empty; JVM class names, with `$` before the name of a nested class; `*` matches any characters, so `sample.Launcher*` also excludes the classes nested in `sample.Launcher` |
 | `htmlReportEnabled` | `false`; `true` adds the HTML report to `check` |
 
 The minimum and the exclusions still apply when the `kover` block of the module sets its own rules and filters, and a violation is always a failure, never a warning. Source sets that a `Test` task runs are not measured. Add other source sets that must not count, such as `testFixtures`, to `kover.currentProject.sources.excludedSourceSets`. A plugin that generates code excludes it from coverage with `GeneratedPackages.of(project).add("sample.generated")`, which needs `import conventions.GeneratedPackages`, whether or not the module applies `conventions.coverage`.

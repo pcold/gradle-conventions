@@ -74,13 +74,13 @@ class CoveragePluginTest {
 
     @Test
     fun excludesPackagesClassesAndAnnotations() {
-        write("a/src/main/kotlin/Marker.kt", "package sample\nannotation class Marker\n")
-        write("a/src/main/kotlin/Marked.kt", untested("sample", "Marked", "@Marker "))
-        write("a/src/main/kotlin/Launcher.kt", untested("sample", "Launcher"))
+        write("a/src/main/kotlin/Marker.kt", "package sample\ninterface Markers {\n    annotation class Marker\n}\n")
+        write("a/src/main/kotlin/Marked.kt", untested("sample", "Marked", "@Markers.Marker "))
+        write("a/src/main/kotlin/Launcher.kt", untested("sample", "Launcher") + "class Launchpad {\n    companion object { fun three(): Int = 3 }\n}\n")
         write("a/src/main/kotlin/Bench.kt", untested("sample.bench.nested", "Bench"))
         write("a/src/main/kotlin/Tables.kt", untested("sample.generated", "Tables"))
         val exclusions = listOf(
-            "coverage { excludedAnnotations.add(\"sample.Marker\") }",
+            "coverage { excludedAnnotations.add(\"sample.Markers\\\$Marker\") }",
             "coverage { excludedClasses.add(\"sample.Launch*\") }",
             "coverage { excludedPackages.add(\"sample.bench\") }",
             "GeneratedPackages.of(project).add(\"sample.generated\")",
@@ -92,7 +92,7 @@ class CoveragePluginTest {
         writeModule("a", "coverage { minLineCoverage = 90 }\n" + exclusions.joinToString("\n"))
         build(":a:check")
         val report = xmlReport("a").readText()
-        listOf("Marked", "Launcher", "Bench", "Tables").forEach { assertFalse(report.contains("/$it\""), report) }
+        listOf("Marked", "Launch", "Bench", "Tables").forEach { assertFalse(report.contains("<class name=\"sample/$it"), report) }
     }
 
     @Test
