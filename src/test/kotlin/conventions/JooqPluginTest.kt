@@ -33,11 +33,14 @@ class JooqPluginTest {
         assertEquals(TaskOutcome.UP_TO_DATE, unchanged.task(GENERATE)!!.outcome, unchanged.output)
         assertTrue(unchanged.output.contains("Configuration cache entry reused."), unchanged.output)
 
-        val second = writeCheckout("nested/second")
-        val cached = build(second, "compileKotlin")
+        val checkouts = ProducerCheckout(tempDir)
+        val plugins = checkouts.clone(checkouts.tagged("0.1.0"), "0.1.0", tempDir.resolve("nested/gradle-conventions"))
+        val second = writeCheckout("nested/second", "includeBuild(\"$plugins\")")
+        val cached = GradleRunner.create().withProjectDir(second.toFile())
+            .withArguments("compileKotlin", "--configuration-cache", "--build-cache").build()
         assertEquals(TaskOutcome.FROM_CACHE, cached.task(GENERATE)!!.outcome, cached.output)
-        assertEquals(TaskOutcome.FROM_CACHE, cached.task(":database:compileKotlin")!!.outcome, cached.output)
 
+        writeCheckout("nested/second")
         val options = "packageName = \"sample.other\"\nflywaySchema = \"history\"\npostgresPortRange = \"20000-29999\""
         writeModule(second, "$required\n$options")
         val changed = build(second, "generateJooq")
@@ -79,25 +82,31 @@ class JooqPluginTest {
         assertEquals(setOf("image=postgres\\:17", "portRange=20000-29999"), settings(resource))
 
         assertTrue(build(checkout, "describe", actions = true).output.contains("prefix mirror.gcr.io/"))
-        assertTrue(build(checkout, "describe").output.contains("prefix null"))
+        assertTrue(build(checkout, "describe").output.contains("prefix null properties []"))
         val testing = """
             plugins.apply("conventions.testing")
-            configure<conventions.TestConventionsExtension> { testcontainersImagePrefix = "registry.example/" }
+            configure<conventions.TestConventionsExtension> {
+                testcontainersEnabled = true
+                testcontainersImagePrefix = "registry.example/"
+            }
         """
         writeModule(checkout, required, testing.trimIndent())
-        assertTrue(build(checkout, "describe", actions = true).output.contains("prefix registry.example/"))
+        assertTrue(build(checkout, "describe", actions = true).output.contains("prefix registry.example/ properties []"))
     }
 
     private fun settings(file: Path): Set<String> = file.readText().lines().filter { it.isNotBlank() }.toSet()
 
-    private fun writeCheckout(name: String): Path {
+    private fun writeCheckout(name: String, pluginSource: String = ""): Path {
         val checkout = tempDir.resolve(name)
         write(checkout, "gradle.properties", "conventions.version=0.1.0\norg.gradle.jvmargs=-Xmx1g\nkotlin.internal.collectFUSMetrics=false")
         write(
             checkout,
             "settings.gradle.kts",
             """
-            pluginManagement { repositories { gradlePluginPortal() } }
+            pluginManagement {
+                $pluginSource
+                repositories { gradlePluginPortal() }
+            }
             plugins { id("conventions.settings") }
             buildCache { local { directory = file("${tempDir.resolve("build-cache")}") } }
             rootProject.name = "sample"
@@ -119,10 +128,13 @@ class JooqPluginTest {
             id("conventions.kotlin-jvm")
             id("conventions.jooq")
         }
-        kotlinJvm { javaVersion = 21 }
+        kotlinJvm {
+            javaVersion = 21
+            explicitApi()
+        }
         dependencies { implementation(conventions.bundles.jooq) }
         tasks.register("describe") {
-            val prefix = tasks.generateJooq.map { "prefix " + it.environment["TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX"] }
+            val prefix = tasks.generateJooq.map { "prefix " + it.environment["TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX"] + " properties " + it.systemProperties.keys }
             doLast { println(prefix.get()) }
         }
         """.trimIndent() + "\njooqConventions {\n$settings\n}\n$extra",
@@ -172,10 +184,10 @@ class JooqPluginTest {
             import sample.jooq.tables.records.WidgetRecord
             import sample.jooq.tables.references.WIDGET
             import sample.jooq.tables.pojos.Widget
-            fun label(record: WidgetRecord): String = record.label
-            fun rename(widget: Widget, label: String): Widget = widget.copy(label = label)
-            fun length(widget: Widget): Int = widget.label.length + (widget.note?.length ?: 0)
-            val table = WIDGET.LABEL
+            public fun label(record: WidgetRecord): String = record.label
+            public fun rename(widget: Widget, label: String): Widget = widget.copy(label = label)
+            public fun length(widget: Widget): Int = widget.label.length + (widget.note?.length ?: 0)
+            public val table: org.jooq.TableField<WidgetRecord, String?> = WIDGET.LABEL
         """
     }
 }

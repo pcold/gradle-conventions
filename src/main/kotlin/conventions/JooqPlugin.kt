@@ -6,6 +6,8 @@ import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.FileCollection
 import org.gradle.api.file.SourceDirectorySet
 import org.gradle.api.provider.Property
+import org.gradle.api.tasks.JavaExec
+import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.SourceSetContainer
 import org.gradle.api.tasks.TaskProvider
 import org.gradle.api.tasks.WriteProperties
@@ -32,19 +34,20 @@ class JooqPlugin : ConventionPlugin() {
         )
         (required.values + settings.flywaySchema + settings.postgresImage + settings.postgresPortRange)
             .forEach { it.finalizeValueOnRead() }
+        val generate = registerGenerator(project, settings)
         project.afterEvaluate {
             val missing = required.filterValues { !it.isPresent }.keys
             if (missing.isNotEmpty()) {
                 throw GradleException("Set ${missing.joinToString()} in the jooqConventions block of $displayName.")
             }
+            generate.configure { configureArguments(this, settings) }
         }
         val sourceSets = project.extensions.getByType(SourceSetContainer::class.java)
-        (sourceSets.getByName("main").extensions.getByName("kotlin") as SourceDirectorySet)
-            .srcDir(registerGenerator(project, settings).flatMap { it.outputDirectory })
+        (sourceSets.getByName("main").extensions.getByName("kotlin") as SourceDirectorySet).srcDir(generate)
         sourceSets.getByName("test").resources.srcDir(sharedPostgresSettings(project, settings))
     }
 
-    private fun registerGenerator(project: Project, settings: JooqConventionsExtension): TaskProvider<GenerateJooqTask> {
+    private fun registerGenerator(project: Project, settings: JooqConventionsExtension): TaskProvider<JavaExec> {
         val catalog = SharedCatalog.of(project)
         val generator = project.configurations.create("jooqGenerator") { isCanBeConsumed = false }
         val libraries = listOf("jooq-codegen", "flyway-core", "flyway-postgres", "postgres", "testcontainers-postgres", "logback-classic")
@@ -52,20 +55,27 @@ class JooqPlugin : ConventionPlugin() {
         project.dependencies.add(generator.name, "org.jetbrains.kotlin:kotlin-stdlib:${SharedCatalog.version(catalog, "kotlin")}")
         project.dependencies.add(generator.name, project.files(SharedCatalog.jooqGenerator))
         val containers = containerSettings(project)
-        return project.tasks.register("generateJooq", GenerateJooqTask::class.java) {
+        return project.tasks.register("generateJooq", JavaExec::class.java) {
             group = "build"
             description = "Generates jOOQ classes from the migrations in a temporary Postgres container."
             classpath = generator
             mainClass.set("conventions.jooq.JooqGeneratorKt")
-            migrationsDirectory.set(settings.migrationsDirectory)
-            schemaName.set(settings.schemaName)
-            flywaySchema.set(settings.flywaySchema)
-            packageName.set(settings.packageName)
-            postgresImage.set(settings.postgresImage)
-            postgresPortRange.set(settings.postgresPortRange)
-            outputDirectory.set(project.layout.buildDirectory.dir("generated/jooq"))
+            inputs.dir(settings.migrationsDirectory).withPropertyName("migrations").withPathSensitivity(PathSensitivity.RELATIVE)
+            outputs.dir(project.layout.buildDirectory.dir("generated/jooq")).withPropertyName("generatedClasses")
+            outputs.cacheIf { true }
             Testcontainers.configure(project, this, containers)
         }
+    }
+
+    private fun configureArguments(task: JavaExec, settings: JooqConventionsExtension) {
+        val layout = task.project.layout
+        val paths = listOf(settings.migrationsDirectory.get(), layout.buildDirectory.dir("generated/jooq").get())
+        val names = listOf(settings.schemaName, settings.flywaySchema, settings.packageName, settings.postgresImage)
+        task.setArgs(
+            paths.map { it.asFile.relativeTo(layout.projectDirectory.asFile).path } +
+                names.map { it.get() } + listOfNotNull(settings.postgresPortRange.orNull),
+        )
+        task.systemProperties = task.systemProperties - "api.version"
     }
 
     private fun containerSettings(project: Project): TestcontainersSettings {

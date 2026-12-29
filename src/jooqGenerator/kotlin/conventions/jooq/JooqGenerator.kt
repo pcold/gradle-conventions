@@ -8,6 +8,7 @@ import org.jooq.meta.jaxb.Generate
 import org.jooq.meta.jaxb.Generator
 import org.jooq.meta.jaxb.Jdbc
 import org.jooq.meta.jaxb.Target
+import org.jooq.meta.jaxb.VisibilityModifier
 import org.testcontainers.containers.wait.strategy.Wait
 import org.testcontainers.containers.wait.strategy.WaitAllStrategy
 import org.testcontainers.postgresql.PostgreSQLContainer
@@ -75,6 +76,7 @@ private fun configuration(postgres: PostgreSQLContainer, schema: String, package
                 )
                 .withGenerate(
                     Generate()
+                        .withVisibilityModifier(VisibilityModifier.PUBLIC)
                         .withPojos(true)
                         .withKotlinNotNullPojoAttributes(true)
                         .withKotlinNotNullRecordAttributes(true)
