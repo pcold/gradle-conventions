@@ -4,14 +4,14 @@ internal class VersionLiterals(
     private val source: String,
     private val kotlin: Boolean,
     private val sharedVersions: Set<String>,
-    catalogNames: Set<String>,
+    private val catalogNames: Set<String>,
 ) {
-    private val catalogs = catalogNames.toMutableSet()
-    private val found = mutableListOf<String>()
+    private val assignments = mutableMapOf<String, List<Node>>()
+    private val found = mutableListOf<IntRange>()
 
     fun find(): List<String> {
         statements(ScriptParser(source, kotlin).nodes()).forEach { inspect(it, emptySet(), null) }
-        return found
+        return found.map { source.substring(it).replace(Regex("""\s+"""), " ") }
     }
 
     private fun statements(nodes: List<Node>): List<List<Node>> {
@@ -33,33 +33,32 @@ internal class VersionLiterals(
             val following = nodes.subList(index + 1, nodes.size)
             val here = scope + before.filter { it.kind == Kind.WORD }.map { it.text }
             val start = nodes.first().range.first
-            if (node.isSymbol("=") && outer == null) assignCatalog(before, following)
+            if (outer == null && (node.isSymbol("=") || node.isWord("by"))) assign(before, following)
             val version = when (node.kind) {
                 Kind.WORD -> declaredVersion(node.text, before, following, here)
-                Kind.BLOCK -> if ("dependencies" in here) positionalVersion(before.lastOrNull(), node) else null
+                Kind.BLOCK -> if (node.text == "(" && "dependencies" in here) positionalVersion("${before.lastOrNull()?.text}(", node) else null
                 else -> null
             }
-            val fromProperty = "plugins" in here || "eachPlugin" in here
-            if (!version.isNullOrEmpty() && !isAllowed(version, fromProperty, shared.matches(firstText(nodes).orEmpty()))) {
+            if (!version.isNullOrEmpty() && !isAllowed(version, here, shared.matches(firstText(nodes).orEmpty()))) {
                 val call = listOf(following.firstOrNull(), node).firstOrNull { it.isBlock("(") }
-                report(outer ?: start..(call ?: version.last()).range.last)
+                found += outer ?: start..(call ?: version.last()).range.last
             }
+            val inner = here + "${before.lastOrNull()?.text}${if (node.kind == Kind.STRING) "(" else node.text}"
             when {
                 node.kind == Kind.STRING -> {
-                    inspectCoordinate(node, following, here)
+                    inspectCoordinate(node, following, inner)
                     node.children.forEach { inspect(it.children, here, outer ?: node.range) }
                 }
-                node.isBlock("{") -> statements(node.children).forEach { inspect(it, here, null) }
-                else -> inspect(node.children.filterNot { it.isSymbol("\n") }, here, outer ?: start..node.range.last)
+                node.isBlock("{") -> statements(node.children).forEach { inspect(it, inner, null) }
+                else -> inspect(node.children.filterNot { it.isSymbol("\n") }, inner, outer ?: start..node.range.last)
             }
         }
     }
 
-    private fun assignCatalog(before: List<Node>, value: List<Node>) {
+    private fun assign(before: List<Node>, value: List<Node>) {
         val name = before.takeWhile { !it.isSymbol(":") }.lastOrNull()
-        if (name?.kind != Kind.WORD || value.firstOrNull().isSymbol("=")) return
-        val generated = value.any { it.kind == Kind.WORD && it.text.startsWith("LibrariesFor") }
-        if (generated || afterCatalog(value)?.isEmpty() == true) catalogs += name.text else catalogs -= name.text
+        if (name?.kind != Kind.WORD || value.isEmpty() || value.first().isSymbol("=")) return
+        assignments[name.text] = assignments[name.text].orEmpty() + Node(Kind.BLOCK, "(", value.first().range, value)
     }
 
     private fun declaredVersion(name: String, before: List<Node>, following: List<Node>, scope: Set<String>): List<Node>? {
@@ -71,7 +70,7 @@ internal class VersionLiterals(
             first?.kind == Kind.STRING || first?.kind == Kind.WORD -> arguments(following.takeWhile { !it.isWord("apply") })
             else -> emptyList()
         }
-        val scopes = if (assigned) setOf("dependencies") else setOf("dependencies", "versionCatalogs", "plugins")
+        val scopes = if (assigned) setOf("dependencies") else setOf("dependencies", "versionCatalogs", "plugins{")
         val isMap = assigned && (before + following).let { all -> all.any { it.isWord("group") } && all.any { it.isWord("name") } }
         return arguments.lastOrNull()?.takeIf {
             when (name) {
@@ -84,30 +83,34 @@ internal class VersionLiterals(
         }
     }
 
-    private fun positionalVersion(callee: Node?, call: Node): List<Node>? {
-        val name = callee?.text.orEmpty()
+    private fun positionalVersion(callee: String, call: Node): List<Node>? {
         val arguments = arguments(call.children)
-        val version = arguments.getOrNull(if (name == "kotlin") 1 else 2) ?: return null
-        val isCoordinate = arguments.take(2).all { it[0].kind == Kind.STRING && moduleText.matches(it[0].text) } && name != "files" &&
-            !name.endsWith("Of", ignoreCase = true) && (version.first().kind != Kind.STRING || versionText.matches(version.first().text))
-        return version.takeIf { !it.getOrNull(1).isSymbol("=:") && (name == "kotlin" || isCoordinate) }
+        val version = arguments.getOrNull(if (callee == "kotlin(") 1 else 2) ?: return null
+        val coordinate = arguments.take(3).joinToString(":") { if (it[0].kind == Kind.STRING) it[0].text else "$" }
+        val matches = positional.matches(coordinate) && callee !in otherCalls && !callee.endsWith("Of(", ignoreCase = true)
+        return version.takeIf { !it.getOrNull(1).isSymbol("=:") && (callee == "kotlin(" || matches) }
     }
 
     private fun inspectCoordinate(string: Node, following: List<Node>, scope: Set<String>) {
-        val joined = if (following.firstOrNull().isSymbol("+")) following.takeWhile { !it.isSymbol(",") } else emptyList()
+        val joined = following.takeWhile { !it.isSymbol(",") }.takeIf { it.firstOrNull().isSymbol("+") }.orEmpty()
         val operands = split(joined, "+").filter { it.isNotEmpty() }
         val parts = string.children + operands.flatMap { operand ->
             val only = operand.singleOrNull()
             if (only?.kind == Kind.STRING) only.children else listOf(Node(Kind.BLOCK, "$", operand.first().range, operand))
         }
         var segments = split(parts, ":")
-        if (segments.size == 2 && "dependencies" in scope && segments[0].singleOrNull()?.kind == Kind.BLOCK) segments = listOf(segments[0]) + segments
-        if (segments.size < 3) return
+        val module = segments[0].singleOrNull()?.takeIf { it.kind == Kind.BLOCK }
+        val hasVersion = module?.children?.lastOrNull().isWord("module") || segments.last().firstOrNull()?.text.orEmpty().any { it.isDigit() }
+        if (segments.size == 2 && module != null && hasVersion) segments = listOf(segments[0]) + segments
+        if (segments.size < 3 || scope.any { it in otherCalls }) return
         val version = segments[2].takeWhile { it.text != "@" }
         val (group, name, text) = listOf(segments[0], segments[1], version).map { segment -> segment.joinToString("") { it.text } }
-        if (!groupText.matches(group) || !moduleText.matches(name) || !versionText.matches(text)) return
-        if (!isAllowed(listOf(Node(Kind.STRING, text, string.range, version)), false, shared.matches(group))) {
-            report(string.range.first..(operands.lastOrNull()?.last() ?: string).range.last)
+        val pattern = if (scope.any(dependencyScopes::contains)) declared else likely
+        val fields = listOf(segments[0], segments[1], version).map { it.singleOrNull()?.children.orEmpty().words() }
+        val owner = fields[0].dropLast(1).filterNot { it == "ext" || it == "extra" }
+        val isRendered = owner.isNotEmpty() && fields == listOf("group", "name", "version").map { owner + it }
+        if (pattern.matches("$group:$name:$text") && !isRendered && !isAllowed(listOf(Node(Kind.STRING, text, string.range, version)), scope, shared.matches(group))) {
+            found += string.range.first..(operands.lastOrNull()?.last() ?: string).range.last
         }
     }
 
@@ -121,46 +124,42 @@ internal class VersionLiterals(
 
     private fun arguments(nodes: List<Node>): List<List<Node>> = split(nodes, ",").filter { it.isNotEmpty() }
 
-    private fun isAllowed(value: List<Node>, fromProperty: Boolean, isShared: Boolean): Boolean {
-        val only = value.singleOrNull()
-        val inner = if (only?.kind == Kind.STRING) only.children.singleOrNull()?.takeIf { it.kind == Kind.BLOCK } else null
-        return when {
-            inner != null -> isAllowed(inner.children, fromProperty, isShared)
-            only?.kind == Kind.STRING -> isShared && only.text in sharedVersions
-            isShared || isRead(afterCatalog(value), "find") -> true
-            else -> fromProperty && isRead(value.withoutOwner().takeIf { it.firstOrNull().isWord("providers") }?.drop(1), "gradleProperty")
-        }
+    private fun isAllowed(value: List<Node>, scope: Set<String>, isShared: Boolean): Boolean {
+        val text = value.singleOrNull()?.takeIf { it.kind == Kind.STRING }
+            ?: return isShared || isRead(value, "plugins{" in scope || "eachPlugin{" in scope, false, emptySet())
+        val code = text.children.singleOrNull()?.takeIf { it.kind == Kind.BLOCK } ?: return isShared && text.text in sharedVersions
+        return isAllowed(code.children, scope, isShared)
     }
 
-    private fun afterCatalog(value: List<Node>): List<Node>? {
-        val chain = value.withoutOwner()
-        if (chain.firstOrNull()?.kind == Kind.WORD && chain.first().text in catalogs) return chain.drop(1)
-        val lookup = value.indexOfFirst { it.isWord("named") || it.isWord("find") }.takeIf { it > 0 } ?: return null
-        val name = value.getOrNull(lookup + 1)?.children?.singleOrNull()?.text
-        val direct = value.take(lookup).all { it.kind == Kind.WORD || it.isSymbol(".<>") || (it.isBlock("(") && firstText(listOf(it)) == null) }
-        return if (direct && name in catalogs) value.drop(lookup + 2) else null
-    }
-
-    private fun List<Node>.withoutOwner(): List<Node> =
-        if (firstOrNull()?.text in setOf("project", "rootProject", "settings") && getOrNull(1).isSymbol(".")) drop(2) else this
-
-    private fun isRead(chain: List<Node>?, lookup: String): Boolean =
-        !chain.isNullOrEmpty() && chain.withIndex().all { (index, node) ->
+    private fun isRead(value: List<Node>, isPlugin: Boolean, isTyped: Boolean, seen: Set<String>): Boolean {
+        val isCatalog = isTyped || value.words().any { it in catalogTypes || it.startsWith("LibrariesFor") }
+        val uncast = value.withoutCast()
+        val first = uncast.firstOrNull() ?: return false
+        if (first.isBlock("(")) return isRead(first.children.withoutCast().ifEmpty { return false } + uncast.drop(1), isPlugin, isCatalog, seen)
+        val chain = if (first.text in owners && uncast.getOrNull(1).isSymbol(".")) uncast.drop(2) else uncast
+        val head = chain.firstOrNull()?.text.orEmpty()
+        assignments[head]?.takeIf { head !in seen }?.let { values -> return values.all { isRead(listOf(it) + chain.drop(1), isPlugin, isCatalog, seen + head) } }
+        val isProperty = isPlugin && (chain.singleOrNull()?.text in owners || (head == "providers" && chain.any { it.isWord("gradleProperty") }))
+        return (isCatalog || isProperty || head in catalogNames) && chain.withIndex().all { (index, node) ->
             val previous = chain.getOrNull(index - 1)
             when (node.kind) {
-                Kind.SYMBOL -> node.text == "."
-                Kind.WORD -> previous.isSymbol(".")
-                Kind.BLOCK -> node.text == "(" && (node.children.isEmpty() || previous?.text.orEmpty().startsWith(lookup))
+                Kind.SYMBOL -> node.text in ".?!<>"
+                Kind.WORD -> previous == null || previous.kind == Kind.SYMBOL
+                Kind.BLOCK -> node.text == "(" && (node.children.isEmpty() || previous?.text.orEmpty().let { it in lookups || it.startsWith("find") })
                 Kind.STRING -> false
             }
         }
+    }
+
+    private fun List<Node>.withoutCast(): List<Node> {
+        val cast = dropWhile { !it.isWord("as") }
+        return if (cast.all { it.kind == Kind.WORD || it.isSymbol(".?<>") }) take(size - cast.size) else emptyList()
+    }
+
+    private fun List<Node>.words(): List<String> = flatMap { if (it.kind == Kind.WORD) listOf(it.text) else it.children.words() }
 
     private fun firstText(nodes: List<Node>): String? =
         nodes.firstNotNullOfOrNull { if (it.kind == Kind.STRING) it.text else firstText(it.children) }
-
-    private fun report(range: IntRange) {
-        found += source.substring(range).replace(Regex("""\s+"""), " ")
-    }
 
     private fun Node?.isSymbol(chars: String): Boolean = this?.kind == Kind.SYMBOL && text in chars
 
@@ -171,8 +170,17 @@ internal class VersionLiterals(
     private companion object {
         val setters = setOf("useVersion", "useJUnit", "useJUnitJupiter", "useKotlinTest", "useSpock", "useTestNG")
         val shared = Regex("""(gradle-)?conventions|conventions\..*""")
-        val groupText = Regex("""[A-Za-z_$][\w.$-]*""")
-        val moduleText = Regex("""[\w.$-]*[A-Za-z_$][\w.$-]*""")
-        val versionText = Regex("""[^\s/]*[\d$+%][^\s/]*|[\[(\]][^/]*\d[^/]*|latest\..*|(?i:latest|release)""")
+        val otherCalls = setOf("project(", "files(", "file(", "uri(", "because(", "requireCapability(", "println(", "lifecycle(", "info(")
+        val dependencyScopes = setOf("dependencies", "versionCatalogs", "resolutionStrategy", "dependencyManagement")
+        val owners = setOf("project", "rootProject", "settings")
+        val catalogTypes = setOf("versionCatalogs", "VersionCatalogsExtension", "requested")
+        val lookups = setOf("named", "getByType", "getByName", "gradleProperty")
+        const val NAME = """[\w.$-]*[A-Za-z_$][\w.$-]*"""
+        val declared = Regex("""[A-Za-z_$][\w.$-]*:$NAME:([^\s/]+|[\[(\]][^/]*)""")
+        val positional = Regex("""[\w-]+(\.[\w-]+)+:$NAME:.+|[\w-]+:$NAME:[\d$\[(].*""")
+        val likely = Regex(
+            """[A-Za-z][\w-]*(\.[\w-]+)+:[\w.$-]*[A-Za-z][\w.$-]*:([^\s/]*([\d$+%]|(?i:latest|release|snapshot|final))[^\s/]*|[\[(\]][^/]*\d[^/]*)|""" +
+                """([A-Za-z][\w-]*):\4[\w.-]*:\d[^\s/]*""",
+        )
     }
 }

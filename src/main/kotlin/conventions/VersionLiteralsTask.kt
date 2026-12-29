@@ -9,16 +9,14 @@ import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.Nested
 import org.gradle.api.tasks.TaskAction
+import org.gradle.api.tasks.UntrackedTask
 import java.io.File
 
+@UntrackedTask(because = "It reads the state of the git repository")
 abstract class VersionLiteralsTask : DefaultTask() {
     @get:Nested abstract val settings: Property<VersionLiteralsExtension>
     @get:Input abstract val rootCatalogNames: SetProperty<String>
     @get:Internal abstract val projectDirectory: DirectoryProperty
-
-    init {
-        outputs.upToDateWhen { false }
-    }
 
     @TaskAction
     fun checkLiterals() {
@@ -45,9 +43,7 @@ abstract class VersionLiteralsTask : DefaultTask() {
         if (path.startsWith("../")) throw GradleException("version-literals requires an allowlist inside the git repository.")
         val ref = settings.get().baseRef.get()
         val mergeBase = Git.run(root, "merge-base", "HEAD", ref)
-        if (mergeBase.code != 0) {
-            throw GradleException("version-literals cannot find the merge base with '$ref'. Fetch it; a shallow clone may omit it.")
-        }
+        if (mergeBase.code != 0) throw GradleException("version-literals cannot find the merge base with '$ref'. A shallow clone may omit it.")
         val base = mergeBase.output.trim()
         val read = { file: String -> Git.run(root, "cat-file", "blob", "$base:$file").takeIf { it.code == 0 }?.output }
         return read(path)?.let(::entries) ?: literals(root, "--with-tree=$base", read = read)
@@ -60,9 +56,7 @@ abstract class VersionLiteralsTask : DefaultTask() {
         val catalogs = settings.get().catalogNames.get() + rootCatalogNames.get()
         return Git.require(root, "ls-files", "-z", *options, "--", *(included + excluded).toTypedArray())
             .split('\u0000').filter { it.isNotEmpty() }.distinct()
-            .flatMap { path ->
-                VersionLiterals(read(path).orEmpty(), !path.endsWith(".gradle"), shared, catalogs).find().map { "$path:$it" }
-            }
+            .flatMap { path -> VersionLiterals(read(path).orEmpty(), !path.endsWith(".gradle"), shared, catalogs).find().map { "$path:$it" } }
     }
 
     private fun entries(text: String): List<String> =
