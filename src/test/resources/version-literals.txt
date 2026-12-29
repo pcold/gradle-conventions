@@ -137,6 +137,7 @@ dependencies {
     implementation("com.example:lib:${if (old) "1.0" else libs.versions.lib.get()}")
     implementation("com.example:lib:${libs.versions.lib.getOrElse("1.0")}")
     implementation("com.example:lib:${libs.versions.lib.get()}-jre")
+    implementation("com.example:lib:${old ?: versionCatalogs.named("libs").findVersion("lib").get()}")
     implementation("com.example:lib:" + libVersion)
     implementation("com.example" + ":lib:" + "1.0")
     implementation("com.example:lib:%s".format(libVersion))
@@ -153,6 +154,7 @@ dependencies {
 "com.example:lib:${if (old) "1.0" else libs.versions.lib.get()}"
 "com.example:lib:${libs.versions.lib.getOrElse("1.0")}"
 "com.example:lib:${libs.versions.lib.get()}-jre"
+"com.example:lib:${old ?: versionCatalogs.named("libs").findVersion("lib").get()}"
 "com.example:lib:" + libVersion
 "com.example" + ":lib:" + "1.0"
 "com.example:lib:%s"

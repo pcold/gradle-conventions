@@ -135,9 +135,10 @@ internal class VersionLiterals(
     private fun afterCatalog(value: List<Node>): List<Node>? {
         val chain = value.withoutOwner()
         if (chain.firstOrNull()?.kind == Kind.WORD && chain.first().text in catalogs) return chain.drop(1)
-        val lookup = value.indexOfFirst { it.isWord("named") || it.isWord("find") }
+        val lookup = value.indexOfFirst { it.isWord("named") || it.isWord("find") }.takeIf { it > 0 } ?: return null
         val name = value.getOrNull(lookup + 1)?.children?.singleOrNull()?.text
-        return if (lookup >= 0 && name in catalogs) value.drop(lookup + 2) else null
+        val direct = value.take(lookup).all { it.kind == Kind.WORD || it.isSymbol(".<>") || (it.isBlock("(") && firstText(listOf(it)) == null) }
+        return if (direct && name in catalogs) value.drop(lookup + 2) else null
     }
 
     private fun List<Node>.withoutOwner(): List<Node> =
