@@ -1,0 +1,260 @@
+package conventions
+
+import org.gradle.testkit.runner.BuildResult
+import org.gradle.testkit.runner.GradleRunner
+import org.gradle.testkit.runner.TaskOutcome
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Path
+import kotlin.io.path.createDirectories
+import kotlin.io.path.deleteExisting
+import kotlin.io.path.exists
+import kotlin.io.path.readText
+import kotlin.io.path.writeText
+
+class FrontendPluginTest {
+    @TempDir
+    lateinit var projectDir: Path
+
+    @BeforeEach
+    fun writeConsumer() {
+        write(
+            "settings.gradle.kts",
+            """
+            pluginManagement { repositories { gradlePluginPortal() } }
+            plugins { id("conventions.settings") }
+            rootProject.name = "consumer"
+            """.trimIndent(),
+        )
+        writeBuild()
+        copyFrontend("ui")
+    }
+
+    @Test
+    fun bundlesProductionBuildIntoResources() {
+        writeBuild("frontend { resourcePath = \"static/app\" }", "java")
+        val first = build("processResources", "check")
+        listOf("uiInstall", "uiBuild", "uiTest", "uiLint", "uiFormatCheck").forEach { first.assertOutcome(it, TaskOutcome.SUCCESS) }
+        assertTrue(projectDir.resolve("build/resources/main/static/app/greeting.js").exists())
+        assertTrue(projectDir.resolve("ui/coverage/lcov.info").readText().contains("greeting.js"))
+
+        val second = build("processResources", "check")
+        assertTrue(second.output.contains("Configuration cache entry reused."), second.output)
+        listOf("uiInstall", "uiBuild", "uiTest", "uiLint", "uiFormatCheck", "processResources")
+            .forEach { second.assertOutcome(it, TaskOutcome.UP_TO_DATE) }
+    }
+
+    @Test
+    fun leavesResourcesAloneByDefault() {
+        writeBuild(plugin = "java")
+        assertNull(build("processResources").task(":uiBuild"))
+    }
+
+    @Test
+    fun failsCheckOnEachFrontendProblem() {
+        val source = "ui/src/greeting.js"
+        val original = projectDir.resolve(source).readText()
+        mapOf(
+            "uiTest" to "export const greeting = \"bye\";\n",
+            "uiLint" to original + "debugger;\n",
+            "uiFormatCheck" to original + "export const spaced = 1; \n",
+        ).forEach { (broken, text) ->
+            write(source, text)
+            val result = buildAndFail("check", "--continue")
+            listOf("uiTest", "uiLint", "uiFormatCheck").forEach {
+                result.assertOutcome(it, if (it == broken) TaskOutcome.FAILED else TaskOutcome.SUCCESS)
+            }
+        }
+    }
+
+    @Test
+    fun rerunsLintAfterTypeScriptConfigChange() {
+        build("uiLint").assertOutcome("uiLint", TaskOutcome.SUCCESS)
+        build("uiLint").assertOutcome("uiLint", TaskOutcome.UP_TO_DATE)
+        write("ui/tsconfig.json", "{ \"compilerOptions\": { \"strict\": false } }\n")
+        repeat(2) { buildAndFail("uiLint").assertOutcome("uiLint", TaskOutcome.FAILED) }
+    }
+
+    @Test
+    fun discoversOptionalInputsAndIgnoresToolCaches() {
+        build("uiFormatCheck")
+        listOf(
+            "ui/.gitignore",
+            "ui/.prettierignore",
+            "ui/eslint.config.js",
+            "ui/prettier.config.js",
+            "ui/vite.config.ts",
+            "ui/tsconfig.app.json",
+            "ui/public/robots.txt",
+            ".editorconfig",
+        ).forEach {
+            write(it, "\n")
+            build("uiFormatCheck").assertOutcome("uiFormatCheck", TaskOutcome.SUCCESS)
+        }
+        listOf("ui/.eslintcache", "ui/tsconfig.tsbuildinfo", "ui/node_modules/.vite/results.json").forEach { write(it, "\n") }
+        val result = build("uiFormatCheck")
+        result.assertOutcome("uiInstall", TaskOutcome.UP_TO_DATE)
+        result.assertOutcome("uiFormatCheck", TaskOutcome.UP_TO_DATE)
+        projectDir.resolve("ui/index.html").deleteExisting()
+        build("uiFormatCheck").assertOutcome("uiFormatCheck", TaskOutcome.SUCCESS)
+    }
+
+    @Test
+    fun tracksInputsOutsideTheFrontendDirectory() {
+        writeBuild(
+            """
+            frontend {
+                extraInputs.from(fileTree("docs") { exclude("internal.md") })
+                test.inputs.from("DESIGN.md")
+            }
+            """.trimIndent(),
+        )
+        listOf("DESIGN.md", "docs/guide.md", "docs/internal.md").forEach { write(it, "first\n") }
+        build("check")
+
+        write("docs/internal.md", "second\n")
+        val ignored = build("check")
+        listOf("uiTest", "uiLint").forEach { ignored.assertOutcome(it, TaskOutcome.UP_TO_DATE) }
+
+        write("DESIGN.md", "second\n")
+        val testOnly = build("check")
+        testOnly.assertOutcome("uiTest", TaskOutcome.SUCCESS)
+        testOnly.assertOutcome("uiLint", TaskOutcome.UP_TO_DATE)
+
+        write("docs/guide.md", "second\n")
+        val shared = build("check")
+        listOf("uiTest", "uiLint").forEach { shared.assertOutcome(it, TaskOutcome.SUCCESS) }
+        shared.assertOutcome("uiInstall", TaskOutcome.UP_TO_DATE)
+    }
+
+    @Test
+    fun configuresPathsScriptsAndArguments() {
+        copyFrontend("web")
+        val manifest = projectDir.resolve("web/package.json").readText()
+            .replace("\"checks build\"", "\"checks build out\"")
+            .replace("\"lint\"", "\"analyze\"")
+            .replace("coverage/lcov.info", "reports/lcov.info")
+        write("web/package.json", manifest)
+        write("web/lib/extra.js", "first\n")
+        writeBuild(
+            """
+            frontend {
+                directory = layout.projectDirectory.dir("web")
+                installArgs = listOf("--ignore-scripts")
+                sourceDirs.from("web/lib")
+                outputDir = directory.dir("out")
+                lcovReport = directory.file("reports/lcov.info")
+                additionalTestOutputs.from("web/test-report")
+                lint.script = "analyze"
+            }
+            tasks.register("printArguments") {
+                val arguments = tasks.named<com.github.gradle.node.npm.task.NpmTask>("uiInstall").flatMap { it.args }
+                doLast { println("npm " + arguments.get()) }
+            }
+            """.trimIndent(),
+        )
+        val first = build("check", "uiBuild", "printArguments")
+        assertTrue(first.output.contains("npm [ci, --ignore-scripts]"), first.output)
+        assertTrue(projectDir.resolve("web/out/greeting.js").exists())
+        build("check").assertOutcome("uiTest", TaskOutcome.UP_TO_DATE)
+
+        projectDir.resolve("web/test-report").toFile().deleteRecursively()
+        val restored = build("check")
+        restored.assertOutcome("uiTest", TaskOutcome.SUCCESS)
+        restored.assertOutcome("uiLint", TaskOutcome.UP_TO_DATE)
+
+        projectDir.resolve("web/reports/lcov.info").deleteExisting()
+        build("check").assertOutcome("uiTest", TaskOutcome.SUCCESS)
+
+        write("web/lib/extra.js", "second\n")
+        build("check").assertOutcome("uiLint", TaskOutcome.SUCCESS)
+    }
+
+    @Test
+    fun failsWhenBuildScriptWritesElsewhere() {
+        writeBuild("frontend { outputDir = directory.dir(\"out\") }")
+        val output = buildAndFail("uiBuild").output
+        assertTrue(output.contains("uiBuild wrote nothing to"), output)
+    }
+
+    @Test
+    fun failsWithoutLockfile() {
+        projectDir.resolve("ui/package-lock.json").deleteExisting()
+        buildAndFail("check").assertOutcome("uiInstall", TaskOutcome.FAILED)
+    }
+
+    @Test
+    fun sharesNodeAndInstallWithOtherTasks() {
+        writeBuild(
+            """
+            frontend { nodeVersion = "22.23.2" }
+            tasks.register<Exec>("printVersion") {
+                val node = frontend.nodeExecutable
+                inputs.property("node", node)
+                commandLine("echo")
+                doFirst { commandLine(node.get(), "--version") }
+            }
+            """.trimIndent(),
+        )
+        val result = build("printVersion", "uiLint")
+        assertTrue(result.output.contains("v22.23.2"), result.output)
+        assertEquals(1, result.tasks.count { it.path == ":nodeSetup" })
+        assertEquals(1, result.tasks.count { it.path == ":uiInstall" })
+        assertNull(result.task(":npmInstall"))
+    }
+
+    @Test
+    fun requiresTaskPrefixForSecondModule() {
+        write("settings.gradle.kts", projectDir.resolve("settings.gradle.kts").readText() + "\ninclude(\"admin\")\n")
+        write("admin/build.gradle.kts", projectDir.resolve("build.gradle.kts").readText())
+        copyFrontend("admin/ui")
+        val output = buildAndFail("help").output
+        assertTrue(output.contains("Projects : and :admin register front-end tasks with the same names."), output)
+
+        write("admin/gradle.properties", "conventions.frontend.taskPrefix=admin\n")
+        val result = build("check")
+        result.assertOutcome("uiLint", TaskOutcome.SUCCESS)
+        result.assertOutcome("admin:adminUiLint", TaskOutcome.SUCCESS)
+        assertFalse(result.tasks.any { it.path == ":admin:uiLint" })
+        assertTrue(build("check").output.contains("Configuration cache entry reused."))
+    }
+
+    private fun copyFrontend(directory: String) {
+        val fixture = Path.of(javaClass.getResource("/frontend")!!.toURI())
+        fixture.toFile().copyRecursively(projectDir.resolve(directory).toFile())
+    }
+
+    private fun writeBuild(configuration: String = "", plugin: String = "base") = write(
+        "build.gradle.kts",
+        """
+        plugins {
+            `$plugin`
+            alias(conventions.plugins.node.gradle)
+            id("conventions.frontend")
+        }
+        """.trimIndent() + "\n$configuration\n",
+    )
+
+    private fun write(path: String, text: String) {
+        val file = projectDir.resolve(path)
+        file.parent.createDirectories()
+        file.writeText(text)
+    }
+
+    private fun BuildResult.assertOutcome(task: String, expected: TaskOutcome) =
+        assertEquals(expected, task(":$task")?.outcome, "$task\n$output")
+
+    private fun build(vararg arguments: String): BuildResult = runner(*arguments).build()
+
+    private fun buildAndFail(vararg arguments: String): BuildResult = runner(*arguments).buildAndFail()
+
+    private fun runner(vararg arguments: String): GradleRunner = GradleRunner.create()
+        .withProjectDir(projectDir.toFile())
+        .withPluginClasspath()
+        .withArguments(*arguments, "--configuration-cache", "--stacktrace")
+}

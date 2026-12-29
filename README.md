@@ -32,3 +32,24 @@ plugins {
 ```
 
 The settings plugin imports the shared version catalog as `conventions`. To use another name, set `conventions.catalog` in `gradle.properties`.
+
+Apply `conventions.frontend` next to `alias(conventions.plugins.node.gradle)` for a front end in `ui/`. It downloads Node and adds `uiInstall` (`npm ci`), `uiBuild`, `uiTest`, `uiLint` and `uiFormatCheck`; `check` runs the last three. The `frontend` extension has these settings:
+
+| Setting | Default |
+| --- | --- |
+| `nodeVersion` | the shared catalog's version; any release at or above a security floor works |
+| `directory` | `ui` |
+| `installArgs` | empty; added after `npm ci` |
+| `sourceDirs` | `src` in the front-end directory |
+| `extraInputs` | empty; files or file trees that every script reads |
+| `build`, `test`, `lint`, `formatCheck` | `script` is `build`, `test:coverage`, `lint` or `format:check`; `inputs` is empty |
+| `outputDir` | `dist` in the front-end directory |
+| `resourcePath` | unset; set it to bundle `outputDir` into the main resources under that path |
+| `lcovReport` | `coverage/lcov.info` in the front-end directory |
+| `additionalTestOutputs` | empty; other directories the tests write, such as `ui/test-report` |
+
+Files directly in the front-end directory, `public/` and the root `.editorconfig` are inputs when they exist. List other files that a script reads in `extraInputs` or in the `inputs` of that script.
+
+A task that sets an input from `frontend.nodeExecutable` runs after `uiInstall` and uses the same Node.
+
+When more than one module applies the plugin, set `conventions.frontend.taskPrefix` in the `gradle.properties` of the others. The prefix `admin` gives `adminUiInstall`.
