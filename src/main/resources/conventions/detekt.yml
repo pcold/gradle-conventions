@@ -1,5 +1,10 @@
 conventions:
   active: true
+  UnsafeMessageInterpolation:
+    active: true
+    excludes: ['**/src/test/**', '**/src/*Test/**', '**/src/testFixtures/**']
+    additionalMessageCalls: []
+    additionalSafeTypes: []
 
 NoComments:
   active: false

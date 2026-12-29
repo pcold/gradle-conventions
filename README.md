@@ -80,6 +80,31 @@ Apply `conventions.kotlin-lint` in each Kotlin module, next to the Kotlin plugin
 
 `detekt` runs one task per source set, such as `detektMain`. `detektBaseline` writes one baseline per source set, such as `detekt-baseline-main.xml`. A source set without its own file uses `baseline`. The build fails when a module changes `detekt.config` or `ktlint.additionalEditorconfig` directly, because that would drop the shared rules.
 
+The shared detekt configuration turns on `UnsafeMessageInterpolation` in the `conventions` rule set. It checks the messages of `error`, `require`, `check`, `requireNotNull` and `checkNotNull`, and of the level and event builder functions of kotlin-logging. It does not check constructors, such as those of exceptions, and no option adds them. A message must be a constant or a string literal, and the literal may interpolate only constants and these types:
+
+- `Byte`, `Short`, `Int`, `Long`, `Float`, `Double`, `Boolean`, `java.util.UUID`, `KClass` and its `simpleName`, enums
+- `kotlin.time.Duration`, and the dates, times, durations and zones of `java.time`
+- a value class over a `String` or a safe type
+- a `Collection`, `Iterable`, `List`, `Set`, `Map`, `Array` or `Sequence` of safe types, also when mutable
+
+Test sources in `src/test`, `src/*Test` and `src/testFixtures` are excluded. A `detektConfig` file can change the options:
+
+```yaml
+conventions:
+  UnsafeMessageInterpolation:
+    excludes: ['**/src/test/**', '**/src/e2e/**']
+    additionalMessageCalls: ['sample.reject=1', 'io.temporal.failure.ApplicationFailure.new*=0']
+    additionalSafeTypes: ['sample.Version']
+```
+
+| Option | Value |
+| --- | --- |
+| `excludes` | replaces the shared list |
+| `additionalMessageCalls` | more functions to check, as `name=index`; the index is the position of the message parameter in the declaration, from 0, and a `*` at the end of the name matches every function that starts with it |
+| `additionalSafeTypes` | more types to accept; a subtype or a type alias does not count |
+
+Names must be fully qualified, such as `sample.Failure.Companion.of` for a companion function. detekt fails on a malformed entry, and a name that a module cannot resolve matches nothing there.
+
 ktlint gets the shared formatting rules without an `.editorconfig` file. When an `.editorconfig` file sets one of them to another value, `checkEditorConfig` fails.
 
 Apply `conventions.testing` in each module with Kotest specs. It adds the `kotest` bundle to `testImplementation`, runs every `Test` task on the JUnit Platform with full exception logging, and passes `-Dkotest.filter.specs` and `-Dkotest.filter.tests` on to the tests. The `testConventions` extension belongs to that module only. Set it before anything creates the tasks, because a value cannot change once a task has read it.

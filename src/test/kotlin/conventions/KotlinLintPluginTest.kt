@@ -266,6 +266,89 @@ class KotlinLintPluginTest {
     }
 
     @Test
+    fun checksValuesInLogAndFailureMessages() {
+        writeMessageModule()
+        val unsafe = listOf(
+            "log.info { \"row \$row\" }",
+            "log.atWarn { message = \"row \$row\" }",
+            "error(\"row \$row\")",
+            "require(count > 0) { \"row \$row\" }",
+        )
+        unsafe.forEachIndexed { index, statement -> writeMessages("Unsafe$index", statement) }
+        val failed = buildAndFail("check")
+        assertEquals(TaskOutcome.FAILED, failed.task(":detektMain")!!.outcome, failed.output)
+        assertEquals(unsafe.indices.map { "Unsafe$it" }.toSet(), messageFindings(failed), failed.output)
+        assertTrue(failed.output.contains("`\$row` is of type Row, so this message can expose its content"), failed.output)
+
+        write("detekt.yml", "conventions:\n  UnsafeMessageInterpolation:\n    additionalSafeTypes: ['sample.Row']\n")
+        writeMessages("Safe", "log.info { \"\$LIMIT \$count \$id\" }", "check(count > 0) { \"\$LIMIT \$count \$id\" }")
+        build("check")
+        assertTrue(build("check").output.contains("Configuration cache entry reused."))
+    }
+
+    @Test
+    fun checksAdditionalMessageCallsAndRejectsMalformedOnes() {
+        writeMessageModule()
+        writeMessages("Mapped", "throw ApplicationFailure.newNonRetryableFailure(\"row \$row\", \"type\")")
+        writeMessages("Detail", "throw ApplicationFailure.newFailure(\"count \$count\", \"type\", row)")
+        build("detekt")
+
+        val option = "conventions:\n  UnsafeMessageInterpolation:\n    additionalMessageCalls:"
+        write("detekt.yml", "$option ['io.temporal.failure.ApplicationFailure.new*=0']\n")
+        val mapped = buildAndFail("detekt")
+        assertEquals(setOf("Mapped"), messageFindings(mapped), mapped.output)
+        write("detekt.yml", "$option ['reject']\n")
+        val malformed = buildAndFail("detekt", "--stacktrace").output
+        assertTrue(malformed.contains("in `additionalMessageCalls`, not `reject`."), malformed)
+    }
+
+    @Test
+    fun skipsMessagesInTestSourceSetsUnlessExcludesChange() {
+        val testSets = listOf("test", "integrationTest", "testFixtures")
+        writeMessageModule("listOf(\"integrationTest\", \"testFixtures\").forEach { sourceSets.create(it) }")
+        testSets.forEach { writeMessages("In${it.replaceFirstChar(Char::uppercase)}", "error(\"row \$row\")", sourceSet = it) }
+        build("detekt")
+
+        write("detekt.yml", "conventions:\n  UnsafeMessageInterpolation:\n    excludes: ['**/src/test/**']\n")
+        val failed = buildAndFail("detekt", "--continue")
+        assertEquals(setOf("InIntegrationTest", "InTestFixtures"), messageFindings(failed), failed.output)
+    }
+
+    private fun writeMessageModule(configuration: String = "") {
+        writeModule(
+            """
+            $configuration
+
+            dependencies {
+                listOf("io.github.oshai:kotlin-logging-jvm:8.0.7", "io.temporal:temporal-sdk:1.42.0").forEach { library ->
+                    sourceSets.configureEach { add(implementationConfigurationName, library) }
+                }
+            }
+
+            kotlinLint { detektConfig.from("detekt.yml") }
+            """,
+        )
+        write("detekt.yml", "conventions:\n  active: true\n")
+    }
+
+    private fun writeMessages(name: String, vararg statements: String, sourceSet: String = "main") {
+        val imports = listOf("io.github.oshai.kotlinlogging.KotlinLogging", "io.temporal.failure.ApplicationFailure")
+            .filter { import -> statements.any { it.contains(import.substringAfterLast('.')) } || import.endsWith("KotlinLogging") }
+        val body = statements.joinToString("\n") { "    $it" }
+        write(
+            "src/$sourceSet/kotlin/sample/$name.kt",
+            "package sample\n\n${imports.joinToString("\n") { "import $it" }}\n\nprivate val log = KotlinLogging.logger {}\n\n" +
+                "fun run$name(\n    row: Row,\n    count: Int,\n    id: Id,\n) {\n    log.info { \"\$count \$id\" }\n    println(row)\n$body\n}\n",
+        )
+        write("src/$sourceSet/kotlin/sample/Row.kt", "package sample\n\ndata class Row(\n    val name: String,\n)\n")
+        write("src/$sourceSet/kotlin/sample/Id.kt", "package sample\n\n@JvmInline\nvalue class Id(\n    val value: String,\n)\n")
+        write("src/$sourceSet/kotlin/sample/Limit.kt", "package sample\n\nconst val LIMIT: String = \"limit\"\n")
+    }
+
+    private fun messageFindings(result: BuildResult): Set<String> =
+        Regex("""(\w+)\.kt:\d+:\d+ .*\[UnsafeMessageInterpolation]""").findAll(result.output).map { it.groupValues[1] }.toSet()
+
+    @Test
     fun rejectsReplacingSharedRules() {
         listOf("detekt { config.setFrom(\"detekt.yml\") }", "ktlint { additionalEditorconfig = mapOf() }").forEach {
             writeModule(it)
