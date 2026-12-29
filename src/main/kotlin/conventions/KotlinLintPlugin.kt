@@ -66,6 +66,7 @@ private class KotlinLint(private val project: Project) {
         lint.enableJooqRules.convention(true)
         lint.testDependsOnDetekt.convention(true)
         lint.testDependsOnKtlint.convention(true)
+        shareMoneyTokens()
         configureDetekt()
         configureKtlint()
         sourceSets.all { configureSourceSet(this) }
@@ -73,6 +74,22 @@ private class KotlinLint(private val project: Project) {
             dependsOn(lint.testDependsOnDetekt.map { if (it) listOf("detekt") else emptyList() })
             dependsOn(lint.testDependsOnKtlint.map { if (it) listOf("ktlintCheck") else emptyList() })
         }
+    }
+
+    private fun shareMoneyTokens() {
+        val directory = project.layout.buildDirectory.dir("conventions/money-tokens")
+        val generate = project.tasks.register("generateMoneyTokens") {
+            val content = KotlinLintPlugin::class.java.getResource("/conventions/money-tokens.txt")!!.readText()
+            inputs.property("content", content)
+            outputs.dir(directory)
+            doLast {
+                val target = directory.get().file("conventions/money-tokens.txt").asFile
+                target.parentFile.mkdirs()
+                target.writeText(content)
+            }
+        }
+        lint.moneyTokenResources.from(generate)
+        lint.moneyTokenResources.disallowChanges()
     }
 
     private fun configureDetekt() {

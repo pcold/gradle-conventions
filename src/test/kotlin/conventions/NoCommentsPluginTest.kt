@@ -1,6 +1,9 @@
 package conventions
 
-import org.gradle.testkit.runner.GradleRunner
+import conventions.harness.Consumer
+import conventions.harness.ConsumerBuild
+import conventions.harness.PluginUnderTest
+import conventions.harness.pinned
 import org.gradle.testkit.runner.TaskOutcome
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -9,50 +12,70 @@ import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
+import kotlin.io.path.exists
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
 class NoCommentsPluginTest {
     @TempDir
-    lateinit var projectDir: Path
+    lateinit var tempDir: Path
 
     @Test
     fun checkFailsWhenSourceHasCommentThenPassesWithBaseline() {
-        writeFixture("// hidden\nfun answer(): Int = 42\n")
-        projectDir.resolve("detekt-baseline.xml").writeText("<SmellBaseline/>\n")
-        val failed = runner("check", "--configuration-cache").buildAndFail()
-        assertTrue(failed.output.contains("NoComments: comment is not allowed."), failed.output)
+        val consumer = consumer()
+        val detektBaseline = consumer.projectDir.resolve("detekt-baseline.xml")
+        detektBaseline.writeText("<SmellBaseline/>\n")
+        consumer.append("// hidden")
+        consumer.build.fails("NoComments: comment is not allowed.", "check")
 
-        runner("noCommentsBaseline", "--configuration-cache").build()
-        assertTrue(projectDir.resolve("no-comments-baseline.xml").toFile().exists())
-        assertEquals("<SmellBaseline/>\n", projectDir.resolve("detekt-baseline.xml").toFile().readText())
-        val passed = runner("check", "--configuration-cache").build()
-        assertEquals(TaskOutcome.SUCCESS, passed.task(":check")!!.outcome)
+        consumer.build.succeeds("noCommentsBaseline")
+        assertTrue(consumer.projectDir.resolve("no-comments-baseline.xml").exists())
+        assertEquals("<SmellBaseline/>\n", detektBaseline.readText())
+        val passed = consumer.build.succeeds("check")
+        assertEquals(TaskOutcome.SUCCESS, passed.task(":noComments")!!.outcome)
 
-        val cleaned = runner("clean", "check", "--configuration-cache").build()
-        assertEquals(TaskOutcome.SUCCESS, cleaned.task(":check")!!.outcome)
+        val cleaned = consumer.build.succeedsFromClean("check")
+        assertEquals(TaskOutcome.SUCCESS, cleaned.task(":generateNoCommentsConfig")!!.outcome)
+    }
+
+    @Test
+    fun checkUsesABaselineCreatedInTheSameBuild() {
+        val consumer = consumer()
+        consumer.append("// hidden")
+        consumer.build.succeeds("check", "noCommentsBaseline")
+    }
+
+    @Test
+    fun checkFailsAfterTheBaselineIsRemoved() {
+        val consumer = consumer()
+        consumer.append("// hidden")
+        consumer.build.succeeds("check", "noCommentsBaseline")
+        consumer.projectDir.resolve("no-comments-baseline.xml").toFile().delete()
+        consumer.build.fails("NoComments: comment is not allowed.", "check")
     }
 
     @Test
     fun fixReportsTodosThenDeletesCommentsAndEmptiesTheBaseline() {
         val original = "// SPDX-License-Identifier: MIT\r\n\r\n// TODO: use the real answer\r\nfun answer(): Int = 42 // hidden\r\n" +
             "// ktlint-disable standard:filename -- TODO rename\r\n"
-        writeFixture(original)
-        val source = projectDir.resolve("src/main/kotlin/Sample.kt")
+        val consumer = consumer()
+        val projectDir = consumer.projectDir
+        val build = fixing(consumer)
+        val source = projectDir.resolve("src/main/kotlin/Sample.kt").apply { writeText(original) }
         val clean = source.resolveSibling("Clean.kt").apply { writeText("// hidden") }
         val baseline = projectDir.resolve("no-comments-baseline.xml")
         val reports = projectDir.resolve("build/reports/no-comments")
-        runner("noCommentsBaseline", "--configuration-cache").build()
+        consumer.build.succeeds("noCommentsBaseline")
         val recorded = baseline.readText()
         assertTrue(recorded.contains("<ID>"), recorded)
 
-        val preview = runner("noCommentsFix", "--preview", "--configuration-cache").build()
+        val preview = build.succeeds("noCommentsFix", "--preview")
         assertTrue(preview.output.contains("NoComments: comment is not allowed."), preview.output)
         assertEquals(original, source.readText())
         assertEquals(recorded, baseline.readText())
         assertTodoReported(reports.resolve("todos-preview.md").readText())
 
-        runner("noCommentsFix", "--configuration-cache").build()
+        build.succeeds("noCommentsFix")
         val fixed = "// SPDX-License-Identifier: MIT\r\n\r\nfun answer(): Int = 42\r\n" +
             "// ktlint-disable standard:filename -- TODO rename\r\n"
         assertEquals(fixed, source.readText())
@@ -63,17 +86,17 @@ class NoCommentsPluginTest {
         val reported = report.readText()
         assertTodoReported(reported)
 
-        val second = runner("noCommentsFix", "check", "--configuration-cache").build()
+        val second = build.succeeds("noCommentsFix", "check")
         assertEquals(TaskOutcome.SUCCESS, second.task(":check")!!.outcome)
         assertEquals(listOf(fixed, "", emptied, reported), listOf(source, clean, baseline, report).map { it.readText() })
 
         source.writeText(fixed + "\n// Works around a slow start\n")
-        runner("noCommentsFix", "--configuration-cache").build()
+        build.succeeds("noCommentsFix")
         assertEquals(reported, report.readText())
         assertTrue(reports.resolve("todos-2.md").readText().contains("src/main/kotlin/Sample.kt:6:1"))
-        runner("noCommentsFix", "--preview", "--configuration-cache").build()
+        build.succeeds("noCommentsFix", "--preview")
         assertTrue(Files.notExists(reports.resolve("todos-preview.md")))
-        val order = runner("compileKotlin", "noCommentsFix", "--dry-run").build().output
+        val order = consumer.build.succeeds("compileKotlin", "noCommentsFix", "--dry-run").output
         assertTrue(order.indexOf(":noCommentsFix SKIPPED") in 0 until order.indexOf(":compileKotlin SKIPPED"), order)
     }
 
@@ -122,16 +145,17 @@ class NoCommentsPluginTest {
             val c = "// ${comment()}"
         """.trimIndent() + "\n"
         fixtures["generated/Generated.kt"] = "// ${kept[5]}\nval generated = 1\n"
-        writeFixture("val sample = 1\n")
-        val sources = projectDir.resolve("src/main/kotlin")
+        val consumer = consumer()
+        val build = fixing(consumer)
+        val sources = consumer.projectDir.resolve("src/main/kotlin")
         fixtures.forEach { (name, text) -> sources.resolve(name).apply { parent.createDirectories() }.writeText(text) }
 
-        val output = runner("noComments", "--configuration-cache").buildAndFail().output
+        val output = build.fails("NoComments: comment is not allowed.", "noComments").output
         val reported = Regex("""(?m)^e: .*/src/main/kotlin/(\S+\.kt):(\d+):(\d+) NoComments: """).findAll(output).map { match ->
             val (name, line, column) = match.destructured
             label.find(fixtures.getValue(name).lines()[line.toInt() - 1], column.toInt() - 1)!!.value
         }.toList()
-        runner("noCommentsFix", "--configuration-cache").build()
+        build.succeeds("noCommentsFix")
         val deleted = fixtures.flatMap { (name, text) ->
             val left = label.findAll(sources.resolve(name).readText()).map { it.value }.toSet()
             label.findAll(text).map { it.value }.filterNot(left::contains)
@@ -141,7 +165,7 @@ class NoCommentsPluginTest {
         assertEquals(emptyList<String>(), suppressed - deleted.toSet())
         assertEquals(emptyList<String>(), kept.filter(deleted::contains))
         assertEquals(suppressed.size + 2, deleted.size)
-        runner("noComments", "--configuration-cache").build()
+        consumer.build.succeeds("noComments")
     }
 
     private fun assertTodoReported(report: String) {
@@ -149,86 +173,14 @@ class NoCommentsPluginTest {
         assertTrue(report.contains("// TODO: use the real answer"), report)
     }
 
-    private fun writeFixture(source: String) {
-        val producer = taggedProducer()
-        projectDir.resolve("gradle.properties").writeText("conventions.version=0.1.0\n")
-        projectDir.resolve("settings.gradle.kts").writeText(
-            """
-            pluginManagement {
-                includeBuild("$producer")
-                repositories {
-                    gradlePluginPortal()
-                    mavenCentral()
-                }
-            }
-            rootProject.name = "sample"
-            """.trimIndent() + "\n",
-        )
-        projectDir.resolve("build.gradle.kts").writeText(
-            """
-            plugins {
-                kotlin("jvm") version "2.4.21"
-                id("conventions.no-comments") version "0.1.0"
-            }
-            repositories { mavenCentral() }
-            """.trimIndent() + "\n",
-        )
-        val src = projectDir.resolve("src/main/kotlin").createDirectories()
-        src.resolve("Sample.kt").writeText(source)
-    }
+    private fun fixing(consumer: Consumer) = ConsumerBuild(
+        consumer.projectDir,
+        alwaysRuns = mapOf("noCommentsFix" to "It rewrites the sources it reads."),
+    )
 
-    private fun runner(vararg args: String) =
-        GradleRunner.create()
-            .withProjectDir(projectDir.toFile())
-            .withArguments(*args, "--stacktrace")
-
-    private fun taggedProducer(): Path {
-        val producer = projectDir.resolve("gradle-conventions")
-        copyProducer(Path.of(System.getProperty("user.dir")), producer)
-        git(producer, "init")
-        git(producer, "config", "user.name", "dev")
-        git(producer, "config", "user.email", "dev@example.com")
-        git(producer, "add", "-A")
-        git(producer, "commit", "-m", "producer")
-        git(producer, "tag", "0.1.0")
-        return producer
-    }
-
-    private fun copyProducer(from: Path, to: Path) {
-        Files.walk(from).use { paths ->
-            paths.forEach { path ->
-                val relative = from.relativize(path)
-                val first = relative.firstOrNull()?.toString().orEmpty()
-                if (first == ".git" || first == ".gradle" || first == ".kotlin" || first == "build") {
-                    return@forEach
-                }
-                val target = to.resolve(relative)
-                if (Files.isDirectory(path)) {
-                    target.createDirectories()
-                } else {
-                    target.parent.createDirectories()
-                    Files.copy(path, target)
-                }
-            }
-        }
-    }
-
-    private fun git(dir: Path, vararg args: String) {
-        val emptyConfig = projectDir.resolve("empty-gitconfig")
-        if (!Files.exists(emptyConfig)) {
-            Files.createFile(emptyConfig)
-        }
-        val process = ProcessBuilder(
-            listOf("git", "-c", "commit.gpgsign=false", "-c", "tag.gpgSign=false") + args,
-        )
-            .directory(dir.toFile())
-            .apply {
-                environment()["GIT_CONFIG_GLOBAL"] = emptyConfig.toAbsolutePath().toString()
-                environment()["GIT_CONFIG_NOSYSTEM"] = "1"
-            }
-            .start()
-        val output = process.inputStream.bufferedReader().readText()
-        val error = process.errorStream.bufferedReader().readText()
-        check(process.waitFor() == 0) { output + error }
-    }
+    private fun consumer() = Consumer(
+        ProducerCheckout(tempDir).pinned(tempDir),
+        tempDir.resolve("consumer"),
+        PluginUnderTest("conventions.no-comments"),
+    )
 }

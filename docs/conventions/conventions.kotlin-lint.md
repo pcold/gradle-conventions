@@ -1,0 +1,67 @@
+Apply `conventions.kotlin-lint` in each Kotlin module, next to the Kotlin plugin, `alias(conventions.plugins.detekt)` and `alias(conventions.plugins.ktlint)`. In a multi-module build, the root project can declare those three with `apply false`. `check` fails on every detekt or ktlint violation, and also when detekt has no classpath or meets code that does not resolve. The `kotlinLint` extension belongs to that module only:
+
+| Setting | Default |
+| --- | --- |
+| `analyzedSourceSets` | every source set with a directory that is not generated |
+| `generatedDirectories` | the build directory; code inside these directories is not analyzed or formatted |
+| `additionalSources("main")` | empty; directories to analyze and format with that source set |
+| `additionalLintClasspath` | empty; added to the compile classpath of each source set |
+| `detektJvmTarget` | the JVM target of `compileKotlin` |
+| `detektConfig` | empty; files layered over the shared detekt configuration |
+| `enableKtorRules` | `true`; forbids Ktor's dependency injection plugin and its Gson and Jackson converters |
+| `enableJooqRules` | `true`; forbids opening jOOQ transactions directly |
+| `baseline` | `detekt-baseline.xml` in the module |
+| `formattingOverrides` | empty; `.editorconfig` properties that replace or extend the [shared formatting rules](../../src/main/resources/conventions/formatting.properties) |
+| `testDependsOnDetekt`, `testDependsOnKtlint` | `true` |
+
+`detekt` runs one task per source set, such as `detektMain`. `detektBaseline` writes one baseline per source set, such as `detekt-baseline-main.xml`. A source set without its own file uses `baseline`. The build fails when a module changes `detekt.config` or `ktlint.additionalEditorconfig` directly, because that would drop the shared rules.
+
+The [shared detekt rules](../../src/main/resources/conventions/detekt.yml) extend detekt's default configuration. They forbid Spring, Jackson, Arrow, JPA, the Koin, Kodein, Dagger and Guice dependency injection frameworks, and the assertions of JUnit, `kotlin.test`, AssertJ and Hamcrest. Outside `test`, `*Test` and `testFixtures` directories they also forbid imports of reflection APIs, `CompletableFuture` and `Executors`, calls to `runBlocking`, `runCatching`, `thread` and `CoroutineScope`, direct jOOQ transactions, and `first` and `single` on collections and sequences. Each of these bans has a name, such as `ForbiddenImport/arrow`. detekt prints it with the violation, and `@Suppress("ForbiddenImport/arrow")` needs the full name.
+
+A file in `detektConfig` changes only the entries and options that it names, so it can add bans, turn off single entries and change thresholds. A list option replaces the shared list:
+
+```yaml
+complexity:
+  LargeClass:
+    excludes: ['**/test/**']
+coroutines:
+  InjectDispatcher:
+    dispatcherNames: [IO, Default, Main, Unconfined]
+style:
+  CanBeNonNullable:
+    active: false
+  ForbiddenImport/arrow:
+    active: false
+  ForbiddenImport/local:
+    active: true
+    forbiddenImports:
+      - value: java.util.Vector
+        reason: Use a list.
+```
+
+`ForbiddenAnnotation` with `annotations` and `ForbiddenMethodCall` with `methods` work in the same way. Give an added ban a name that the shared rules do not use, so that it does not replace a shared list. Set `active: true` and check the option names, because detekt does not validate the options of a named entry. A rule or rule set that detekt does not know fails the build.
+
+The shared detekt configuration turns on these rules in the `conventions` rule set:
+
+| Rule | Reports | Options |
+| --- | --- | --- |
+| `CaughtExceptionLogging` | a `catch` with neither a `throw` nor a log at `warn` or `error` that carries the throwable, except in test sources; `error()` drops the cause, so it does not count | `loggerTypes`: replaces the logger types, by default those of kotlin-logging and SLF4J |
+| `ForbiddenSuppress/Waiver` | a `@Suppress` that covers a rule of the `conventions` or `NoComments` rule set, or `all`, by name, prefix or alias, without a reason that `conventions.no-comments` accepts | `additionalRuleSetIds`: more rule sets whose suppressions need a reason, such as your own; an unknown ID fails the build |
+| `MoneyAsBinaryFloat` | a property, parameter, function or destructured value of type `Double` or `Float` with a money word in its name | `moneyTokens`: replaces the [default words](../../src/main/resources/conventions/money-tokens.txt); `additionalMoneyTokens`: adds to them |
+| `VarInProduction` | `var`, except in test sources | |
+
+Each rule also takes detekt's `active` and `excludes` options. An `excludes` list replaces the shared one. Test sources are `src/test`, `src/*Test` and `src/testFixtures`. `@Suppress` cannot silence `ForbiddenSuppress/Waiver`:
+
+```yaml
+conventions:
+  ForbiddenSuppress/Waiver:
+    additionalRuleSetIds: ['my-rules']
+  MoneyAsBinaryFloat:
+    additionalMoneyTokens: ['payout']
+  VarInProduction:
+    excludes: []
+```
+
+To read the default money words in tests, add `testRuntimeOnly(kotlinLint.moneyTokenResources)` to `dependencies` and load `/conventions/money-tokens.txt` from the classpath.
+
+ktlint gets the shared formatting rules without an `.editorconfig` file. When an `.editorconfig` file sets one of them to another value, `checkEditorConfig` fails.

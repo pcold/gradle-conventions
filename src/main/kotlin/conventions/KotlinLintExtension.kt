@@ -17,6 +17,7 @@ abstract class KotlinLintExtension @Inject constructor(private val objects: Obje
     abstract val enableKtorRules: Property<Boolean>
     abstract val enableJooqRules: Property<Boolean>
     abstract val baseline: RegularFileProperty
+    abstract val moneyTokenResources: ConfigurableFileCollection
     abstract val formattingOverrides: MapProperty<String, String>
     abstract val testDependsOnDetekt: Property<Boolean>
     abstract val testDependsOnKtlint: Property<Boolean>
