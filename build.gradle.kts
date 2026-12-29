@@ -78,6 +78,10 @@ gradlePlugin {
         id = "conventions.version-literals"
         implementationClass = "conventions.VersionLiteralsPlugin"
     }
+    plugins.register("kotlin-jvm") {
+        id = "conventions.kotlin-jvm"
+        implementationClass = "conventions.KotlinJvmPlugin"
+    }
 }
 
 dependencies {
