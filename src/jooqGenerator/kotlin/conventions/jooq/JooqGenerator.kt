@@ -27,6 +27,7 @@ fun main(args: Array<String>) {
         migrate(postgres, migrations, flywaySchema)
         File(output).deleteRecursively()
         GenerationTool.generate(configuration(postgres, schema, packageName, output))
+        check(File(output).walk().any { it.isFile }) { "The migrations create nothing to generate in the schema $schema." }
     }
 }
 

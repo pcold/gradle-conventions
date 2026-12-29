@@ -61,10 +61,12 @@ class JooqPluginTest {
     }
 
     @Test
-    fun failsWithoutMigrationsAndForAMalformedPortRange() {
+    fun failsWhenNothingCanBeGenerated() {
         val checkout = writeCheckout("consumer")
         writeModule(checkout, "$required\npostgresPortRange = \"many\"")
         assertFails(checkout, "invalid port specification: \\\"many\\\"", "generateJooq")
+        writeModule(checkout, required.replace("\"sample\"", "\"other\""))
+        assertFails(checkout, "The migrations create nothing to generate in the schema other.", "generateJooq")
         writeModule(checkout, required)
         checkout.resolve("database/$MIGRATION").deleteExisting()
         write(checkout, "database/db/migration/notes.txt", "none")
