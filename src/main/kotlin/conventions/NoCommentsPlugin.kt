@@ -56,6 +56,9 @@ class NoCommentsPlugin : ConventionPlugin() {
             argumentProviders.add {
                 arguments(src, configFile.get().asFile, baseline.asFile, archive, createBaseline = false)
             }
+            inputs.files(baseline)
+            outputs.upToDateWhen { true }
+            mustRunAfter("noCommentsBaseline")
         }
         project.tasks.register("noCommentsBaseline", JavaExec::class.java) {
             mustRunAfter(fix)

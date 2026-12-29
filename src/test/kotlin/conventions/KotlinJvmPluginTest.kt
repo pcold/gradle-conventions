@@ -1,7 +1,9 @@
 package conventions
 
+import conventions.harness.ConsumerBuild
+import conventions.harness.catalogVersion
+import conventions.harness.pinned
 import org.gradle.testkit.runner.BuildResult
-import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -12,7 +14,6 @@ import java.io.DataInputStream
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
-import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
 class KotlinJvmPluginTest {
@@ -23,13 +24,9 @@ class KotlinJvmPluginTest {
 
     @Test
     fun compilesApplicationAndExplicitApiLibrary() {
-        val checkouts = ProducerCheckout(tempDir)
-        val checkout = checkouts.clone(checkouts.tagged("0.1.0"), "0.1.0", tempDir.resolve("gradle-conventions"))
-        writeApplicationAndLibrary("includeBuild(\"$checkout\")")
-        val runner = GradleRunner.create()
-            .withProjectDir(projectDir.toFile())
-            .withArguments("check", "describe", "--configuration-cache")
-        val result = runner.build()
+        writeApplicationAndLibrary()
+        val alwaysRuns = ALWAYS_RUNS + ("describe" to "It prints compiler settings and has no outputs.")
+        val result = consumer(alwaysRuns, injectPlugins = false).succeeds("check", "describe")
 
         val app = "25 JVM_25 KOTLIN_2_3 KOTLIN_2_3 [-Xjsr305=strict, -Xconsistent-data-class-copy-visibility, -Xcontext-parameters]"
         assertTrue(result.output.contains(":app sample 1.2.3 $app"), result.output)
@@ -41,10 +38,6 @@ class KotlinJvmPluginTest {
         assertTrue(projectDir.resolve("app/build/classes/kotlin/main/sample/Application\$\$serializer.class").toFile().isFile)
         assertEquals(1, Regex("Task \\S*:checkDaemonHeap").findAll(result.output).count(), result.output)
         assertEquals(TaskOutcome.SUCCESS, result.task(":checkDaemonHeap")!!.outcome)
-
-        val reused = runner.build()
-        assertTrue(reused.output.contains("Configuration cache entry reused."), reused.output)
-        assertEquals(TaskOutcome.SUCCESS, reused.task(":checkDaemonHeap")!!.outcome)
     }
 
     @Test
@@ -55,8 +48,7 @@ class KotlinJvmPluginTest {
         val otherClasspath = "buildscript { dependencies { classpath(files(\"other\")) } }\n"
         write("second/build.gradle.kts", otherClasspath + kotlinModule("kotlinJvm { daemonHeapFloor = \"700m\" }"))
         write("third/build.gradle.kts", kotlinModule("kotlinJvm { daemonHeapCheckEnabled = false }"))
-        val output = buildAndFail("check", "--continue", "--configuration-cache").output
-        assertTrue(output.contains("sets -Xmx to 640 MiB, below the floor of 700 MiB."), output)
+        val output = buildAndFail("sets -Xmx to 640 MiB, below the floor of 700 MiB.", "check", "--continue").output
         assertEquals(1, Regex("Task \\S*:checkDaemonHeap").findAll(output.substringBefore("FAILURE:")).count(), output)
     }
 
@@ -64,13 +56,11 @@ class KotlinJvmPluginTest {
     fun libraryRejectsImplicitVisibilityAndContextParameters() {
         writeApplicationAndLibrary()
         write("library/src/main/kotlin/Library.kt", "package sample\nclass Library\n")
-        val implicit = buildAndFail(":library:compileKotlin").output
-        assertTrue(implicit.contains("isibility must be specified in explicit API mode"), implicit)
+        consumer(injectPlugins = false).fails("isibility must be specified in explicit API mode", ":library:compileKotlin")
 
         write("library/build.gradle.kts", "plugins { id(\"conventions.kotlin-jvm\") }\n")
         write("library/src/main/kotlin/Library.kt", "package sample\ncontext(value: String)\nfun greeting(): String = value\n")
-        val context = buildAndFail(":library:compileKotlin").output
-        assertTrue(context.contains("The feature \"context parameters\""), context)
+        consumer(injectPlugins = false).fails("The feature \"context parameters\"", ":library:compileKotlin")
     }
 
     @Test
@@ -91,48 +81,41 @@ class KotlinJvmPluginTest {
     fun requiresKotlinPluginsAndSupportedVersions() {
         write("settings.gradle.kts", pluginRepositories)
         write("build.gradle.kts", "plugins { id(\"conventions.kotlin-jvm\") }\n")
-        val missing = buildAndFail("help").output
-        assertTrue(missing.contains("Add the org.jetbrains.kotlin.jvm plugin with a version to the plugins block"), missing)
+        buildAndFail("Add the org.jetbrains.kotlin.jvm plugin with a version to the plugins block", "help")
 
         write("build.gradle.kts", kotlinModule("kotlinJvm { serialization() }"))
-        val serialization = buildAndFail("help").output
-        assertTrue(serialization.contains("Add the org.jetbrains.kotlin.plugin.serialization plugin with a version"), serialization)
+        buildAndFail("Add the org.jetbrains.kotlin.plugin.serialization plugin with a version", "help")
 
         write("build.gradle.kts", kotlinModule("kotlinJvm { languageVersion = \"9.9\" }"))
         write("src/main/kotlin/Sample.kt", "class Sample\n")
-        val language = buildAndFail("compileKotlin").output
-        assertTrue(language.contains("The applied Kotlin plugin does not support KotlinVersion KOTLIN_9_9."), language)
+        buildAndFail("The applied Kotlin plugin does not support KotlinVersion KOTLIN_9_9.", "compileKotlin")
     }
 
     @Test
     fun failsForMissingOrUndersizedCheckedInHeap() {
         writeHeapFixture("")
-        val missing = buildAndFail("check", "--configuration-cache").output
-        assertTrue(missing.contains("The root gradle.properties does not set -Xmx in org.gradle.jvmargs; the floor is 2048 MiB."), missing)
+        buildAndFail("The root gradle.properties does not set -Xmx in org.gradle.jvmargs; the floor is 2048 MiB.", "check")
 
         writeHeapFixture("org.gradle.jvmargs=-Xmx2g -Dsample=x-Xmx3g -Xmx640m\ndaemonHeapFloor=1g\n")
-        val undersized = buildAndFail("check", "--configuration-cache").output
-        assertTrue(undersized.contains("The root gradle.properties sets -Xmx to 640 MiB, below the floor of 1024 MiB."), undersized)
+        val undersized = buildAndFail("The root gradle.properties sets -Xmx to 640 MiB, below the floor of 1024 MiB.", "check").output
         assertTrue(undersized.contains("The running Gradle daemon has a maximum heap of 640 MiB, below the floor of 1024 MiB."), undersized)
 
         writeHeapFixture("org.gradle.jvmargs=-Xmx2g -Xmx640m\n", "kotlinJvm { daemonHeapFloor = \"700m\" }")
-        val extensionFloor = buildAndFail("check").output
-        assertTrue(extensionFloor.contains("sets -Xmx to 640 MiB, below the floor of 700 MiB."), extensionFloor)
+        buildAndFail("sets -Xmx to 640 MiB, below the floor of 700 MiB.", "check")
 
         writeHeapFixture("org.gradle.jvmargs=-Xmx64m -Xmx640m\ndaemonHeapFloor=640m\n", "kotlinJvm { daemonHeapFloor = \"6g\" }")
         assertEquals(TaskOutcome.SUCCESS, build("check").task(":checkDaemonHeap")!!.outcome)
 
         writeHeapFixture("org.gradle.jvmargs=-Xmx640m\ndaemonHeapFloor=2048\n")
-        val invalid = buildAndFail("check").output
-        assertTrue(invalid.contains("daemonHeapFloor must be a size such as 2g or 2048m, but it is '2048'."), invalid)
+        buildAndFail("daemonHeapFloor must be a size such as 2g or 2048m, but it is '2048'.", "check")
     }
 
     @Test
     fun optsOutOfHeapCheck() {
         writeHeapFixture("", "kotlinJvm { daemonHeapCheckEnabled = false }")
-        assertEquals(null, build("check").task(":checkDaemonHeap"))
+        assertEquals(null, consumer(alwaysRuns = emptyMap()).succeeds("check").task(":checkDaemonHeap"))
         writeHeapFixture("daemonHeapCheckEnabled=false\n")
-        assertEquals(null, build("check").task(":checkDaemonHeap"))
+        assertEquals(null, consumer(alwaysRuns = emptyMap()).succeeds("check").task(":checkDaemonHeap"))
     }
 
     @Test
@@ -140,22 +123,23 @@ class KotlinJvmPluginTest {
         val userHome = Path.of("build/kotlin-jvm-user-home").toAbsolutePath().createDirectories()
         writeHeapFixture("org.gradle.jvmargs=-Xmx1g\ndaemonHeapFloor=1g\n")
         userHome.resolve("gradle.properties").writeText("org.gradle.jvmargs=-Xmx640m\n")
-        val lowered = runner("check").withTestKitDir(userHome.toFile()).buildAndFail().output
-        assertTrue(lowered.contains("The running Gradle daemon has a maximum heap of 640 MiB, below the floor of 1024 MiB."), lowered)
+        val lowered = consumer(testKitDir = userHome)
+            .fails("The running Gradle daemon has a maximum heap of 640 MiB, below the floor of 1024 MiB.", "check").output
         assertFalse(lowered.contains("The root gradle.properties"), lowered)
 
         userHome.resolve("gradle.properties").writeText("org.gradle.jvmargs=-Xmx640m\ndaemonHeapFloor=640m\n")
-        val accepted = runner("check").withTestKitDir(userHome.toFile()).build()
+        val accepted = consumer(testKitDir = userHome).succeeds("check")
         assertEquals(TaskOutcome.SUCCESS, accepted.task(":checkDaemonHeap")!!.outcome)
     }
 
-    private fun writeApplicationAndLibrary(pluginSource: String = "") {
+    private fun writeApplicationAndLibrary() {
+        val checkout = ProducerCheckout(tempDir).pinned(tempDir)
         write("gradle.properties", "conventions.version=0.1.0\norg.gradle.jvmargs=-Xmx1g\ndaemonHeapFloor=1g\n")
         write(
             "settings.gradle.kts",
             """
             pluginManagement {
-                $pluginSource
+                includeBuild("$checkout")
                 repositories { gradlePluginPortal() }
             }
             plugins {
@@ -235,8 +219,7 @@ class KotlinJvmPluginTest {
     }
 
     private fun kotlinModule(configuration: String): String {
-        val catalog = Path.of("gradle/conventions.versions.toml").readText()
-        val version = Regex("""(?m)^kotlin = "([^"]+)"$""").find(catalog)!!.groupValues[1]
+        val version = catalogVersion("kotlin")
         return "plugins {\n    kotlin(\"jvm\") version \"$version\"\n    id(\"conventions.kotlin-jvm\")\n}\n$configuration\n"
     }
 
@@ -253,21 +236,34 @@ class KotlinJvmPluginTest {
         file.writeText(text)
     }
 
-    private fun build(vararg arguments: String): BuildResult = runner(*arguments).build()
+    private fun build(vararg arguments: String): BuildResult =
+        consumer(if ("check" in arguments) ALWAYS_RUNS else emptyMap()).succeeds(*arguments)
 
-    private fun buildAndFail(vararg arguments: String): BuildResult = runner(*arguments).buildAndFail()
+    private fun buildAndFail(message: String, vararg arguments: String): BuildResult =
+        consumer().fails(message, *arguments)
 
-    private fun runner(vararg arguments: String): GradleRunner = GradleRunner.create()
-        .withProjectDir(projectDir.toFile())
-        .withPluginClasspath()
-        .withArguments(*arguments)
+    private fun consumer(
+        alwaysRuns: Map<String, String> = ALWAYS_RUNS,
+        testKitDir: Path? = null,
+        injectPlugins: Boolean = true,
+    ) = ConsumerBuild(
+        projectDir,
+        injectPlugins = injectPlugins,
+        alwaysRuns = alwaysRuns,
+        daemonArguments = null,
+        testKitDir = testKitDir,
+    )
 
-    private companion object {
-        val pluginRepositories = """
+    companion object {
+        val ALWAYS_RUNS = mapOf(
+            "checkDaemonHeap" to "It reads the heap of the running Gradle daemon, which Gradle does not track.",
+            "check" to "It depends on checkDaemonHeap.",
+        )
+        private val pluginRepositories = """
             pluginManagement { repositories { gradlePluginPortal() } }
             plugins { id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0" }
         """.trimIndent()
-        val describe = """
+        private val describe = """
             val compilerSettings = tasks.named<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>("compileKotlin").map {
                 val options = it.compilerOptions
                 listOf(
