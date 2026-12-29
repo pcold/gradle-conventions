@@ -1,3 +1,5 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
 plugins {
     `java-gradle-plugin`
     `kotlin-dsl`
@@ -8,6 +10,18 @@ version = "0.1.0"
 
 java {
     toolchain.languageVersion = JavaLanguageVersion.of(21)
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_17)
+    }
+}
+
+tasks.withType<JavaCompile>().configureEach {
+    options.release = 17
 }
 
 repositories {
@@ -34,4 +48,5 @@ tasks.test {
     inputs.dir("src/main")
         .withPropertyName("producerSources")
         .withPathSensitivity(PathSensitivity.RELATIVE)
+    dependsOn("pluginDescriptors")
 }

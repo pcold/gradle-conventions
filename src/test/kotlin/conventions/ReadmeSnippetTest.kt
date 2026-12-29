@@ -3,6 +3,7 @@ package conventions
 import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
@@ -42,6 +43,39 @@ class ReadmeSnippetTest {
             .withArguments("help")
             .build()
         assertEquals(TaskOutcome.SUCCESS, result.task(":help")!!.outcome)
+    }
+
+    @Test
+    fun readmeSnippetFailsWhenCheckoutTagDiffersFromDeclaredVersion() {
+        val producer = tempDir.resolve("producer")
+        copyProducer(Path.of(System.getProperty("user.dir")), producer)
+        git(producer, "init")
+        git(producer, "config", "user.name", "dev")
+        git(producer, "config", "user.email", "dev@example.com")
+        git(producer, "add", "-A")
+        git(producer, "commit", "-m", "producer")
+        git(producer, "tag", "0.1.0")
+        producer.resolve("README.md").writeText("changed\n")
+        git(producer, "add", "-A")
+        git(producer, "commit", "-m", "later")
+        git(producer, "tag", "0.2.0")
+
+        val snippets = kotlinSnippets(Path.of(System.getProperty("user.dir"), "README.md").readText())
+        assertEquals(2, snippets.size)
+
+        val consumer = tempDir.resolve("consumer").createDirectories()
+        consumer.resolve("settings.gradle.kts").writeText(snippets[0])
+        consumer.resolve("build.gradle.kts").writeText(snippets[1])
+
+        val checkout = consumer.resolve(includeBuildPath(snippets[0])).normalize()
+        checkout.parent.createDirectories()
+        git(tempDir, "clone", "--branch", "0.2.0", producer.toUri().toString(), checkout.toString())
+
+        val result = GradleRunner.create()
+            .withProjectDir(consumer.toFile())
+            .withArguments("help")
+            .buildAndFail()
+        assertTrue(result.output.contains("gradle-conventions checkout is at tag 0.2.0 but the build requests 0.1.0."))
     }
 
     private fun kotlinSnippets(readme: String): List<String> {

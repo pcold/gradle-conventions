@@ -1,10 +1,14 @@
 package conventions
 
 import org.gradle.api.GradleException
+import org.gradle.api.Plugin
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.Properties
 
 class JdkFloorTest {
     @Test
@@ -26,7 +30,23 @@ class JdkFloorTest {
     }
 
     @Test
-    fun everyPluginUsesTheSharedApplyCheck() {
-        assertTrue(ConventionPlugin::class.java.isAssignableFrom(PlaceholderPlugin::class.java))
+    fun everyRegisteredPluginUsesTheSharedApplyCheck() {
+        val descriptors = Path.of("build/pluginDescriptors")
+        assertTrue(Files.isDirectory(descriptors))
+        val implementationClasses = Files.list(descriptors).use { paths ->
+            paths.filter { it.fileName.toString().endsWith(".properties") }
+                .map { path ->
+                    val properties = Properties()
+                    Files.newInputStream(path).use { properties.load(it) }
+                    properties.getProperty("implementation-class")
+                }
+                .toList()
+        }
+        assertTrue(implementationClasses.isNotEmpty())
+        implementationClasses.forEach { className ->
+            val type = Class.forName(className)
+            assertTrue(Plugin::class.java.isAssignableFrom(type))
+            assertTrue(ConventionPlugin::class.java.isAssignableFrom(type))
+        }
     }
 }
