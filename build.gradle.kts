@@ -74,6 +74,10 @@ gradlePlugin {
         id = "conventions.no-comments"
         implementationClass = "conventions.NoCommentsPlugin"
     }
+    plugins.register("kotlin-jvm") {
+        id = "conventions.kotlin-jvm"
+        implementationClass = "conventions.KotlinJvmPlugin"
+    }
 }
 
 dependencies {
