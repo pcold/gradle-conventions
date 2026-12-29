@@ -367,6 +367,20 @@ class FrontendPluginTest {
     }
 
     @Test
+    fun passesGradleProxyAndExtraArgumentsToNpm() {
+        writeBuild("tasks.named<Exec>(\"uiLint\") { args(\"--\", \"extra\") }")
+        val manifest = projectDir.resolve("ui/package.json").readText()
+        val print = "node -p \\\"[process.env.HTTPS_PROXY, process.env.NO_PROXY, process.argv[1]].join(' ')\\\""
+        write("ui/package.json", manifest.replace("checks lint", print))
+        build("uiInstall")
+        val proxy = listOf("proxyHost=proxy.example", "proxyPort=3128", "proxyUser=user", "proxyPassword=p@ss").map { "-Dhttps.$it" }
+        val output = runner("uiLint", "-Dhttp.nonProxyHosts=localhost|*.example.com", *proxy.toTypedArray())
+            .withEnvironment(System.getenv().filterKeys { !it.contains("proxy", ignoreCase = true) })
+            .build().output
+        assertTrue(output.contains("http://user:p%40ss@proxy.example:3128 localhost,.example.com extra"), output)
+    }
+
+    @Test
     fun requiresTaskPrefixForSecondModule() {
         write("settings.gradle.kts", projectDir.resolve("settings.gradle.kts").readText() + "\ninclude(\"admin\")\n")
         write("admin/build.gradle.kts", projectDir.resolve("build.gradle.kts").readText())

@@ -94,11 +94,13 @@ internal class FrontendTasks(
             val npm = npmScript
             val searchPath = binaries
             doFirst {
+                val consumerArguments = task.args.orEmpty()
+                task.environment(NpmProxy.variables(task.environment.keys))
                 val variable = task.environment.keys.firstOrNull { it.equals("PATH", ignoreCase = true) } ?: "PATH"
                 val inherited = task.environment[variable]?.toString().orEmpty()
                 task.environment(variable, (searchPath.map { it.get().path } + inherited).joinToString(File.pathSeparator))
                 task.setWorkingDir(directory.get().asFile)
-                task.commandLine(listOf(node.get().path, npm.get().path) + arguments.get())
+                task.commandLine(listOf(node.get().path, npm.get().path) + arguments.get() + consumerArguments)
             }
             configure()
         }
