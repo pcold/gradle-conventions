@@ -1,0 +1,216 @@
+package conventions
+
+import org.gradle.testkit.runner.GradleRunner
+import org.gradle.testkit.runner.TaskOutcome
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.attribute.FileTime
+import java.util.jar.JarEntry
+import java.util.jar.JarFile
+import java.util.jar.JarOutputStream
+import kotlin.io.path.createDirectories
+import kotlin.io.path.readText
+import kotlin.io.path.writeText
+
+class BuildIdPluginTest {
+    @TempDir
+    lateinit var tempDir: Path
+
+    @Test
+    fun sameIdentifierFromTwoCheckoutPaths() {
+        val first = writeProject(tempDir.resolve("checkout-a/project"), withDependency = true)
+        val second = writeProject(tempDir.resolve("other/deep/checkout-b/project"), withDependency = true)
+        writeDependencyJar(first.resolve("libs/dep.jar"), "shared")
+        Files.copy(first.resolve("libs/dep.jar"), second.resolve("libs").createDirectories().resolve("dep.jar"))
+        first.resolve("extra.txt").writeText("shared\n")
+        second.resolve("extra.txt").writeText("shared\n")
+        first.resolve("build.gradle.kts").writeText(first.resolve("build.gradle.kts").readText() + additionalInputsBlock())
+        second.resolve("build.gradle.kts").writeText(second.resolve("build.gradle.kts").readText() + additionalInputsBlock())
+        val firstModified = Files.getLastModifiedTime(first.resolve("src/main/java/Sample.java"))
+        Files.setLastModifiedTime(
+            second.resolve("src/main/java/Sample.java"),
+            FileTime.fromMillis(firstModified.toMillis() + 60_000),
+        )
+        Files.setLastModifiedTime(
+            second.resolve("libs/dep.jar"),
+            FileTime.fromMillis(firstModified.toMillis() + 120_000),
+        )
+        Files.setLastModifiedTime(
+            second.resolve("extra.txt"),
+            FileTime.fromMillis(firstModified.toMillis() + 180_000),
+        )
+        val firstId = buildAndReadId(first)
+        val secondId = buildAndReadId(second)
+        assertEquals(16, firstId.length)
+        assertEquals(firstId, secondId)
+    }
+
+    @Test
+    fun identifierChangesWhenAClassChanges() {
+        val projectDir = writeProject(tempDir.resolve("class-change"))
+        val before = buildAndReadId(projectDir)
+        projectDir.resolve("src/main/java/Sample.java").writeText(
+            """
+            public class Sample {
+                public static int value() { return 2; }
+            }
+            """.trimIndent() + "\n",
+        )
+        val after = buildAndReadId(projectDir)
+        assertNotEquals(before, after)
+    }
+
+    @Test
+    fun identifierChangesWhenARuntimeDependencyChanges() {
+        val projectDir = writeProject(tempDir.resolve("dependency-change"), withDependency = true)
+        writeDependencyJar(projectDir.resolve("libs/dep.jar"), "one")
+        val before = buildAndReadId(projectDir)
+        writeDependencyJar(projectDir.resolve("libs/dep.jar"), "two")
+        val after = buildAndReadId(projectDir)
+        assertNotEquals(before, after)
+    }
+
+    @Test
+    fun identifierChangesWhenAnAdditionalInputChanges() {
+        val projectDir = writeProject(tempDir.resolve("additional-input"))
+        projectDir.resolve("build.gradle.kts").writeText(
+            """
+            plugins {
+                java
+                id("conventions.build-id")
+            }
+            buildId {
+                additionalInputs.from("extra.txt")
+            }
+            """.trimIndent() + "\n",
+        )
+        projectDir.resolve("extra.txt").writeText("one\n")
+        val before = buildAndReadId(projectDir)
+        projectDir.resolve("extra.txt").writeText("two\n")
+        val after = buildAndReadId(projectDir)
+        assertNotEquals(before, after)
+    }
+
+    @Test
+    fun customResourcePathAndIdLengthAreHonored() {
+        val projectDir = writeProject(tempDir.resolve("custom-options"))
+        projectDir.resolve("build.gradle.kts").writeText(
+            """
+            plugins {
+                java
+                id("conventions.build-id")
+            }
+            buildId {
+                resourcePath.set("meta/id.txt")
+                idLength.set(8)
+            }
+            """.trimIndent() + "\n",
+        )
+        val result = runner(projectDir, "jar").build()
+        assertEquals(TaskOutcome.SUCCESS, result.task(":jar")!!.outcome)
+        val id = projectDir.resolve("build/resources/main/meta/id.txt").readText()
+        assertEquals(8, id.length)
+        val jar = Files.list(projectDir.resolve("build/libs")).use { paths ->
+            paths.filter { it.fileName.toString().endsWith(".jar") }.findFirst().orElseThrow()
+        }
+        JarFile(jar.toFile()).use { packed ->
+            val entry = packed.getJarEntry("meta/id.txt")
+            assertTrue(entry != null)
+            packed.getInputStream(entry).bufferedReader().use { reader ->
+                assertEquals(id, reader.readText())
+            }
+        }
+    }
+
+    @Test
+    fun identifierIsPackagedInMainResources() {
+        val projectDir = writeProject(tempDir.resolve("packaged"))
+        val result = runner(projectDir, "jar").build()
+        assertEquals(TaskOutcome.SUCCESS, result.task(":jar")!!.outcome)
+        val id = projectDir.resolve("build/resources/main/build-id.txt").readText()
+        val jar = Files.list(projectDir.resolve("build/libs")).use { paths ->
+            paths.filter { it.fileName.toString().endsWith(".jar") }.findFirst().orElseThrow()
+        }
+        JarFile(jar.toFile()).use { packed ->
+            val entry = packed.getJarEntry("build-id.txt")
+            assertTrue(entry != null)
+            packed.getInputStream(entry).bufferedReader().use { reader ->
+                assertEquals(id, reader.readText())
+            }
+        }
+    }
+
+    @Test
+    fun supportsConfigurationCache() {
+        val projectDir = writeProject(tempDir.resolve("configuration-cache"))
+        val first = runner(projectDir, "jar", "--configuration-cache").build()
+        assertEquals(TaskOutcome.SUCCESS, first.task(":generateBuildId")!!.outcome)
+        val firstId = projectDir.resolve("build/resources/main/build-id.txt").readText()
+        val second = runner(projectDir, "jar", "--configuration-cache").build()
+        assertEquals(TaskOutcome.UP_TO_DATE, second.task(":generateBuildId")!!.outcome)
+        assertTrue(second.output.contains("Configuration cache entry reused."))
+        assertEquals(firstId, projectDir.resolve("build/resources/main/build-id.txt").readText())
+    }
+
+    private fun buildAndReadId(projectDir: Path): String {
+        val result = runner(projectDir, "processResources").build()
+        assertEquals(TaskOutcome.SUCCESS, result.task(":generateBuildId")!!.outcome)
+        assertEquals(TaskOutcome.SUCCESS, result.task(":processResources")!!.outcome)
+        return projectDir.resolve("build/resources/main/build-id.txt").readText()
+    }
+
+    private fun runner(projectDir: Path, vararg arguments: String): GradleRunner =
+        GradleRunner.create()
+            .withProjectDir(projectDir.toFile())
+            .withPluginClasspath()
+            .withArguments(*arguments)
+
+    private fun writeProject(projectDir: Path, withDependency: Boolean = false): Path {
+        projectDir.createDirectories()
+        projectDir.resolve("settings.gradle.kts").writeText("rootProject.name = \"sample\"\n")
+        val dependency = if (withDependency) {
+            "dependencies { implementation(files(\"libs/dep.jar\")) }\n"
+        } else {
+            ""
+        }
+        projectDir.resolve("build.gradle.kts").writeText(
+            """
+            plugins {
+                java
+                id("conventions.build-id")
+            }
+            $dependency
+            """.trimIndent() + "\n",
+        )
+        val sources = projectDir.resolve("src/main/java").createDirectories()
+        sources.resolve("Sample.java").writeText(
+            """
+            public class Sample {
+                public static int value() { return 1; }
+            }
+            """.trimIndent() + "\n",
+        )
+        return projectDir
+    }
+
+    private fun additionalInputsBlock(): String =
+        """
+        buildId {
+            additionalInputs.from("extra.txt")
+        }
+        """.trimIndent() + "\n"
+
+    private fun writeDependencyJar(jar: Path, contents: String) {
+        jar.parent.createDirectories()
+        JarOutputStream(Files.newOutputStream(jar)).use { output ->
+            output.putNextEntry(JarEntry("dep.txt"))
+            output.write(contents.toByteArray())
+            output.closeEntry()
+        }
+    }
+}

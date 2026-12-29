@@ -19,6 +19,10 @@ gradlePlugin {
         id = "conventions.placeholder"
         implementationClass = "conventions.PlaceholderPlugin"
     }
+    plugins.register("build-id") {
+        id = "conventions.build-id"
+        implementationClass = "conventions.BuildIdPlugin"
+    }
 }
 
 dependencies {
