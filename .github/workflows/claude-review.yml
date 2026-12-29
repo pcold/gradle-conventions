@@ -39,3 +39,17 @@ jobs:
       contents: write
       pull-requests: write
     uses: pcold/actions/.github/workflows/resolve-stale-threads.yml@main
+
+  mark-ready:
+    needs: [review, resolve-threads]
+    if: ${{ !cancelled() }}
+    permissions:
+      contents: write
+      pull-requests: write
+      checks: read
+      statuses: read
+    uses: pcold/actions/.github/workflows/mark-ready.yml@main
+    with:
+      required-checks: |
+        gradle / gradle check
+        review / Claude review
