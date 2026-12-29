@@ -28,4 +28,10 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
+    inputs.files("build.gradle.kts", "settings.gradle.kts")
+        .withPropertyName("producerBuild")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir("src/main")
+        .withPropertyName("producerSources")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
 }

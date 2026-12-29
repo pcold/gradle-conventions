@@ -19,8 +19,10 @@ class SourceDependencyTest {
         val producer = tempDir.resolve("producer")
         copyProducer(Path.of(System.getProperty("user.dir")), producer)
         git(producer, "init")
+        git(producer, "config", "user.name", "dev")
+        git(producer, "config", "user.email", "dev@example.com")
         git(producer, "add", "-A")
-        git(producer, "-c", "user.email=dev@example.com", "-c", "user.name=dev", "commit", "-m", "producer")
+        git(producer, "commit", "-m", "producer")
         git(producer, "tag", "0.1.0")
 
         val consumer = tempDir.resolve("consumer").createDirectories()
@@ -72,8 +74,18 @@ class SourceDependencyTest {
     }
 
     private fun git(dir: Path, vararg args: String) {
-        val process = ProcessBuilder(listOf("git") + args)
+        val emptyConfig = tempDir.resolve("empty-gitconfig")
+        if (!Files.exists(emptyConfig)) {
+            Files.createFile(emptyConfig)
+        }
+        val process = ProcessBuilder(
+            listOf("git", "-c", "commit.gpgsign=false", "-c", "tag.gpgSign=false") + args,
+        )
             .directory(dir.toFile())
+            .apply {
+                environment()["GIT_CONFIG_GLOBAL"] = emptyConfig.toAbsolutePath().toString()
+                environment()["GIT_CONFIG_NOSYSTEM"] = "1"
+            }
             .inheritIO()
             .start()
         check(process.waitFor() == 0)
