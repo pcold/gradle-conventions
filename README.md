@@ -84,8 +84,8 @@ The shared detekt configuration turns on these rules in the `conventions` rule s
 
 | Rule | Reports | Options |
 | --- | --- | --- |
-| `CaughtExceptionLogging` | a `catch` that neither throws nor logs the exception, a log of it below `warn`, and a log without the throwable; not in test sources | `loggerTypes`: replaces the logger types, by default those of kotlin-logging and SLF4J |
-| `ForbiddenSuppress/Waiver` | a `@Suppress` that covers a rule of the `conventions` or `NoComments` rule set, or `all`, without a reason that `conventions.no-comments` accepts | `additionalRuleSetIds`: more rule sets whose suppressions need a reason, such as your own; an unknown ID fails the build |
+| `CaughtExceptionLogging` | a `catch` with neither a `throw` nor a log at `warn` or `error` that carries the throwable, except in test sources; `error()` drops the cause, so it does not count | `loggerTypes`: replaces the logger types, by default those of kotlin-logging and SLF4J |
+| `ForbiddenSuppress/Waiver` | a `@Suppress` that covers a rule of the `conventions` or `NoComments` rule set, or `all`, by name, prefix or alias, without a reason that `conventions.no-comments` accepts | `additionalRuleSetIds`: more rule sets whose suppressions need a reason, such as your own; an unknown ID fails the build |
 | `MoneyAsBinaryFloat` | a property, parameter, function or destructured value of type `Double` or `Float` with a money word in its name | `moneyTokens`: replaces the [default words](src/main/resources/conventions/money-tokens.txt); `additionalMoneyTokens`: adds to them |
 | `VarInProduction` | `var`, except in test sources | |
 

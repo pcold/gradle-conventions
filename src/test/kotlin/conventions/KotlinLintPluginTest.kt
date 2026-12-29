@@ -335,7 +335,7 @@ class KotlinLintPluginTest {
 
     @Test
     fun passesLoggedExceptionsReasonedSuppressionsAndTestCode() {
-        writeRuleModule()
+        writeRuleModule("listOf(\"integrationTest\", \"testFixtures\").forEach(sourceSets::create)")
         write("src/main/kotlin/sample/Logged.kt", catching("Logged", "log.warn(failure) { \"failed\" }"))
         write("src/main/kotlin/sample/LoggedToSlf4j.kt", catching("LoggedToSlf4j", "slf4j.error(\"failed\", failure)"))
         write(
@@ -343,7 +343,10 @@ class KotlinLintPluginTest {
             "package sample\n\nclass Waived {\n    @Suppress(\"VarInProduction\") // because it is a cursor\n    var count: Int = 0\n\n" +
                 "    @Suppress(\"conventions:MoneyAsBinaryFloat\") // because a chart plots it\n    val price: Double = 1.0\n}\n",
         )
-        write("src/test/kotlin/sample/Fake.kt", kotlinClass("Fake", "var count: Int = 0"))
+        val swallowing = "val count: Int =\n        try {\n            1\n        } catch (_: IllegalStateException) {\n            0\n        }"
+        listOf("test", "integrationTest", "testFixtures").forEach {
+            write("src/$it/kotlin/sample/Fake.kt", kotlinClass("Fake", "internal var number: Int = 0\n    $swallowing"))
+        }
         val arguments = arrayOf("check", "-x", "test")
         build(*arguments)
         assertTrue(build(*arguments).output.contains("Configuration cache entry reused."))
@@ -382,8 +385,9 @@ class KotlinLintPluginTest {
         assertEquals(setOf("Bonus"), moneyFiles("moneyTokens: ['bonus']"))
 
         write("detekt.yml", "conventions:\n  ForbiddenSuppress/Waiver:\n    additionalRuleSetIds: ['libraries', 'style']\n")
+        write("src/main/kotlin/sample/Alias.kt", kotlinClass("Alias", "@Suppress(\"unused\")\n    private val hidden: Int = 0"))
         val waivers = findings(buildAndFail("detekt")).filter { it.second == "ForbiddenSuppress/Waiver" }.map { it.first }.toSet()
-        assertEquals(setOf("Waived", "Library", "Style"), waivers)
+        assertEquals(setOf("Waived", "Library", "Style", "Alias"), waivers)
         write("detekt.yml", "conventions:\n  ForbiddenSuppress/Waiver:\n    additionalRuleSetIds: ['missing']\n")
         val unknown = buildAndFail("detektMain", "--stacktrace").output
         assertTrue(unknown.contains("Waiver found no rule set `missing` from additionalRuleSetIds"), unknown)

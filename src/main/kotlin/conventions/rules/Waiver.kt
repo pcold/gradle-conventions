@@ -12,6 +12,7 @@ import dev.detekt.api.Rule
 import dev.detekt.api.RuleName
 import dev.detekt.api.RuleSetProvider
 import dev.detekt.api.config
+import dev.detekt.api.valueOrDefault
 import org.jetbrains.kotlin.psi.KtAnnotationEntry
 import org.jetbrains.kotlin.psi.KtFile
 import org.jetbrains.kotlin.psi.psiUtil.collectDescendantsOfType
@@ -26,7 +27,8 @@ class Waiver(config: Config) : Rule(config, "A suppression of a shared rule stat
     private val noComments = NoComments(Config.empty)
 
     override fun visitKtFile(file: KtFile) {
-        val targets = (sharedRuleSetIds + additionalRuleSetIds).flatMap(::targetsIn).toSet() + allRules
+        val ruleSetIds = sharedRuleSetIds + additionalRuleSetIds
+        val targets = ruleSetIds.flatMap { targetsIn(it) + aliasesIn(it) }.toSet() + allRules
         file.collectDescendantsOfType<KtAnnotationEntry> { it.typeReference?.text in suppressAnnotations }
             .forEach { inspect(it, targets) }
     }
@@ -39,6 +41,12 @@ class Waiver(config: Config) : Rule(config, "A suppression of a shared rule stat
         val message = "the suppression of ${waived.joinToString()} needs a reason; put the annotation on its own line, " +
             "followed by a comment such as `// because ...`"
         report(Finding(Entity.from(annotation), message))
+    }
+
+    private fun aliasesIn(ruleSetId: String): List<String> {
+        val ruleSet = config.parent?.parent?.subConfig(ruleSetId) ?: return emptyList()
+        return ruleSet.subConfigKeys().filter { it.substringBefore('/') in ruleNames.getValue(ruleSetId) }
+            .flatMap { ruleSet.subConfig(it).valueOrDefault(Config.ALIASES_KEY, emptyList<String>()) }
     }
 
     private fun hasReason(annotation: KtAnnotationEntry): Boolean {

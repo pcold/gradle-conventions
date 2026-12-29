@@ -13,12 +13,14 @@ import org.jetbrains.kotlin.psi.KtCallExpression
 import org.jetbrains.kotlin.psi.KtCatchClause
 import org.jetbrains.kotlin.psi.KtElement
 import org.jetbrains.kotlin.psi.KtExpression
+import org.jetbrains.kotlin.psi.KtLambdaExpression
 import org.jetbrains.kotlin.psi.KtNameReferenceExpression
+import org.jetbrains.kotlin.psi.KtNamedFunction
+import org.jetbrains.kotlin.psi.KtProperty
 import org.jetbrains.kotlin.psi.KtQualifiedExpression
 import org.jetbrains.kotlin.psi.KtThrowExpression
 import org.jetbrains.kotlin.psi.psiUtil.anyDescendantOfType
 import org.jetbrains.kotlin.psi.psiUtil.collectDescendantsOfType
-import org.jetbrains.kotlin.psi.psiUtil.getStrictParentOfType
 import org.jetbrains.kotlin.psi.psiUtil.parents
 
 class CaughtExceptionLogging(config: Config) :
@@ -29,16 +31,19 @@ class CaughtExceptionLogging(config: Config) :
     override fun visitCatchSection(catchClause: KtCatchClause) {
         super.visitCatchSection(catchClause)
         val body = catchClause.catchBody ?: return
-        val logCalls = body.collectDescendantsOfType<KtCallExpression> { it.isDirectlyIn(catchClause) && isLogCall(it) }
+        if (body.anyDescendantOfType<KtThrowExpression> { it.runsIn(catchClause) }) return
+        val caught = catchClause.catchParameter?.name
+        val logCalls = body.collectDescendantsOfType<KtCallExpression> { it.runsIn(catchClause) && isLogCall(it) }
+        if (logCalls.any { it.level() in visibleLevels && it.attaches(caught) }) return
         logCalls.forEach { call ->
-            if (call.level() !in visibleLevels) {
-                report(Finding(Entity.from(call), "a caught exception is logged at ${call.level()}; log it at warn or error"))
+            val message = if (call.attaches(caught)) {
+                "a caught exception is logged at ${call.level()}; log it at warn or error"
+            } else {
+                "this log drops the caught exception; pass it as the throwable"
             }
-            if (!call.attaches(catchClause.catchParameter?.name)) {
-                report(Finding(Entity.from(call), "this log drops the caught exception; pass it as the throwable"))
-            }
+            report(Finding(Entity.from(call), message))
         }
-        if (logCalls.isEmpty() && !body.anyDescendantOfType<KtThrowExpression> { it.isDirectlyIn(catchClause) }) {
+        if (logCalls.isEmpty()) {
             val message = "this catch swallows the exception; rethrow it, or log it at warn or error with the throwable"
             report(Finding(Entity.from(catchClause), message))
         }
@@ -55,17 +60,26 @@ private val visibleLevels = setOf("warn", "error")
 
 private val logLevels = visibleLevels + setOf("trace", "debug", "info")
 
-private fun KtElement.isDirectlyIn(catchClause: KtCatchClause): Boolean = getStrictParentOfType<KtCatchClause>() === catchClause
+private fun KtElement.runsIn(catchClause: KtCatchClause): Boolean = catchClause === parents.first {
+    it is KtCatchClause || it is KtNamedFunction || it is KtLambdaExpression && it.parent is KtProperty
+}
 
-private fun KtCallExpression.level(): String? = calleeExpression?.text?.removePrefix("at")?.lowercase()
+private fun KtCallExpression.level(): String? = when (val name = calleeExpression?.text) {
+    "at", "atLevel" -> valueArguments.firstOrNull()?.getArgumentExpression()?.text?.substringAfterLast('.')
+    "catching" -> "error"
+    else -> name?.removePrefix("at")
+}?.lowercase()
 
 private fun KtCallExpression.attaches(caught: String?): Boolean {
     val chain = parents.takeWhile { it is KtQualifiedExpression }.lastOrNull() ?: this
     return hasArgument(caught) ||
         chain.anyDescendantOfType<KtCallExpression> { it.calleeExpression?.text == "setCause" && it.hasArgument(caught) } ||
-        anyDescendantOfType<KtBinaryExpression> { it.left?.text == "cause" && it.right.isReferenceTo(caught) }
+        anyDescendantOfType<KtBinaryExpression> { it.left?.text?.substringAfterLast('.') == "cause" && it.right.isReferenceTo(caught) }
 }
 
-private fun KtCallExpression.hasArgument(name: String?): Boolean = valueArguments.any { it.getArgumentExpression().isReferenceTo(name) }
+private fun KtCallExpression.hasArgument(name: String?): Boolean {
+    val values = valueArguments.map { it.getArgumentExpression() }.filterNot { it is KtLambdaExpression }
+    return values.firstOrNull().isReferenceTo(name) || values.lastOrNull().isReferenceTo(name)
+}
 
 private fun KtExpression?.isReferenceTo(name: String?): Boolean = this is KtNameReferenceExpression && getReferencedName() == name
