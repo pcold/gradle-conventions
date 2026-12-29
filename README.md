@@ -80,6 +80,18 @@ Apply `conventions.kotlin-lint` in each Kotlin module, next to the Kotlin plugin
 
 `detekt` runs one task per source set, such as `detektMain`. `detektBaseline` writes one baseline per source set, such as `detekt-baseline-main.xml`. A source set without its own file uses `baseline`. The build fails when a module changes `detekt.config` or `ktlint.additionalEditorconfig` directly, because that would drop the shared rules.
 
+`ForbiddenKotlinResult` in the `conventions` rule set is off by default. When it is on, it reports each reference to `kotlin.Result` and each use of `Result.success`, `Result.failure` or `runCatching`, also through a type or import alias. It does not report imports, other types named `Result`, or calls to other functions that return a `kotlin.Result`. A `detektConfig` file turns it on:
+
+```yaml
+conventions:
+  ForbiddenKotlinResult:
+    active: true
+    excludes: ['**/src/test/**']
+    replacementType: 'sample.Outcome'
+```
+
+`replacementType` is optional. It is the type that the message recommends; without it, the message recommends a sealed result type or a nullable value.
+
 ktlint gets the shared formatting rules without an `.editorconfig` file. When an `.editorconfig` file sets one of them to another value, `checkEditorConfig` fails.
 
 Apply `conventions.testing` in each module with Kotest specs. It adds the `kotest` bundle to `testImplementation`, runs every `Test` task on the JUnit Platform with full exception logging, and passes `-Dkotest.filter.specs` and `-Dkotest.filter.tests` on to the tests. The `testConventions` extension belongs to that module only. Set it before anything creates the tasks, because a value cannot change once a task has read it.

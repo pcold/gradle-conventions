@@ -1,5 +1,8 @@
 conventions:
   active: true
+  ForbiddenKotlinResult:
+    active: false
+    replacementType: ''
 
 NoComments:
   active: false

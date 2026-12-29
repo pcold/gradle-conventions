@@ -266,6 +266,40 @@ class KotlinLintPluginTest {
     }
 
     @Test
+    fun forbidsKotlinResultOnlyWhenEnabled() {
+        val standard = "package sample\n\nclass Reader {\n    fun read(): Result<Int> = Result.success(1)\n}\n"
+        write("src/main/kotlin/sample/Reader.kt", standard)
+        write("src/main/kotlin/sample/bridge/Bridge.kt", standard.replace("sample", "sample.bridge").replace("Reader", "Bridge"))
+        build("check")
+
+        val options = listOf("active: true", "excludes: ['**/bridge/**']", "replacementType: 'sample.Outcome'")
+        write("detekt.yml", options.joinToString("", "conventions:\n  ForbiddenKotlinResult:\n") { "    $it\n" })
+        writeModule("kotlinLint { detektConfig.from(\"detekt.yml\") }\n")
+        val failed = buildAndFail("check")
+        assertEquals(TaskOutcome.FAILED, failed.task(":detektMain")!!.outcome, failed.output)
+        val findings = Regex("""(\w+\.kt:\d+:\d+) (.*) \[(\w+)]""").findAll(failed.output).map { it.groupValues.drop(1) }.toSet()
+        val message = "kotlin.Result is forbidden; use `sample.Outcome` instead"
+        val expected = listOf("Reader.kt:4:17", "Reader.kt:4:31").map { listOf(it, message, "ForbiddenKotlinResult") }.toSet()
+        assertEquals(expected, findings, failed.output)
+
+        write(
+            "src/main/kotlin/sample/Result.kt",
+            """
+            package sample
+
+            sealed interface Result<out T> {
+                data class Success<T>(val value: T) : Result<T>
+
+                companion object {
+                    fun <T> success(value: T): Result<T> = Success(value)
+                }
+            }
+            """.trimIndent() + "\n",
+        )
+        assertTrue(build("check").output.contains("Configuration cache entry reused."))
+    }
+
+    @Test
     fun rejectsReplacingSharedRules() {
         listOf("detekt { config.setFrom(\"detekt.yml\") }", "ktlint { additionalEditorconfig = mapOf() }").forEach {
             writeModule(it)
