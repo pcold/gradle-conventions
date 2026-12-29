@@ -1,0 +1,1 @@
+Apply `conventions.placeholder` to check that a build can load these plugins. It adds nothing to the project. Like every project plugin here, it fails on a JDK that is too old and on a checkout or catalog version that does not match `conventions.version`.
