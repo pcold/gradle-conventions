@@ -36,11 +36,19 @@ catalog {
     }
 }
 
+val kotestConfig = sourceSets.create("kotestConfig")
+
+val kotestConfigJar = tasks.register<Jar>("kotestConfigJar") {
+    archiveClassifier = "kotest-config"
+    from(kotestConfig.output)
+}
+
 val writeRelease = tasks.register<WriteProperties>("writeRelease") {
-    dependsOn(tasks.generateCatalogAsToml)
+    dependsOn(tasks.generateCatalogAsToml, kotestConfigJar)
     destinationFile = layout.buildDirectory.file("release/release.properties")
     property("version", project.version)
     property("catalog", tasks.generateCatalogAsToml.flatMap { it.outputFile.locationOnly }.map { it.asFile.absolutePath })
+    property("kotestConfig", kotestConfigJar.map { it.archiveFile.get().asFile.absolutePath })
 }
 
 tasks.processResources {
@@ -78,9 +86,14 @@ gradlePlugin {
         id = "conventions.kotlin-jvm"
         implementationClass = "conventions.KotlinJvmPlugin"
     }
+    plugins.register("testing") {
+        id = "conventions.testing"
+        implementationClass = "conventions.TestingPlugin"
+    }
 }
 
 dependencies {
+    "kotestConfigCompileOnly"(conventions.kotest.runner.junit5)
     compileOnly("dev.detekt:detekt-api:2.0.0-alpha.7")
     testImplementation("org.junit.jupiter:junit-jupiter:5.13.4")
     testImplementation("dev.detekt:detekt-api:2.0.0-alpha.7")
@@ -93,7 +106,7 @@ tasks.test {
     inputs.files("build.gradle.kts", "settings.gradle.kts", "README.md", "gradle/conventions.versions.toml")
         .withPropertyName("producerBuild")
         .withPathSensitivity(PathSensitivity.RELATIVE)
-    inputs.dir("src/main")
+    inputs.files("src/main", "src/kotestConfig")
         .withPropertyName("producerSources")
         .withPathSensitivity(PathSensitivity.RELATIVE)
     dependsOn("pluginDescriptors")

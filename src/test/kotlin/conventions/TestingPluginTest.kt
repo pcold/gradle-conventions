@@ -1,0 +1,289 @@
+package conventions
+
+import org.gradle.testkit.runner.BuildResult
+import org.gradle.testkit.runner.GradleRunner
+import org.gradle.testkit.runner.TaskOutcome
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Path
+import kotlin.io.path.createDirectories
+import kotlin.io.path.deleteExisting
+import kotlin.io.path.writeText
+
+class TestingPluginTest {
+    @TempDir
+    lateinit var tempDir: Path
+
+    private val projectDir: Path by lazy { tempDir.resolve("consumer") }
+    private val home: Path by lazy { tempDir.resolve("home").createDirectories() }
+
+    @Test
+    fun randomizesReplaysAndFiltersSpecs() {
+        writeModule()
+        val seeded = mapOf("KOTEST_ORDER_SEED" to "42")
+        val first = build("test", "-PtestForks=1", environment = seeded)
+        assertEquals(specs.toSet(), order(first).map { it.substringBefore(' ') }.toSet(), first.output)
+        assertEquals(specs.size * TESTS, order(first).size, first.output)
+        assertEquals(specs.size, first.output.lines().count { it.trim() == "KOTEST_ORDER_SEED=42" }, first.output)
+        assertNotEquals(order(first).filter { it.startsWith("SampleA") }.sorted(), order(first).filter { it.startsWith("SampleA") })
+
+        val replayed = build("test", "-PtestForks=1", "--rerun", environment = seeded)
+        assertEquals(order(first), order(replayed))
+        val unchanged = build("test", "-PtestForks=1", environment = seeded)
+        assertEquals(TaskOutcome.UP_TO_DATE, unchanged.task(":test")!!.outcome)
+        assertTrue(unchanged.output.contains("Configuration cache entry reused."), unchanged.output)
+
+        val other = build("test", "-PtestForks=1", environment = mapOf("KOTEST_ORDER_SEED" to "7"))
+        assertEquals(TaskOutcome.SUCCESS, other.task(":test")!!.outcome)
+        assertEquals(order(first).toSet(), order(other).toSet())
+        assertNotEquals(order(first), order(other))
+
+        val unseeded = List(2) { build("test", "-PtestForks=1", "--rerun") }
+        assertNotEquals(order(unseeded[0]), order(unseeded[1]))
+        val printed = Regex("KOTEST_ORDER_SEED=(-?\\d+)").findAll(unseeded[1].output).map { it.groupValues[1] }.toSet().single()
+        val replay = build("test", "-PtestForks=1", environment = mapOf("KOTEST_ORDER_SEED" to printed))
+        assertEquals(order(unseeded[1]), order(replay))
+
+        val oneSpec = build("test", "-Dkotest.filter.specs=*SampleA")
+        assertEquals(setOf("SampleA"), order(oneSpec).map { it.substringBefore(' ') }.toSet())
+        val oneTest = build("test", "-Dkotest.filter.tests=case 3")
+        assertEquals(specs.map { "$it 3" }.toSet(), order(oneTest).toSet())
+    }
+
+    @Test
+    fun runsSpecsFromPinnedCheckout() {
+        val checkouts = ProducerCheckout(tempDir)
+        val checkout = checkouts.clone(checkouts.tagged("0.1.0"), "0.1.0", tempDir.resolve("gradle-conventions"))
+        writeModule(pluginSource = "includeBuild(\"$checkout\")")
+        val result = GradleRunner.create().withProjectDir(projectDir.toFile()).withArguments("test", "--configuration-cache").build()
+        assertEquals(specs.size, Regex("KOTEST_ORDER_SEED=").findAll(result.output).count(), result.output)
+    }
+
+    @Test
+    fun tracksInputsAndForwardsSettings() {
+        writeModule(
+            """
+            testConventions {
+                defaultTestForks = 4
+                testMaxHeapSize = "384m"
+                testInputs.from("contract.txt")
+                forwardedSystemProperties.add("sample.property")
+                forwardedEnvironmentVariables.add("SAMPLE_VARIABLE")
+                kotestExtensions.add("sample.AfterEverything")
+            }
+            """,
+        )
+        write("contract.txt", "one\n")
+        write("src/test/kotlin/AfterEverything.kt", afterEverything)
+        val sample = mapOf("SAMPLE_VARIABLE" to "first")
+        val first = build("test", "describe", "-Dsample.property=forwarded", environment = sample)
+        assertTrue(first.output.contains("settings 4 384m FULL"), first.output)
+        assertTrue(first.output.contains("finished forwarded first"), first.output)
+
+        val cached = build("test", "-Dsample.property=forwarded", environment = sample)
+        assertEquals(TaskOutcome.UP_TO_DATE, cached.task(":test")!!.outcome)
+        write("contract.txt", "two\n")
+        val changed = build("test", "-Dsample.property=forwarded", environment = sample)
+        assertEquals(TaskOutcome.SUCCESS, changed.task(":test")!!.outcome)
+        val variable = build("test", "-Dsample.property=forwarded", environment = mapOf("SAMPLE_VARIABLE" to "second"))
+        assertTrue(variable.output.contains("finished forwarded second"), variable.output)
+        assertTrue(build("describe", "-PtestForks=3").output.contains("settings 3 384m FULL"))
+    }
+
+    @Test
+    fun rejectsInvalidSettings() {
+        writeModule()
+        assertFails("testForks must be a positive whole number, but it is 'many'.", "test", "-PtestForks=many")
+        val seed = mapOf("KOTEST_ORDER_SEED" to "tomorrow")
+        assertFails("KOTEST_ORDER_SEED must be a whole number, but it is 'tomorrow'.", "test", environment = seed)
+
+        write("src/test/kotlin/OtherConfig.kt", "package sample\nclass OtherConfig : io.kotest.core.config.AbstractProjectConfig()\n")
+        assertFails("The shared Kotest configuration is enabled, so remove [sample.OtherConfig]", "test")
+        writeModule("testConventions { sharedKotestConfigEnabled = false }")
+        assertFalse(build("test").output.contains("KOTEST_ORDER_SEED"))
+
+        writeModule()
+        projectDir.resolve("src/test/kotlin/OtherConfig.kt").deleteExisting()
+        write("src/test/resources/kotest.properties", "kotest.framework.config.fqn=sample.OtherConfig\n")
+        assertFails("Remove kotest.framework.config.fqn from ", "test")
+
+        writeModule("testConventions {\n testcontainersEnabled = true\n testcontainersImagePrefix = \"registry.example\"\n}")
+        assertFails("testcontainersImagePrefix must end with a slash, but it is 'registry.example'.", "test")
+    }
+
+    @Test
+    fun appliesContainerSettingsToTestsAndJavaExec() {
+        writeContainerModule("testcontainersPostgresEnabled = true")
+        val actions = mapOf("GITHUB_ACTIONS" to "true")
+        val blank = actions + ("TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX" to "")
+        assertContainerSettings("mirror.gcr.io/", build("test", "--rerun", "launch", environment = blank))
+        assertContainerSettings("mirror.gcr.io/", build("test", "--rerun", "launch", environment = actions))
+        assertContainerSettings("", build("test", "--rerun", "launch"))
+        val inherited = actions + ("TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX" to "inherited.example/")
+        assertContainerSettings("inherited.example/", build("test", "--rerun", "launch", environment = inherited))
+
+        val socket = home.resolve("Library/Containers/com.docker.docker/Data/docker.raw.sock")
+        socket.parent.createDirectories()
+        socket.writeText("")
+        assertContainerSettings("", build("test", "--rerun", "launch"), "unix://$socket 1.44 true 1.44")
+
+        val prefix = "testcontainersImagePrefix = \"registry.example/hub/\""
+        writeContainerModule("testcontainersPostgresEnabled = true\n$prefix\ntestcontainersMirrorMode = TestcontainersMirrorMode.ALWAYS")
+        assertContainerSettings("registry.example/hub/", build("test", "--rerun", "launch"), "unix://$socket 1.44 true 1.44")
+        writeContainerModule("testcontainersPostgresEnabled = true\ntestcontainersMirrorMode = TestcontainersMirrorMode.NEVER")
+        assertContainerSettings("", build("test", "--rerun", "launch", environment = actions), "unix://$socket 1.44 true 1.44")
+    }
+
+    @Test
+    fun addsContainerDependenciesOnlyOnRequest() {
+        writeModule()
+        val plain = build("modules", environment = mapOf("GITHUB_ACTIONS" to "true")).output
+        assertTrue(plain.contains("module io.kotest:kotest-runner-junit5-jvm:"), plain)
+        assertFalse(plain.contains("testcontainers") || plain.contains("com.github.docker-java"), plain)
+
+        writeModule("testConventions { testcontainersEnabled = true }")
+        val containers = build("modules").output
+        assertTrue(containers.contains("module io.kotest.extensions:kotest-extensions-testcontainers:"), containers)
+        assertFalse(containers.contains("kafka") || containers.contains("testcontainers-postgresql"), containers)
+        assertFalse(Regex("module org\\.testcontainers:\\S+:1\\.").containsMatchIn(containers), containers)
+
+        writeModule("testConventions { testcontainersPostgresEnabled = true }")
+        val postgres = build("modules").output
+        assertTrue(postgres.contains("module org.testcontainers:testcontainers-postgresql:2."), postgres)
+        assertFalse(Regex("module org\\.testcontainers:\\S+:1\\.").containsMatchIn(postgres), postgres)
+    }
+
+    private fun assertContainerSettings(prefix: String, result: BuildResult, docker: String = "null null null null") {
+        val variable = prefix.ifEmpty { null }
+        assertTrue(result.output.contains("image ${prefix}postgres:18"), result.output)
+        assertTrue(result.output.contains("test $variable $docker"), result.output)
+        assertTrue(result.output.contains("launch $variable $docker"), result.output)
+    }
+
+    private fun writeContainerModule(settings: String) {
+        writeModule("testConventions {\n$settings\n}")
+        projectDir.resolve("build.gradle.kts").let { it.writeText("import conventions.TestcontainersMirrorMode\n" + it.toFile().readText()) }
+        write("src/main/kotlin/Launch.kt", launch)
+        write(
+            "src/test/kotlin/ImageSpec.kt",
+            """
+            package sample
+            import io.kotest.core.spec.style.FunSpec
+            import org.testcontainers.utility.DockerImageName
+            import org.testcontainers.utility.ImageNameSubstitutor
+            class ImageSpec : FunSpec({
+                test("resolves the image") {
+                    val image = ImageNameSubstitutor.instance().apply(DockerImageName.parse("postgres:18"))
+                    println("image " + image.asCanonicalNameString())
+                    report("test")
+                }
+            })
+            """,
+        )
+    }
+
+    private fun writeModule(settings: String = "", pluginSource: String = "") {
+        write("gradle.properties", "conventions.version=0.1.0\norg.gradle.jvmargs=-Xmx1g\nkotlin.internal.collectFUSMetrics=false\n")
+        write(
+            "settings.gradle.kts",
+            """
+            pluginManagement {
+                $pluginSource
+                repositories { gradlePluginPortal() }
+            }
+            plugins { id("conventions.settings") }
+            """,
+        )
+        write(
+            "build.gradle.kts",
+            """
+            plugins {
+                alias(conventions.plugins.kotlin.jvm)
+                id("conventions.kotlin-jvm")
+                id("conventions.testing")
+            }
+            kotlinJvm { javaVersion = 21 }
+            tasks.test { testLogging.showStandardStreams = true }
+            tasks.register<JavaExec>("launch") {
+                classpath = sourceSets.main.get().runtimeClasspath
+                mainClass = "sample.LaunchKt"
+            }
+            tasks.register("describe") {
+                val line = tasks.test.map { "settings ${'$'}{it.maxParallelForks} ${'$'}{it.maxHeapSize} ${'$'}{it.testLogging.exceptionFormat}" }
+                doLast { println(line.get()) }
+            }
+            tasks.register("modules") {
+                val root = configurations.testRuntimeClasspath.flatMap { it.incoming.artifacts.resolvedArtifacts }
+                val ids = root.map { artifacts -> artifacts.map { it.id.componentIdentifier.displayName } }
+                doLast { ids.get().forEach { println("module " + it) } }
+            }
+            """.trimIndent() + "\n" + settings.trimIndent() + "\n",
+        )
+        specs.forEach { name ->
+            write(
+                "src/test/kotlin/$name.kt",
+                """
+                package sample
+                import io.kotest.core.spec.style.FunSpec
+                class $name : FunSpec({
+                    (1..$TESTS).forEach { test("case ${'$'}it") { println("ran $name ${'$'}it") } }
+                })
+                """,
+            )
+        }
+    }
+
+    private fun order(result: BuildResult): List<String> =
+        result.output.lines().map { it.trim() }.filter { it.startsWith("ran ") }.map { it.removePrefix("ran ") }
+
+    private fun write(path: String, text: String) {
+        val file = projectDir.resolve(path)
+        file.parent.createDirectories()
+        file.writeText(text.trimIndent() + "\n")
+    }
+
+    private fun build(vararg arguments: String, environment: Map<String, String> = emptyMap()): BuildResult =
+        runner(arguments, environment).build()
+
+    private fun assertFails(message: String, vararg arguments: String, environment: Map<String, String> = emptyMap()) {
+        val output = runner(arguments, environment).buildAndFail().output
+        assertTrue(output.contains(message), output)
+    }
+
+    private fun runner(arguments: Array<out String>, environment: Map<String, String>): GradleRunner = GradleRunner.create()
+        .withProjectDir(projectDir.toFile())
+        .withPluginClasspath()
+        .withEnvironment(System.getenv() - controlled + environment)
+        .withArguments(*arguments, "--configuration-cache", "-Duser.home=$home")
+
+    private companion object {
+        const val TESTS = 8
+        val specs = listOf("SampleA", "SampleB", "SampleC", "SampleD")
+        val controlled = setOf(
+            "GITHUB_ACTIONS", "KOTEST_ORDER_SEED", "TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX",
+            "DOCKER_HOST", "DOCKER_API_VERSION", "TESTCONTAINERS_RYUK_DISABLED",
+        )
+        val afterEverything = """
+            package sample
+            import io.kotest.core.listeners.AfterProjectListener
+            class AfterEverything : AfterProjectListener {
+                override suspend fun afterProject() {
+                    println("finished " + System.getProperty("sample.property") + " " + System.getenv("SAMPLE_VARIABLE"))
+                }
+            }
+        """
+        val launch = """
+            package sample
+            fun report(source: String) {
+                val docker = listOf("DOCKER_HOST", "DOCKER_API_VERSION", "TESTCONTAINERS_RYUK_DISABLED").map(System::getenv)
+                val values = listOf(System.getenv("TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX")) + docker + System.getProperty("api.version")
+                println(source + " " + values.joinToString(" "))
+            }
+            fun main() = report("launch")
+        """
+    }
+}
