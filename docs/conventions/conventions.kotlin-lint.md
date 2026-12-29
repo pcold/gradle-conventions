@@ -16,7 +16,7 @@ Apply `conventions.kotlin-lint` in each Kotlin module, next to the Kotlin plugin
 
 `detekt` runs one task per source set, such as `detektMain`. `detektBaseline` writes one baseline per source set, such as `detekt-baseline-main.xml`. A source set without its own file uses `baseline`. The build fails when a module changes `detekt.config` or `ktlint.additionalEditorconfig` directly, because that would drop the shared rules.
 
-The [shared detekt rules](../../src/main/resources/conventions/detekt.yml) extend detekt's default configuration. They forbid Spring, Jackson, Arrow, JPA, the Koin, Kodein, Dagger and Guice dependency injection frameworks, and the assertions of JUnit, `kotlin.test`, AssertJ and Hamcrest. Outside `test`, `*Test` and `testFixtures` directories they also forbid imports of reflection APIs, `CompletableFuture` and `Executors`, calls to `runBlocking`, `runCatching`, `thread` and `CoroutineScope`, direct jOOQ transactions, and `first` and `single` on collections and sequences. Each of these bans has a name, such as `ForbiddenImport/arrow`. detekt prints it with the violation, and `@Suppress("ForbiddenImport/arrow")` needs the full name.
+The [shared detekt rules](../../src/main/resources/conventions/detekt.yml) extend detekt's default configuration. They forbid Spring, Jackson, Arrow, JPA, the Koin, Kodein, Dagger and Guice dependency injection frameworks, and the assertions of JUnit, `kotlin.test`, AssertJ and Hamcrest. Outside test sources they also forbid imports of reflection APIs, `CompletableFuture` and `Executors`, calls to `runBlocking`, `runCatching`, `thread` and `CoroutineScope`, direct jOOQ transactions, and `first` and `single` on collections and sequences. Each of these bans has a name, such as `ForbiddenImport/arrow`. detekt prints it with the violation, and `@Suppress("ForbiddenImport/arrow")` needs the full name.
 
 A file in `detektConfig` changes only the entries and options that it names, so it can add bans, turn off single entries and change thresholds. A list option replaces the shared list:
 
@@ -41,7 +41,7 @@ style:
 
 `ForbiddenAnnotation` with `annotations` and `ForbiddenMethodCall` with `methods` work in the same way. Give an added ban a name that the shared rules do not use, so that it does not replace a shared list. Set `active: true` and check the option names, because detekt does not validate the options of a named entry. A rule or rule set that detekt does not know fails the build.
 
-The shared detekt configuration turns on these rules in the `conventions` rule set:
+The shared detekt configuration also turns on these rules in the `conventions` rule set:
 
 | Rule | Reports | Options |
 | --- | --- | --- |

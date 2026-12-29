@@ -1,6 +1,7 @@
 package conventions
 
-import org.gradle.testkit.runner.GradleRunner
+import conventions.harness.ConsumerBuild
+import conventions.harness.pinned
 import org.gradle.testkit.runner.TaskOutcome
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -17,6 +18,8 @@ class SharedDetektRulesTest {
     @TempDir
     lateinit var projectDir: Path
 
+    private val build by lazy { ConsumerBuild(projectDir, daemonArguments = null) }
+
     @BeforeEach
     fun writeBuild() {
         write("gradle.properties", "conventions.version=0.1.0\norg.gradle.jvmargs=-Xmx2g\n")
@@ -32,11 +35,10 @@ class SharedDetektRulesTest {
         write("src/test/kotlin/sample/Transactions.kt", transactions)
         val fixtures = "package sample\n\nclass Fixtures {\n    fun head(values: List<Int>): Int = values.first()\n}\n"
         write("src/testFixtures/kotlin/sample/Fixtures.kt", fixtures)
-        val result = runner("detekt").build()
+        val result = build.succeeds("detekt")
         listOf(":detektMain", ":detektTest", ":detektTestFixtures").forEach {
             assertEquals(TaskOutcome.SUCCESS, result.task(it)!!.outcome, result.output)
         }
-        assertTrue(runner("detekt").build().output.contains("Configuration cache entry reused."))
     }
 
     @Test
@@ -66,9 +68,10 @@ class SharedDetektRulesTest {
             "CanBeNonNullable", "CouldBeSequence", "DataClassShouldBeImmutable", "ElseCaseInsteadOfExhaustiveWhen",
             "ForbiddenAnnotation/java", "ForbiddenAnnotation/throws", "GlobalCoroutineUsage", "InjectDispatcher", "LateinitUsage",
             "LibraryCodeMustSpecifyReturnType", "LongMethod", "LongParameterList", "MultilineLambdaItParameter",
-            "SuspendFunSwallowedCancellation", "TooGenericExceptionCaught", "UnnecessaryLet", "UnsafeCallOnNullableType", "UseDataClass",
+            "SuspendFunSwallowedCancellation", "TooGenericExceptionCaught", "UnnecessaryLet", "UnsafeCallOnNullableType",
+            "UseDataClass", "VarInProduction",
         )
-        val output = runner("detekt", "--continue").buildAndFail().output
+        val output = failingDetekt()
         assertEquals(expected, ids(output).filterNot { it.startsWith("ForbiddenMethodCall") }.toSet(), output)
     }
 
@@ -80,10 +83,10 @@ class SharedDetektRulesTest {
         write("src/main/kotlin/sample/Added.kt", added)
         write("src/test/kotlin/sample/Large.kt", large)
         write("detekt.yml", overlay)
-        assertTrue("LargeClass" in ids(runner("detekt", "--continue").buildAndFail().output))
+        assertTrue("LargeClass" in ids(failingDetekt()))
 
         writeModule("detektConfig.from(\"detekt.yml\")")
-        val output = runner("detekt", "--continue").buildAndFail().output
+        val output = failingDetekt()
         assertEquals(forbiddenImports.filterNot { it.first == "arrow" }.toSet() + ("local" to "java.util.Vector"), forbidden("import", output))
         assertEquals(forbiddenCalls + ("local" to "kotlin.io.println"), forbidden("method", output))
         assertTrue(output.contains("The annotation `kotlin.Deprecated` has been forbidden: Delete it. [ForbiddenAnnotation/local]"), output)
@@ -102,13 +105,11 @@ class SharedDetektRulesTest {
         checkouts.git(broken, "tag", "-d", "0.1.0")
         checkouts.commitAndTag(broken, "0.1.0")
         writeSettings(broken)
-        val output = runner("check", "--continue").buildAndFail().output
-        listOf("unloaded", "style>ForbiddenImports/arrow").forEach {
-            assertTrue(output.contains("Property '$it' is misspelled or does not exist."), output)
-        }
+        val output = build.fails("Property 'unloaded' is misspelled or does not exist.", "check", "--continue").output
+        assertTrue(output.contains("Property 'style>ForbiddenImports/arrow' is misspelled or does not exist."), output)
     }
 
-    private fun forbidden(kind: String, output: String = runner("detekt", "--continue").buildAndFail().output): Set<Pair<String, String>> =
+    private fun forbidden(kind: String, output: String = failingDetekt()): Set<Pair<String, String>> =
         Regex("The $kind `(\\S+)` has been forbidden: .+ \\[Forbidden\\w+/(\\w+)]").findAll(output)
             .map { it.groupValues[2] to it.groupValues[1] }.toSet()
 
@@ -173,9 +174,7 @@ class SharedDetektRulesTest {
         file.writeText(text)
     }
 
-    private fun runner(vararg arguments: String): GradleRunner = GradleRunner.create()
-        .withProjectDir(projectDir.toFile())
-        .withArguments(*arguments, "--configuration-cache")
+    private fun failingDetekt(): String = build.fails("Analysis failed with", "detekt", "--continue").output
 
     private companion object {
         @TempDir
@@ -187,8 +186,7 @@ class SharedDetektRulesTest {
         @BeforeAll
         @JvmStatic
         fun checkOutPlugins() {
-            val checkouts = ProducerCheckout(checkoutDir)
-            checkout = checkouts.clone(checkouts.tagged("0.1.0"), "0.1.0", checkoutDir.resolve("gradle-conventions"))
+            checkout = ProducerCheckout(checkoutDir).pinned(checkoutDir)
         }
 
         val forbiddenImports = setOf(

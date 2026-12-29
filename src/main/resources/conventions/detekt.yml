@@ -2,7 +2,7 @@ conventions:
   active: true
   CaughtExceptionLogging:
     active: true
-    excludes: ['**/src/test/**', '**/src/*Test/**', '**/src/testFixtures/**']
+    excludes: &tests ['**/src/test/**', '**/src/*Test/**', '**/src/testFixtures/**']
     loggerTypes: ['io.github.oshai.kotlinlogging.KLogger', 'org.slf4j.Logger']
   ForbiddenSuppress/Waiver:
     active: true
@@ -12,7 +12,7 @@ conventions:
     additionalMoneyTokens: []
   VarInProduction:
     active: true
-    excludes: ['**/src/test/**', '**/src/*Test/**', '**/src/testFixtures/**']
+    excludes: *tests
 
 NoComments:
   active: false
@@ -23,7 +23,7 @@ libraries:
     active: false
   LibraryCodeMustSpecifyReturnType:
     active: true
-    excludes: &tests ['**/test/**', '**/*Test/**', '**/testFixtures/**']
+    excludes: *tests
   LibraryEntitiesShouldNotBePublic:
     active: false
 
