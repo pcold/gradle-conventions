@@ -65,7 +65,7 @@ class NoCommentsPluginTest {
         val clean = source.resolveSibling("Clean.kt").apply { writeText("// hidden") }
         val baseline = projectDir.resolve("no-comments-baseline.xml")
         val reports = projectDir.resolve("build/reports/no-comments")
-        build.succeeds("noCommentsBaseline")
+        consumer.build.succeeds("noCommentsBaseline")
         val recorded = baseline.readText()
         assertTrue(recorded.contains("<ID>"), recorded)
 
@@ -165,7 +165,7 @@ class NoCommentsPluginTest {
         assertEquals(emptyList<String>(), suppressed - deleted.toSet())
         assertEquals(emptyList<String>(), kept.filter(deleted::contains))
         assertEquals(suppressed.size + 2, deleted.size)
-        build.succeeds("noComments")
+        consumer.build.succeeds("noComments")
     }
 
     private fun assertTodoReported(report: String) {

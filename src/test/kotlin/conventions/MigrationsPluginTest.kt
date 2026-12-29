@@ -219,8 +219,9 @@ class MigrationsPluginTest {
         val linked = tempDir.resolve("linked")
         commit("subproject")
         git("worktree", "add", "-b", "linked", linked.toString())
+        val both = ALWAYS_RUNS + ("checkOtherMigrations" to "It reads git history that Gradle does not track.")
         val environment = mapOf("GIT_DIR" to repository.resolve(".git/worktrees/linked").toString())
-        val result = consumer(linked, environment).succeeds(":app:check")
+        val result = consumer(linked, environment, both).succeeds(":app:check")
         assertEquals(TaskOutcome.SUCCESS, result.task(":app:checkMainMigrations")!!.outcome)
         assertEquals(TaskOutcome.SUCCESS, result.task(":app:checkOtherMigrations")!!.outcome)
         linked.resolve("app/second/V01__b.sql").writeText("select 1;\n")
@@ -272,11 +273,15 @@ class MigrationsPluginTest {
 
     private fun fail(message: String): BuildResult = consumer().fails(message, "check")
 
-    private fun consumer(directory: Path = repository, environment: Map<String, String> = emptyMap()) = ConsumerBuild(
+    private fun consumer(
+        directory: Path = repository,
+        environment: Map<String, String> = emptyMap(),
+        alwaysRuns: Map<String, String> = ALWAYS_RUNS,
+    ) = ConsumerBuild(
         directory,
         injectPlugins = true,
         environment = environment,
-        alwaysRuns = ALWAYS_RUNS,
+        alwaysRuns = alwaysRuns,
         daemonArguments = if (environment.isEmpty()) ConsumerBuild.DAEMON_ARGUMENTS else "-Xmx500m -Dseparate.daemon=true",
     )
 
@@ -296,7 +301,6 @@ class MigrationsPluginTest {
     companion object {
         val ALWAYS_RUNS = mapOf(
             "checkMainMigrations" to "It reads git history that Gradle does not track.",
-            "checkOtherMigrations" to "It reads git history that Gradle does not track.",
         )
     }
 }

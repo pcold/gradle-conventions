@@ -65,7 +65,7 @@ class ConsumerBuildTest {
         }
         fixturePlugin("$unknownWording; tasks.register(\"work\") { doLast { error(\"expected\") } }")
         val error = assertThrows(AssertionError::class.java) { ConsumerBuild(projectDir).fails("expected", "work") }
-        assertTrue(error.message!!.contains("The build broke a Gradle rule."), error.message)
+        assertTrue(error.message!!.contains("The build broke a Gradle rule: ["), error.message)
     }
 
     @Test
@@ -81,8 +81,7 @@ class ConsumerBuildTest {
     fun rejectsEverythingBesideTheToleratedDeprecation() {
         rejects(
             "$known; $unknownWording; $work",
-            "Problems that are not tolerated were reported: " +
-                "[Changing. This behavior has been deprecated. Starting with Gradle 10, this does something else.]",
+            "Problems that are not tolerated were reported: [$UNKNOWN_MESSAGE]",
             tolerating(KNOWN_MESSAGE),
         )
         rejects("$known; $work", "Problems that are not tolerated were reported: [$KNOWN_MESSAGE]", tolerating("Known"))
@@ -113,7 +112,7 @@ class ConsumerBuildTest {
                 "tasks.register(\"work\") { doLast { error(\"expected\") } }",
         )
         val error = assertThrows(AssertionError::class.java) { ConsumerBuild(projectDir).fails("expected", "work") }
-        assertTrue(error.message!!.contains("The build broke a Gradle rule."), error.message)
+        assertTrue(error.message!!.contains("The build broke a Gradle rule: ["), error.message)
     }
 
     @Test
@@ -131,6 +130,29 @@ class ConsumerBuildTest {
         val build = ConsumerBuild(projectDir, alwaysRuns = mapOf("work" to "reason"))
         val error = assertThrows(AssertionError::class.java) { build.succeeds("work") }
         assertTrue(error.message!!.contains("Tasks declared as always running did not run again"), error.message)
+    }
+
+    @Test
+    fun rejectsAlwaysRunningTaskMissingFromTheBuild() = rejects(
+        work,
+        "Tasks declared as always running were not in the build: [other]",
+        ConsumerBuild(projectDir, alwaysRuns = mapOf("other" to "reason")),
+    )
+
+    @Test
+    fun rejectsDeprecationThatOnlyOccursWithoutTheCache() {
+        val features = "(this as org.gradle.api.internal.project.ProjectInternal).services" +
+            ".get(org.gradle.api.configuration.BuildFeatures::class.java)"
+        val failing = "tasks.register(\"work\") { doLast { error(\"expected\") } }"
+        val build = ConsumerBuild(projectDir)
+        fixturePlugin(failing)
+        build.failsWithAndWithoutCache("expected", "work")
+
+        fixturePlugin("if (!$features.configurationCache.active.get()) $unknownWording; $failing")
+        build.fails("expected", "work")
+        val error = assertThrows(AssertionError::class.java) { build.failsWithAndWithoutCache("expected", "work") }
+        val message = "The build broke a Gradle rule: [Deprecated Gradle features were used, $UNKNOWN_MESSAGE]"
+        assertTrue(error.message!!.contains(message), error.message)
     }
 
     @Test
@@ -164,5 +186,7 @@ class ConsumerBuildTest {
 
     private companion object {
         const val KNOWN_MESSAGE = "Known has been deprecated. This is scheduled to be removed in Gradle 10."
+        const val UNKNOWN_MESSAGE =
+            "Changing. This behavior has been deprecated. Starting with Gradle 10, this does something else."
     }
 }

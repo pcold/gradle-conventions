@@ -41,6 +41,8 @@ class ConsumerBuild(
         verify(unexplained.isEmpty(), second) { "Tasks were not up to date on the second run: $unexplained" }
         val skipped = upToDate.filter { taskName(it) in alwaysRuns }
         verify(skipped.isEmpty(), second) { "Tasks declared as always running did not run again: $skipped" }
+        val missing = alwaysRuns.keys - second.tasks.map(::taskName).toSet()
+        verify(missing.isEmpty(), second) { "Tasks declared as always running were not in the build: $missing" }
         return first
     }
 
@@ -50,10 +52,7 @@ class ConsumerBuild(
     fun fails(message: String, vararg arguments: String): BuildResult {
         val first = runner(arguments).buildAndFail()
         val second = runner(arguments).buildAndFail()
-        listOf(first, second).forEach { result ->
-            verify(message in result.output, result) { "The build failed without the message: $message" }
-            verify(brokenRules(result.output, message).isEmpty(), result) { "The build broke a Gradle rule." }
-        }
+        listOf(first, second).forEach { requireOnlyExpectedFailure(it, message) }
         if (first.tasks.any { it.outcome == TaskOutcome.FAILED }) requireReused(second)
         return first
     }
@@ -62,7 +61,13 @@ class ConsumerBuild(
         fails(message, *arguments)
         val result = runner(arrayOf(*arguments, "--no-configuration-cache"), strictArguments - "--configuration-cache")
             .buildAndFail()
-        verify(message in result.output, result) { "The build without the cache failed without the message: $message" }
+        requireOnlyExpectedFailure(result, message)
+    }
+
+    private fun requireOnlyExpectedFailure(result: BuildResult, message: String) {
+        verify(message in result.output, result) { "The build failed without the message: $message" }
+        val broken = brokenRules(result.output, message) + reportedDeprecations(result.output)
+        verify(broken.isEmpty(), result) { "The build broke a Gradle rule: $broken" }
     }
 
     private fun brokenRules(output: String, expected: String): List<String> {

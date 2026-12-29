@@ -309,17 +309,18 @@ class TestingPluginTest {
     }
 
     private fun build(vararg arguments: String, environment: Map<String, String> = emptyMap()): BuildResult =
-        consumer(environment, "--rerun" in arguments).succeeds(*arguments, "-Duser.home=$home")
+        consumer(environment, arguments.toSet()).succeeds(*arguments, "-Duser.home=$home")
 
     private fun assertFails(message: String, vararg arguments: String, environment: Map<String, String> = emptyMap()) {
         consumer(environment).fails(message, *arguments, "-Duser.home=$home")
     }
 
-    private fun consumer(environment: Map<String, String>, rerun: Boolean = false) = ConsumerBuild(
+    private fun consumer(environment: Map<String, String>, arguments: Set<String> = emptySet()) = ConsumerBuild(
         projectDir,
         injectPlugins = true,
         environment = environment,
-        alwaysRuns = if (rerun) printingTasks + ("test" to "The arguments include --rerun.") else printingTasks,
+        alwaysRuns = printingTasks.filterKeys { it in arguments } +
+            if ("--rerun" in arguments) mapOf("test" to "The arguments include --rerun.") else emptyMap(),
         unsetVariables = controlled,
     )
 

@@ -236,7 +236,8 @@ class KotlinJvmPluginTest {
         file.writeText(text)
     }
 
-    private fun build(vararg arguments: String): BuildResult = consumer().succeeds(*arguments)
+    private fun build(vararg arguments: String): BuildResult =
+        consumer(if ("check" in arguments) ALWAYS_RUNS else emptyMap()).succeeds(*arguments)
 
     private fun buildAndFail(message: String, vararg arguments: String): BuildResult =
         consumer().fails(message, *arguments)

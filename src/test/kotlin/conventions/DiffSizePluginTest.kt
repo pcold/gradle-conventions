@@ -179,7 +179,7 @@ class DiffSizePluginTest {
             }
             """.trimIndent() + "\n",
         )
-        val result = build().succeeds(":app:installGitHooks")
+        val result = build(alwaysRuns = hooksOnly).succeeds(":app:installGitHooks")
         assertEquals(TaskOutcome.SUCCESS, result.task(":app:installGitHooks")!!.outcome)
         val hook = projectDir.resolve(".githooks/pre-push").readText()
         assertTrue(hook.contains("./gradlew -p app check"))
@@ -191,7 +191,7 @@ class DiffSizePluginTest {
         val custom = projectDir.resolve(".git/hooks/pre-commit")
         custom.writeText("#!/bin/sh\nexit 0\n")
         custom.toFile().setExecutable(true, false)
-        val result = build().succeeds("installGitHooks")
+        val result = build(alwaysRuns = hooksOnly).succeeds("installGitHooks")
         assertEquals(TaskOutcome.SUCCESS, result.task(":installGitHooks")!!.outcome)
         val hooksPath = gitOutputAllowFailure("config", "--local", "--get", "core.hooksPath")
         assertEquals("", hooksPath.trim())
@@ -201,7 +201,7 @@ class DiffSizePluginTest {
     @Test
     fun existingHooksPathIsLeftAlone() {
         git("config", "--local", "core.hooksPath", "custom-hooks")
-        val result = build().succeeds("installGitHooks")
+        val result = build(alwaysRuns = hooksOnly).succeeds("installGitHooks")
         assertEquals(TaskOutcome.SUCCESS, result.task(":installGitHooks")!!.outcome)
         assertEquals("custom-hooks", gitOutput("config", "--local", "--get", "core.hooksPath").trim())
     }
@@ -213,7 +213,7 @@ class DiffSizePluginTest {
         hook.writeText("#!/bin/sh\necho custom\n")
         hook.toFile().setExecutable(true, false)
         val before = hook.readBytes()
-        val result = build().succeeds("installGitHooks")
+        val result = build(alwaysRuns = hooksOnly).succeeds("installGitHooks")
         assertEquals(TaskOutcome.SUCCESS, result.task(":installGitHooks")!!.outcome)
         assertTrue(before.contentEquals(hook.readBytes()))
         assertTrue(hook.readText().contains("echo custom"))
@@ -232,7 +232,7 @@ class DiffSizePluginTest {
 
     @Test
     fun secondInstallChangesNothing() {
-        val first = build().succeeds("installGitHooks")
+        val first = build(alwaysRuns = hooksOnly).succeeds("installGitHooks")
         assertEquals(TaskOutcome.SUCCESS, first.task(":installGitHooks")!!.outcome)
         val hook = projectDir.resolve(".githooks/pre-push")
         val beforeBytes = hook.readBytes()
@@ -240,7 +240,7 @@ class DiffSizePluginTest {
         val beforeConfig = gitOutput("config", "--local", "--get", "core.hooksPath")
         val beforeList = gitOutput("config", "--local", "--list")
         Thread.sleep(20)
-        val second = build().succeeds("installGitHooks")
+        val second = build(alwaysRuns = hooksOnly).succeeds("installGitHooks")
         assertEquals(TaskOutcome.SUCCESS, second.task(":installGitHooks")!!.outcome)
         assertTrue(beforeBytes.contentEquals(hook.readBytes()))
         assertEquals(beforeTime, Files.getLastModifiedTime(hook))
@@ -286,8 +286,13 @@ class DiffSizePluginTest {
         file.writeText((1..count).joinToString("\n") { "line $it" } + "\n")
     }
 
-    private fun build(directory: Path = projectDir, environment: Map<String, String> = emptyMap()) =
-        ConsumerBuild(directory, injectPlugins = true, environment, ALWAYS_RUNS)
+    private val hooksOnly = ALWAYS_RUNS.filterKeys { it == "installGitHooks" }
+
+    private fun build(
+        directory: Path = projectDir,
+        environment: Map<String, String> = emptyMap(),
+        alwaysRuns: Map<String, String> = ALWAYS_RUNS,
+    ) = ConsumerBuild(directory, injectPlugins = true, environment, alwaysRuns)
 
     private fun git(vararg args: String) {
         gitOutput(*args)

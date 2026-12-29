@@ -92,6 +92,14 @@ class ConsumerMatrixTest {
         assertTrue(error.message!!.contains("Configuration changed files: [.git/config]"), error.message)
     }
 
+    @Test
+    fun diffSizeEntryFailsWhenCheckNoLongerInstallsHooks() {
+        val diffSize = plugins.single { it.id == "conventions.diff-size" }
+        val unwired = diffSize.copy(configuration = "tasks.check { setDependsOn(listOf(\"diffSize\")) }")
+        val error = assertThrows(AssertionError::class.java) { verify(unwired, Scenario.SINGLE_PROJECT) }
+        assertTrue(error.message!!.contains("Tasks declared as always running were not in the build: [installGitHooks]"), error.message)
+    }
+
     private fun verify(plugin: PluginUnderTest, scenario: Scenario) {
         val consumer = Consumer(pluginCheckout, tempDir.resolve("${plugin.id}-$scenario"), plugin, scenario)
         val before = consumer.trackedFiles()
