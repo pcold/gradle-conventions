@@ -12,6 +12,12 @@ class ConsumerBuildTest {
     lateinit var projectDir: Path
 
     private val output = "outputs.file(layout.buildDirectory.file(\"out.txt\"))"
+    private val work = "tasks.register(\"work\") { $output }"
+    private val logger = "org.gradle.internal.deprecation.DeprecationLogger"
+    private val nag = ".undocumented().nagUser()"
+    private val known = "$logger.deprecate(\"Known\").willBeRemovedInGradle10()$nag"
+    private val unknownWording =
+        "$logger.deprecateBehaviour(\"Changing.\").startingWithGradle10(\"this does something else\")$nag"
 
     @Test
     fun acceptsCacheSafePlugin() {
@@ -53,30 +59,50 @@ class ConsumerBuildTest {
     }
 
     @Test
-    fun rejectsDeprecatedApi() = rejects(
-        "org.gradle.internal.deprecation.DeprecationLogger.deprecate(\"Fixture\")" +
-            ".willBeRemovedInGradle10().undocumented().nagUser(); tasks.register(\"work\") { $output }",
-        "Deprecated Gradle features were used",
-    )
+    fun rejectsDeprecationsInAnyWording() {
+        listOf(known, unknownWording, "$logger.deprecateAction(\"Acting\").willBecomeAnErrorInNextMajorGradleVersion()$nag").forEach {
+            rejects("$it; $work", "Deprecated Gradle features were used")
+        }
+        fixturePlugin("$unknownWording; tasks.register(\"work\") { doLast { error(\"expected\") } }")
+        val error = assertThrows(AssertionError::class.java) { ConsumerBuild(projectDir).fails("expected", "work") }
+        assertTrue(error.message!!.contains("The build broke a Gradle rule."), error.message)
+    }
 
     @Test
-    fun toleratesOnlyListedDeprecationsThatStillOccur() {
-        val nag = "org.gradle.internal.deprecation.DeprecationLogger.deprecate(\"%s\")" +
-            ".willBeRemovedInGradle10().undocumented().nagUser(); "
-        val build = ConsumerBuild(projectDir, toleratedDeprecations = mapOf("Known" to "ABC-1"))
-        val work = "tasks.register(\"work\") { $output }"
-        fixturePlugin(nag.format("Known") + work)
-        build.succeeds("work")
+    fun toleratesKnownDeprecationsByExactMessage() {
+        fixturePlugin("$known; $work")
+        tolerating(KNOWN_MESSAGE).succeeds("work")
 
-        fixturePlugin(nag.format("Known") + nag.format("Other") + work)
-        val other = assertThrows(AssertionError::class.java) { build.succeeds("work") }
-        assertTrue(other.message!!.contains("Deprecated Gradle features were used: [Other"), other.message)
+        fixturePlugin("tasks.register(\"work\") { $output; doLast { outputs.files.singleFile.writeText(\"ok\"); $known } }")
+        tolerating(KNOWN_MESSAGE).succeeds("work")
+    }
 
-        fixturePlugin(work)
-        val stale = assertThrows(AssertionError::class.java) { build.succeeds("work") }
-        assertTrue(stale.message!!.contains("Tolerated deprecations no longer occur: [Known]"), stale.message)
+    @Test
+    fun rejectsEverythingBesideTheToleratedDeprecation() {
+        rejects(
+            "$known; $unknownWording; $work",
+            "Problems that are not tolerated were reported: " +
+                "[Changing. This behavior has been deprecated. Starting with Gradle 10, this does something else.]",
+            tolerating(KNOWN_MESSAGE),
+        )
+        rejects("$known; $work", "Problems that are not tolerated were reported: [$KNOWN_MESSAGE]", tolerating("Known"))
+        rejects(
+            "$known; tasks.register(\"work\") { doLast { error(\"unexpected\") } }",
+            "The build failed for more than deprecations: [Execution failed for task ':work'",
+            tolerating(KNOWN_MESSAGE),
+        )
+        rejects(
+            "$known; repeat(16) { $logger.deprecateBehaviour(\"Many.\").startingWithGradle10(\"\$it\")$nag }; $work",
+            "Gradle left problems out of its report",
+            tolerating(KNOWN_MESSAGE),
+        )
+    }
+
+    @Test
+    fun rejectsStaleAndUntrackedTolerance() {
+        rejects(work, "Tolerated deprecations no longer occur: [$KNOWN_MESSAGE]", tolerating(KNOWN_MESSAGE))
         assertThrows(IllegalArgumentException::class.java) {
-            ConsumerBuild(projectDir, toleratedDeprecations = mapOf("Known" to "later"))
+            ConsumerBuild(projectDir, toleratedDeprecations = mapOf(KNOWN_MESSAGE to "later"))
         }
     }
 
@@ -116,9 +142,11 @@ class ConsumerBuildTest {
         ConsumerBuild(projectDir).fails("expected", "work")
     }
 
-    private fun rejects(body: String, message: String) {
+    private fun tolerating(message: String) = ConsumerBuild(projectDir, toleratedDeprecations = mapOf(message to "ABC-1"))
+
+    private fun rejects(body: String, message: String, build: ConsumerBuild = ConsumerBuild(projectDir)) {
         fixturePlugin(body)
-        val error = assertThrows(Throwable::class.java) { ConsumerBuild(projectDir).succeeds("work") }
+        val error = assertThrows(Throwable::class.java) { build.succeeds("work") }
         assertTrue(error.message.orEmpty().contains(message), error.message)
     }
 
@@ -132,5 +160,9 @@ class ConsumerBuildTest {
             apply<FixturePlugin>()
             """.trimIndent() + "\n",
         )
+    }
+
+    private companion object {
+        const val KNOWN_MESSAGE = "Known has been deprecated. This is scheduled to be removed in Gradle 10."
     }
 }

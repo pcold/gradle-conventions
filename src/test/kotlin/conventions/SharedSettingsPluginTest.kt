@@ -57,7 +57,10 @@ class SharedSettingsPluginTest {
         )
         val result = ConsumerBuild(
             projectDir,
-            toleratedDeprecations = mapOf("The Configuration.setVisible(boolean) method has been deprecated." to "SCA-349"),
+            toleratedDeprecations = mapOf(
+                "The Configuration.setVisible(boolean) method has been deprecated. " +
+                    "This is scheduled to be removed in Gradle 11." to "SCA-349",
+            ),
         ).succeeds(*arguments)
         val environment = result.output.substringBefore("Task :app:dependencies")
         val app = result.output.substringAfter("Task :app:dependencies").substringBefore("Task :nested:library:dependencies")

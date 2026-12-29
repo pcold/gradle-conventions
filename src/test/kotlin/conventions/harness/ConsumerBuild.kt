@@ -4,6 +4,7 @@ import org.gradle.testkit.runner.BuildResult
 import org.gradle.testkit.runner.BuildTask
 import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
+import org.gradle.testkit.runner.UnexpectedBuildFailure
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.fileSize
@@ -72,10 +73,13 @@ class ConsumerBuild(
     private fun taskName(task: BuildTask): String = task.path.substringAfterLast(':')
 
     private fun buildTwice(arguments: Array<out String>): Pair<BuildResult, BuildResult> {
-        val first = runner(arguments).build()
-        val second = runner(arguments).build()
+        val first = build(arguments)
+        if (toleratedDeprecations.isNotEmpty()) {
+            val stale = toleratedDeprecations.keys - reportedProblems(first.output)
+            verify(stale.isEmpty(), first) { "Tolerated deprecations no longer occur: $stale" }
+        }
+        val second = build(arguments)
         requireReused(second)
-        listOf(first, second).forEach(::requireOnlyToleratedDeprecations)
         return first to second
     }
 
@@ -84,28 +88,35 @@ class ConsumerBuild(
 
     private fun requireNoChangesDuringConfiguration(arguments: Array<out String>) {
         val before = fileStates(snapshotRoot, gradleOwned)
-        val result = runner(arrayOf(*arguments, *separateCacheEntry, "--dry-run")).build()
+        val result = build(arrayOf(*arguments, *separateCacheEntry, "--dry-run"))
         val changed = changedFiles(before, fileStates(snapshotRoot, gradleOwned))
         verify(changed.isEmpty(), result) { "Configuration changed files: $changed" }
-        requireOnlyToleratedDeprecations(result)
-        val stale = toleratedDeprecations.keys.filterNot { it in result.output }
-        verify(stale.isEmpty(), result) { "Tolerated deprecations no longer occur: $stale" }
+    }
+
+    private fun build(arguments: Array<out String>): BuildResult = try {
+        runner(arguments).build()
+    } catch (failure: UnexpectedBuildFailure) {
+        if (toleratedDeprecations.isEmpty()) throw failure
+        failure.buildResult.also(::requireOnlyToleratedDeprecations)
     }
 
     private fun requireOnlyToleratedDeprecations(result: BuildResult) {
-        val other = result.output.lines().filter { line ->
-            deprecation.containsMatchIn(line) && toleratedDeprecations.keys.none { it in line }
+        val causes = result.output.split("* What went wrong:\n").drop(1).map { it.lineSequence().first() }
+        verify(causes.singleOrNull()?.startsWith(DEPRECATIONS_USED) == true, result) {
+            "The build failed for more than deprecations: $causes"
         }
-        verify(other.isEmpty(), result) { "Deprecated Gradle features were used: $other" }
+        val problems = reportedProblems(result.output)
+        verify(problems.isNotEmpty(), result) { "$DEPRECATIONS_USED, but the problems report lists none." }
+        val other = problems - toleratedDeprecations.keys
+        verify(other.isEmpty(), result) { "Problems that are not tolerated were reported: $other" }
     }
 
     private fun runner(arguments: Array<out String>, strict: List<String> = strictArguments): GradleRunner {
-        val warnings = if (toleratedDeprecations.isEmpty()) "--warning-mode=fail" else "--warning-mode=all"
         val memory = listOfNotNull(daemonArguments?.let { "-Dorg.gradle.jvmargs=$it" })
         val runner = GradleRunner.create()
             .withProjectDir(projectDir.toFile())
             .withEnvironment(System.getenv() + isolatedGit + environment)
-            .withArguments(arguments.toList() + strict + warnings + memory)
+            .withArguments(arguments.toList() + strict + memory)
         testKitDir?.let { runner.withTestKitDir(it.toFile()) }
         return if (injectPlugins) runner.withPluginClasspath() else runner
     }
@@ -117,6 +128,7 @@ class ConsumerBuild(
     companion object {
         const val DAEMON_ARGUMENTS = "-Xmx1g -XX:MaxMetaspaceSize=1g"
         private const val CACHE_REUSED = "Configuration cache entry reused."
+        private const val DEPRECATIONS_USED = "Deprecated Gradle features were used"
         private const val STORING_PROBLEM = "found storing the configuration cache"
         private const val SINGLE_STORING_PROBLEM = "\n1 problem was $STORING_PROBLEM"
         private val separateCacheEntry = arrayOf("help")
@@ -124,13 +136,13 @@ class ConsumerBuild(
             "--configuration-cache",
             "--configuration-cache-problems=fail",
             "--stacktrace",
+            "--warning-mode=fail",
         )
         private val strictFailures = listOf(
             STORING_PROBLEM,
             "found reusing the configuration cache",
-            "Deprecated Gradle features were used",
+            DEPRECATIONS_USED,
         )
-        private val deprecation = Regex("""(scheduled to be removed|will fail with an error|will become an error) in Gradle \d+""")
         private val ticketId = Regex("""[A-Z]+-\d+""")
         private val isolatedGit = mapOf("GIT_CONFIG_GLOBAL" to "/dev/null", "GIT_CONFIG_NOSYSTEM" to "1")
         private val gradleAlwaysRuns = listOf("help", "dependencies", "buildEnvironment")
