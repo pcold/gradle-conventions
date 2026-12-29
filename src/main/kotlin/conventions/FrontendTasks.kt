@@ -93,6 +93,7 @@ internal class FrontendTasks(
                 (getProperty("workingDir") as RegularFileProperty).fileProvider(frontend.directory.asFile)
             }
             inputs.property("nodeVersion", frontend.nodeVersion)
+            inputs.property("npmVersion", toolProperty<String>(project, "node", "npmVersion"))
             configure()
         }
 
@@ -105,7 +106,10 @@ internal class FrontendTasks(
         task.doFirst {
             val location = output.get().asFile
             if (inputs.files.any { it.startsWith(location) || location.startsWith(it) }) {
-                throw GradleException("$location overlaps the inputs of $name. Set frontend.$setting to a path that holds only output.")
+                throw GradleException(
+                    "$location overlaps the inputs of $name. Set frontend.$setting to a path that holds only output, " +
+                        "or add the name of a generated file to frontend.ignoredFiles.",
+                )
             }
             files.delete { delete(location) }
         }

@@ -33,6 +33,7 @@ class FrontendPlugin @Inject constructor(private val fileOperations: FileSystemO
                 set(frontend.nodeVersion)
                 disallowChanges()
             }
+            NodeRepository.preferShared(project)
             FrontendTasks(project, frontend, fileOperations, NODE_PLUGIN).register()
         }
         project.afterEvaluate {

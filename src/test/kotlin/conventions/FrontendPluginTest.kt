@@ -225,6 +225,48 @@ class FrontendPluginTest {
     }
 
     @Test
+    fun keepsSettingsRepositoriesInKotlinModule(@TempDir checkoutDir: Path) {
+        val checkouts = ProducerCheckout(checkoutDir)
+        val checkout = checkouts.clone(checkouts.tagged("0.1.0"), "0.1.0", checkoutDir.resolve("gradle-conventions"))
+        write("gradle.properties", "conventions.version=0.1.0\n")
+        write("src/main/kotlin/Greeting.kt", "val greeting = listOf(1).map { it + 1 }\n")
+        write(
+            "build.gradle.kts",
+            """
+            plugins {
+                alias(conventions.plugins.kotlin.jvm)
+                alias(conventions.plugins.node.gradle)
+                id("conventions.kotlin-jvm")
+                id("conventions.frontend")
+            }
+            kotlinJvm { javaVersion = 21 }
+            """.trimIndent(),
+        )
+        listOf("PREFER_PROJECT", "PREFER_SETTINGS", "FAIL_ON_PROJECT_REPOS").forEach { mode ->
+            write(
+                "settings.gradle.kts",
+                """
+                pluginManagement {
+                    includeBuild("$checkout")
+                    repositories { gradlePluginPortal() }
+                }
+                plugins { id("conventions.settings") }
+                dependencyResolutionManagement {
+                    repositoriesMode = RepositoriesMode.$mode
+                    repositories { mavenCentral() }
+                }
+                """.trimIndent(),
+            )
+            listOf(".gradle", "build").forEach { projectDir.resolve(it).toFile().deleteRecursively() }
+            val result = GradleRunner.create()
+                .withProjectDir(projectDir.toFile())
+                .withArguments("compileKotlin", "uiLint", "--configuration-cache")
+                .build()
+            listOf("nodeSetup", "compileKotlin", "uiLint").forEach { result.assertOutcome(it, TaskOutcome.SUCCESS) }
+        }
+    }
+
+    @Test
     fun reinstallsAfterInstallInputChange() {
         writeBuild("frontend { installInputs.from(\"ui/patches\") }")
         write("ui/patches/fix.patch", "first\n")
@@ -239,13 +281,13 @@ class FrontendPluginTest {
         writeBuild(
             """
             frontend {
-                lcovReport = directory.file("lcov.info")
-                ignoredFiles.add("junit.xml")
+                lcovReport = directory.file("coverage.lcov")
+                ignoredFiles.addAll("coverage.lcov", "junit.xml")
             }
             """.trimIndent(),
         )
         val manifest = projectDir.resolve("ui/package.json").readText()
-        write("ui/package.json", manifest.replace("coverage/lcov.info", "lcov.info"))
+        write("ui/package.json", manifest.replace("coverage/lcov.info", "coverage.lcov"))
         build("check", "uiBuild")
         listOf("ui/junit.xml", "ui/.eslintcache").forEach { write(it, "changed\n") }
         val result = build("check", "uiBuild")
