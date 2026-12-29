@@ -113,3 +113,16 @@ Apply `conventions.migrations` in each module that owns versioned SQL migrations
 The plugin adds one task per directory to `check`, such as `checkMainMigrations`. The task fails when a migration that landed before the branch was edited, deleted or renamed, in the current commit or in the working tree, and when a new migration has a malformed name, a version that is already taken or a version that is not above the landed ones. Names must have the form `V<integer>__<description>.sql`. The history of `baseRef` must be available, so fetch it in full in CI.
 
 `conventions.no-comments` fails `check` on comments in the Kotlin code under `src/`. `noCommentsFix` deletes them and removes them from `no-comments-baseline.xml`. License headers stay, and so do `ktlint-disable` and `detekt:disable` comments with a reason after `--`, `—` or `because`. A one-line reason that starts with `--`, `—`, `:` or `because` stays directly after or below a `@Suppress` that is alone on its line. `@Suppress("NoComments")` and `@Suppress("all")` silence neither task. Before it deletes anything, `noCommentsFix` writes each `TODO`, `FIXME`, `HACK` and workaround comment to a new `build/reports/no-comments/todos-<n>.md`. Run `./gradlew noCommentsFix --preview` to list the comments and write `todos-preview.md` without changing the code.
+
+`conventions.frontend` adds `checkCoverageThresholds` to `check`. It fails when a Vitest coverage threshold is lower than at the merge base with the base ref, or is gone. The commit that introduces the thresholds passes. The `frontend` extension has these settings for it:
+
+| Setting | Default |
+| --- | --- |
+| `directory` | `ui`; the front-end directory |
+| `coverageConfigFile` | `vite.config.ts` in the front-end directory; the build fails when Vitest would prefer another file next to it |
+| `previousCoverageConfigFile` | not set; the old location, the build fails without it when a landed JavaScript or TypeScript file with thresholds is no longer checked |
+| `coverageConfigs` | empty; `register("unit") { configFile = file("ui/unit.config.ts") }` checks another file with `checkUnitCoverageThresholds`, and `previousConfigFile` is its old location |
+| `removedCoverageConfigFiles` | empty; deleted files whose thresholds are dropped on purpose because the code they covered is gone |
+| `coverageBaseRef` | `"origin/main"`; its history must be available, so fetch it in full in CI |
+
+The check reads the file without running it, so write `test`, `coverage` and `thresholds` as nested object literals, metrics as numbers, and each glob or file as an object literal. Anything else fails the build, but unreadable thresholds that landed earlier can be replaced. `perFile: true` and `100: true` count as thresholds.
