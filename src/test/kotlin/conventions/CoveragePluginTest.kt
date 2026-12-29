@@ -117,18 +117,59 @@ class CoveragePluginTest {
     }
 
     @Test
-    fun keepsMinimumWhenModuleConfiguresKover() {
+    fun measuresOnlyProductionSourceSets() {
+        val sources = """
+            val integrationTest = sourceSets.create("integrationTest") {
+                compileClasspath += sourceSets.main.get().output
+                runtimeClasspath += sourceSets.main.get().output
+            }
+            configurations["integrationTestImplementation"].extendsFrom(configurations.testImplementation.get())
+            configurations["integrationTestRuntimeOnly"].extendsFrom(configurations.testRuntimeOnly.get())
+            tasks.register<Test>("integrationTest") {
+                testClassesDirs = integrationTest.output.classesDirs
+                classpath = integrationTest.runtimeClasspath
+            }
+            sourceSets.create("fixtures")
+            kover.currentProject.sources.excludedSourceSets = setOf("fixtures")
+        """.trimIndent()
+        write("a/src/fixtures/kotlin/Fixture.kt", untested("sample", "Fixture"))
+        val lines = (1..MANY).joinToString("\n") { "        check(Sample().value1() == 1)" }
+        write(
+            "a/src/integrationTest/kotlin/ManyTest.kt",
+            "package sample\nclass ManyTest : io.kotest.core.spec.style.FunSpec({\n    test(\"many\") {\n$lines\n    }\n})\n",
+        )
+        writeModule("a", "$sources\ncoverage { minLineCoverage = 95 }")
+        val failed = buildAndFail(":a:check")
+        assertEquals(TaskOutcome.SUCCESS, failed.task(":a:integrationTest")!!.outcome, failed.output)
+        assertTrue(failed.output.contains("expected minimum is 95"), failed.output)
+        val report = xmlReport("a").readText()
+        listOf("ManyTest", "Fixture").forEach { assertFalse(report.contains(it), report) }
+
+        writeModule("a", sources)
+        build(":a:check")
+        assertTrue(build(":a:check").output.contains("Configuration cache entry reused."))
+    }
+
+    @Test
+    fun keepsMinimumAndExclusionsWhenModuleConfiguresKover() {
         writeModule(
             "a",
             """
             coverage { minLineCoverage = 95 }
             kover.reports {
                 verify { warningInsteadOfFailure = true }
-                total { verify { rule("Weaker") { minBound(10) } } }
+                total {
+                    filters { excludes { classes("sample.Other") } }
+                    verify { rule("Weaker") { minBound(10) } }
+                }
             }
+            coverage { excludedClasses.add("sample.Launcher") }
             """,
         )
+        listOf("Launcher", "Other").forEach { write("a/src/main/kotlin/$it.kt", untested("sample", it)) }
         assertFails("expected minimum is 95", ":a:check")
+        val report = xmlReport("a").readText()
+        listOf("Launcher", "Other").forEach { assertFalse(report.contains("/$it\""), report) }
     }
 
     @Test
@@ -196,6 +237,7 @@ class CoveragePluginTest {
 
     private companion object {
         const val TESTED = 9
+        const val MANY = 40
 
         @TempDir
         @JvmStatic

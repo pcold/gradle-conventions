@@ -110,7 +110,7 @@ Apply `conventions.coverage` in each Kotlin module, next to the Kotlin plugin an
 | `excludedClasses`, `excludedAnnotations` | empty; fully qualified names, where `*` matches any characters |
 | `htmlReportEnabled` | `false`; `true` adds the HTML report to `check` |
 
-Rules in the `kover` block cannot replace the minimum or turn its failure into a warning. A plugin that generates code excludes it from coverage with `GeneratedPackages.of(project).add("sample.generated")`, which needs `import conventions.GeneratedPackages`, whether or not the module applies `conventions.coverage`.
+The minimum and the exclusions still apply when the `kover` block of the module sets its own rules and filters, and a violation is always a failure, never a warning. Source sets that a `Test` task runs are not measured. Add other source sets that must not count, such as `testFixtures`, to `kover.currentProject.sources.excludedSourceSets`. A plugin that generates code excludes it from coverage with `GeneratedPackages.of(project).add("sample.generated")`, which needs `import conventions.GeneratedPackages`, whether or not the module applies `conventions.coverage`.
 
 Apply `conventions.migrations` in each module that owns versioned SQL migrations. Register every migrations directory by name in the `migrations` block, for example `register("main") { directory.set("db/migration") }`. Paths are relative to the root of the Git repository:
 

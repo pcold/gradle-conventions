@@ -3,8 +3,12 @@ package conventions
 import org.gradle.api.Action
 import org.gradle.api.GradleException
 import org.gradle.api.Project
+import org.gradle.api.plugins.JavaPluginExtension
 import org.gradle.api.provider.Property
+import org.gradle.api.provider.Provider
 import org.gradle.api.provider.SetProperty
+import org.gradle.api.tasks.SourceSet
+import org.gradle.api.tasks.testing.Test
 import org.gradle.kotlin.dsl.withGroovyBuilder
 
 interface CoverageExtension {
@@ -21,13 +25,27 @@ class CoveragePlugin : ConventionPlugin() {
         val settings = project.extensions.create("coverage", CoverageExtension::class.java)
         settings.minLineCoverage.convention(85)
         settings.htmlReportEnabled.convention(false)
-        val reports = project.extensions.getByName("kover").property<Any>("reports")
-        excludeClasses(reports, settings, GeneratedPackages.of(project))
-        project.afterEvaluate { requireMinimum(this, reports.property<Any>("total").property("verify"), settings) }
+        val kover = project.extensions.getByName("kover")
+        val generatedPackages = GeneratedPackages.of(project)
+        val reports = kover.property<Any>("reports")
+        val total = reports.property<Any>("total")
+        val sources = kover.property<Any>("currentProject").property<Any>("sources")
+        project.afterEvaluate {
+            sources.property<SetProperty<String>>("excludedSourceSets").addAll(testSourceSets(this))
+            listOf(reports, total).forEach { excludeClasses(it, settings, generatedPackages) }
+            requireMinimum(this, total.property("verify"), settings)
+        }
         project.tasks.named("check") {
             dependsOn("koverXmlReport", "koverVerify")
             dependsOn(settings.htmlReportEnabled.map { if (it) listOf("koverHtmlReport") else emptyList() })
         }
+    }
+
+    private fun testSourceSets(project: Project): Provider<List<String>> = project.provider {
+        val testClasses = project.tasks.withType(Test::class.java).flatMap { it.testClassesDirs.files }.toSet()
+        project.extensions.getByType(JavaPluginExtension::class.java).sourceSets
+            .filter { set -> set.name != SourceSet.MAIN_SOURCE_SET_NAME && set.output.classesDirs.any(testClasses::contains) }
+            .map { it.name }
     }
 
     private fun excludeClasses(reports: Any, settings: CoverageExtension, generatedPackages: SetProperty<String>) {
