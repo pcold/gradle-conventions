@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
+import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
 class NoCommentsPluginTest {
@@ -17,14 +18,17 @@ class NoCommentsPluginTest {
     @Test
     fun checkFailsWhenSourceHasCommentThenPassesWithBaseline() {
         writeFixture("// hidden\nfun answer(): Int = 42\n")
-        val failed = runner("check").buildAndFail()
-        assertTrue(failed.output.contains("Comment is not allowed."), failed.output)
+        projectDir.resolve("detekt-baseline.xml").writeText("<SmellBaseline/>\n")
+        val failed = runner("check", "--configuration-cache").buildAndFail()
+        assertTrue(failed.output.contains("NoComments: comment is not allowed."), failed.output)
 
-        runner("noCommentsBaseline").build()
-        val passed = runner("check").build()
+        runner("noCommentsBaseline", "--configuration-cache").build()
+        assertTrue(projectDir.resolve("no-comments-baseline.xml").toFile().exists())
+        assertEquals("<SmellBaseline/>\n", projectDir.resolve("detekt-baseline.xml").toFile().readText())
+        val passed = runner("check", "--configuration-cache").build()
         assertEquals(TaskOutcome.SUCCESS, passed.task(":check")!!.outcome)
 
-        val cleaned = runner("clean", "check").build()
+        val cleaned = runner("clean", "check", "--configuration-cache").build()
         assertEquals(TaskOutcome.SUCCESS, cleaned.task(":check")!!.outcome)
     }
 

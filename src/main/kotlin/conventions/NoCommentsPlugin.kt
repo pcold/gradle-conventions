@@ -29,18 +29,20 @@ class NoCommentsPlugin : Plugin<Project> {
             isCanBeResolved = true
         }
         project.dependencies.add("noCommentsDetekt", "dev.detekt:detekt-cli:2.0.0-alpha.7")
-        val baseline = project.layout.projectDirectory.file("detekt-baseline.xml")
+        val baseline = project.layout.projectDirectory.file("no-comments-baseline.xml")
+        val src = project.file("src")
+        val archive = ruleArchive()
         val analysis = project.tasks.register("noComments", JavaExec::class.java) {
-            configure(this, project, generate, cli, configFile)
+            configure(this, project, generate, cli, configFile, src, archive)
             argumentProviders.add {
-                arguments(project, configFile.get().asFile, baseline.asFile, createBaseline = false)
+                arguments(src, configFile.get().asFile, baseline.asFile, archive, createBaseline = false)
             }
         }
         project.tasks.register("noCommentsBaseline", JavaExec::class.java) {
-            configure(this, project, generate, cli, configFile)
+            configure(this, project, generate, cli, configFile, src, archive)
             outputs.file(baseline)
             argumentProviders.add {
-                arguments(project, configFile.get().asFile, baseline.asFile, createBaseline = true)
+                arguments(src, configFile.get().asFile, baseline.asFile, archive, createBaseline = true)
             }
         }
         project.tasks.named("check") { dependsOn(analysis) }
@@ -52,25 +54,28 @@ class NoCommentsPlugin : Plugin<Project> {
         generate: org.gradle.api.tasks.TaskProvider<*>,
         cli: Any,
         configFile: org.gradle.api.provider.Provider<org.gradle.api.file.RegularFile>,
+        src: File,
+        archive: File,
     ) {
         task.dependsOn(generate)
-        task.classpath(cli, ruleArchive())
+        task.classpath(cli, archive)
         task.mainClass.set("dev.detekt.cli.Main")
-        task.inputs.files(project.fileTree("src") { include("**/*.kt", "**/*.kts") }, configFile)
-        task.onlyIf { project.file("src").exists() }
+        task.inputs.files(project.fileTree(src) { include("**/*.kt", "**/*.kts") }, configFile)
+        task.onlyIf { src.exists() }
     }
 
     private fun arguments(
-        project: Project,
+        src: File,
         config: File,
         baseline: File,
+        archive: File,
         createBaseline: Boolean,
     ): List<String> {
         val args = mutableListOf(
-            "--input", project.file("src").absolutePath,
+            "--input", src.absolutePath,
             "--config", config.absolutePath,
             "--disable-default-rulesets",
-            "--plugins", ruleArchive().absolutePath,
+            "--plugins", archive.absolutePath,
         )
         if (createBaseline || baseline.exists()) {
             args += listOf("--baseline", baseline.absolutePath)

@@ -167,6 +167,30 @@ class NoCommentsTest {
     }
 
     @Test
+    fun allowsSpdxFileCopyrightThenLicenseIdentifier() {
+        val code = "// SPDX-FileCopyrightText: 2026 Example\n// SPDX-License-Identifier: MIT\nval n = 1\n"
+        assertTrue(rule.lint(code).isEmpty())
+    }
+
+    @Test
+    fun allowsMultilineSlashSlashLicenseHeader() {
+        val code = "// Copyright 2026 Example\n// Licensed under the MIT license\nval n = 1\n"
+        assertTrue(rule.lint(code).isEmpty())
+    }
+
+    @Test
+    fun reportsTodoAfterSuppressOnNextLine() {
+        val code = "@Suppress(\"UNUSED\")\n// TODO: remove hack\nval n = 1\n"
+        assertEquals(1, rule.lint(code).size)
+    }
+
+    @Test
+    fun reportsSuppressReasonAfterBlankLine() {
+        val code = "@Suppress(\"UNUSED\")\n\n// -- kept for the adapter\nval n = 1\n"
+        assertEquals(1, rule.lint(code).size)
+    }
+
+    @Test
     fun reportsSuppressProseWithoutAnnotation() {
         val code = "// Suppress retries here because the server is slow\nval n = 1\n"
         assertEquals(1, rule.lint(code).size)

@@ -35,7 +35,7 @@ class NoComments(config: Config) : Rule(config, "Reports every comment that is n
 
     private fun inspect(comment: PsiElement) {
         if (allowed(comment)) return
-        report(Finding(Entity.from(comment), "Comment is not allowed."))
+        report(Finding(Entity.from(comment), "NoComments: comment is not allowed."))
     }
 
     private fun allowed(comment: PsiElement): Boolean =
@@ -64,7 +64,8 @@ class NoComments(config: Config) : Rule(config, "Reports every comment that is n
         if (!isLeading(comment)) return false
         val header = leadingComments(comment.containingFile)
         if (header.none { licenseMarker.containsMatchIn(it.text) }) return false
-        return licenseMarker.containsMatchIn(comment.text) || continuation.containsMatchIn(comment.text)
+        if (todo.containsMatchIn(comment.text)) return false
+        return licenseLine.containsMatchIn(commentBody(comment.text)) || continuation.containsMatchIn(comment.text)
     }
 
     private fun isLeading(comment: PsiElement): Boolean =
@@ -97,7 +98,7 @@ class NoComments(config: Config) : Rule(config, "Reports every comment that is n
         val before = codeBefore(comment).trim()
         if (suppressOnly.matches(before)) return true
         if (before.isNotEmpty()) return false
-        return suppressOnly.matches(previousNonBlankLine(comment).trim())
+        return suppressOnly.matches(previousLine(comment).trim())
     }
 
     private fun lineStart(comment: PsiElement): Int {
@@ -109,9 +110,8 @@ class NoComments(config: Config) : Rule(config, "Reports every comment that is n
     private fun codeBefore(comment: PsiElement): String =
         comment.containingFile.text.substring(lineStart(comment), comment.textRange.startOffset)
 
-    private fun previousNonBlankLine(comment: PsiElement): String =
-        comment.containingFile.text.substring(0, lineStart(comment))
-            .lineSequence().map { it.trim() }.lastOrNull { it.isNotEmpty() }.orEmpty()
+    private fun previousLine(comment: PsiElement): String =
+        comment.containingFile.text.substring(0, lineStart(comment)).lineSequence().lastOrNull().orEmpty()
 
     private fun commentBody(text: String): String =
         text.removePrefix("//").removePrefix("/*").removePrefix("*").removeSuffix("*/").trim()
@@ -129,8 +129,12 @@ class NoComments(config: Config) : Rule(config, "Reports every comment that is n
 
     companion object {
         private val licenseMarker = Regex(
-            """(?i)SPDX-License-Identifier|\bcopyright\b(?:[^\n]*\d{4}|[^\n]*\(c\)|[^\n]*©)|(?:\(c\)|©)[^\n]*\bcopyright\b""",
+            """(?i)SPDX-License-Identifier|SPDX-FileCopyrightText|\bcopyright\b(?:[^\n]*\d{4}|[^\n]*\(c\)|[^\n]*©)|(?:\(c\)|©)[^\n]*\bcopyright\b""",
         )
+        private val licenseLine = Regex(
+            """(?i)^(?:SPDX-|copyright\b|licensed\b|all rights reserved\b|permission is hereby\b)""",
+        )
+        private val todo = Regex("""(?i)\b(?:TODO|FIXME)\b""")
         private val directive = Regex(
             """(?i)^(?:ktlint-(?:disable|enable)(?:-next-line|-line)?\b|detekt:(?:disable|enable)(?:-next-line)?\b)""",
         )
@@ -139,7 +143,7 @@ class NoComments(config: Config) : Rule(config, "Reports every comment that is n
         )
         private val continuation = Regex("""(?m)^\s*\*""")
         private val blankLine = Regex("""\n\s*\n""")
-        private val separator = Regex("""(?:--|—|:|(?i:\bbecause\b))""")
+        private val separator = Regex("""^(?:--|—|:|because\b)""")
         private val directiveSeparator = Regex("""(?:--|—|(?i:\bbecause\b))""")
     }
 }
