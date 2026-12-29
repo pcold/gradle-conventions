@@ -178,6 +178,12 @@ class NoCommentsTest {
     }
 
     @Test
+    fun allowsSuppressReasonOnNextLine() {
+        val code = "@Suppress(\"UNUSED\")\n// -- kept for the adapter\nval n = 1\n"
+        assertTrue(rule.lint(code).isEmpty())
+    }
+
+    @Test
     fun reportsTodoAfterSuppressOnNextLine() {
         val code = "@Suppress(\"UNUSED\")\n// TODO: remove hack\nval n = 1\n"
         assertEquals(1, rule.lint(code).size)

@@ -35,12 +35,13 @@ class NoCommentsPluginTest {
 
     @Test
     fun fixReportsTodosThenDeletesCommentsAndEmptiesTheBaseline() {
-        val original = "// SPDX-License-Identifier: MIT\r\n\r\n// TODO: use the real answer\r\nfun answer(): Int = 42 // hidden\r\n"
+        val original = "// SPDX-License-Identifier: MIT\r\n\r\n// TODO: use the real answer\r\nfun answer(): Int = 42 // hidden\r\n" +
+            "// ktlint-disable standard:filename -- TODO rename\r\n"
         writeFixture(original)
         val source = projectDir.resolve("src/main/kotlin/Sample.kt")
         val clean = source.resolveSibling("Clean.kt").apply { writeText("// hidden") }
         val baseline = projectDir.resolve("no-comments-baseline.xml")
-        val report = projectDir.resolve("build/reports/no-comments/todos.md")
+        val reports = projectDir.resolve("build/reports/no-comments")
         runner("noCommentsBaseline", "--configuration-cache").build()
         val recorded = baseline.readText()
         assertTrue(recorded.contains("<ID>"), recorded)
@@ -49,21 +50,29 @@ class NoCommentsPluginTest {
         assertTrue(preview.output.contains("NoComments: comment is not allowed."), preview.output)
         assertEquals(original, source.readText())
         assertEquals(recorded, baseline.readText())
-        assertTodoReported(report.readText())
-        Files.delete(report)
+        assertTodoReported(reports.resolve("todos-preview.md").readText())
 
         runner("noCommentsFix", "--configuration-cache").build()
-        val fixed = "// SPDX-License-Identifier: MIT\r\n\r\nfun answer(): Int = 42\r\n"
+        val fixed = "// SPDX-License-Identifier: MIT\r\n\r\nfun answer(): Int = 42\r\n" +
+            "// ktlint-disable standard:filename -- TODO rename\r\n"
         assertEquals(fixed, source.readText())
         assertEquals("", clean.readText())
         val emptied = baseline.readText()
         assertTrue(!emptied.contains("<ID>"), emptied)
+        val report = reports.resolve("todos-1.md")
         val reported = report.readText()
         assertTodoReported(reported)
 
         val second = runner("noCommentsFix", "check", "--configuration-cache").build()
         assertEquals(TaskOutcome.SUCCESS, second.task(":check")!!.outcome)
         assertEquals(listOf(fixed, "", emptied, reported), listOf(source, clean, baseline, report).map { it.readText() })
+
+        source.writeText(fixed + "// FIXME: later\n")
+        runner("noCommentsFix", "--configuration-cache").build()
+        assertEquals(reported, report.readText())
+        assertTrue(reports.resolve("todos-2.md").readText().contains("// FIXME: later"))
+        val order = runner("compileKotlin", "noCommentsFix", "--dry-run").build().output
+        assertTrue(order.indexOf(":noCommentsFix SKIPPED") in 0 until order.indexOf(":compileKotlin SKIPPED"), order)
     }
 
     private fun assertTodoReported(report: String) {

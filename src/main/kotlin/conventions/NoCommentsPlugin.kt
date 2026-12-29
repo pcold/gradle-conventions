@@ -1,7 +1,9 @@
 package conventions
 
 import org.gradle.api.Project
+import org.gradle.api.tasks.AbstractCopyTask
 import org.gradle.api.tasks.JavaExec
+import org.gradle.api.tasks.SourceTask
 import java.io.File
 
 class NoCommentsPlugin : ConventionPlugin() {
@@ -40,9 +42,12 @@ class NoCommentsPlugin : ConventionPlugin() {
             source.set(src)
             projectDirectory.set(project.layout.projectDirectory)
             this.baseline.set(baseline)
-            report.set(project.layout.buildDirectory.file("reports/no-comments/todos.md"))
+            reports.set(project.layout.buildDirectory.dir("reports/no-comments"))
             preview.convention(false)
             onlyIf { src.exists() }
+        }
+        project.tasks.configureEach {
+            if (this is SourceTask || this is AbstractCopyTask || name.startsWith("compile")) mustRunAfter(fix)
         }
         val analysis = project.tasks.register("noComments", JavaExec::class.java) {
             mustRunAfter(fix)

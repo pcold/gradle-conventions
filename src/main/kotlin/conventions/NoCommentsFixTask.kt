@@ -24,7 +24,7 @@ abstract class NoCommentsFixTask @Inject constructor(private val execOperations:
     @get:Internal abstract val source: DirectoryProperty
     @get:Internal abstract val projectDirectory: DirectoryProperty
     @get:Internal abstract val baseline: RegularFileProperty
-    @get:Internal abstract val report: RegularFileProperty
+    @get:Internal abstract val reports: DirectoryProperty
 
     @get:Input
     @get:Option(option = "preview", description = "Lists the comments and writes the report, but changes no source or baseline.")
@@ -32,14 +32,12 @@ abstract class NoCommentsFixTask @Inject constructor(private val execOperations:
 
     @TaskAction
     fun fix() {
-        writeReport()
-        if (preview.get()) {
-            detekt(config.get().asFile, listOf("--fail-on-severity", "never"), setOf(CLEAN))
-            return
-        }
+        val comments = config.get().asFile
+        if (detekt(comments, emptyList(), setOf(CLEAN, FINDINGS)) == FINDINGS) writeReport()
+        if (preview.get()) return
         val recorded = baseline.get().asFile
         val shrink = if (recorded.exists()) listOf("--baseline", recorded.path, "--create-baseline") else emptyList()
-        detekt(config.get().asFile, listOf("--auto-correct") + shrink, setOf(CLEAN))
+        detekt(comments, listOf("--auto-correct") + shrink, setOf(CLEAN))
     }
 
     private fun writeReport() {
@@ -47,12 +45,16 @@ abstract class NoCommentsFixTask @Inject constructor(private val execOperations:
         todos.writeBytes(javaClass.getResourceAsStream("/conventions/no-comments-todos.yml")!!.use { it.readBytes() })
         val found = temporaryDir.resolve("todos.md")
         val options = listOf("--base-path", projectDirectory.get().asFile.path, "--report", "markdown:${found.path}")
-        if (detekt(todos, options, setOf(CLEAN, FINDINGS)) == CLEAN) {
-            logger.lifecycle("No TODO, FIXME, HACK or workaround comments found.")
-            return
-        }
-        found.copyTo(report.get().asFile, overwrite = true)
-        logger.lifecycle("Wrote the TODO, FIXME, HACK and workaround comments to ${report.get().asFile}.")
+        if (detekt(todos, options, setOf(CLEAN, FINDINGS)) == CLEAN) return
+        val report = reportFile()
+        found.copyTo(report, overwrite = preview.get())
+        logger.lifecycle("Wrote the TODO, FIXME, HACK and workaround comments to $report.")
+    }
+
+    private fun reportFile(): File {
+        val directory = reports.get().asFile
+        if (preview.get()) return directory.resolve("todos-preview.md")
+        return generateSequence(1) { it + 1 }.map { directory.resolve("todos-$it.md") }.first { !it.exists() }
     }
 
     private fun detekt(config: File, options: List<String>, expected: Set<Int>): Int {

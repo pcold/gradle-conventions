@@ -32,7 +32,7 @@ internal object CommentRemoval {
     }
 
     private fun joinCode(before: String, after: String): String {
-        val touching = before.last() in "([" || after.first() in ",;)]"
+        val touching = before.last() != ';' && (before.last() in "([" || after.first() in ",;)]")
         return before + (if (touching) "" else " ") + after
     }
 }

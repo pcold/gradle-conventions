@@ -90,9 +90,19 @@ class NoComments(config: Config) :
     private fun isLicenseHeader(comment: PsiElement): Boolean {
         if (!isLeading(comment)) return false
         val header = leadingComments(comment.containingFile)
-        val licenses = header.filter { licenseMarker.containsMatchIn(it.text) && !todo.containsMatchIn(it.text) }
-        if (licenses.isEmpty() || todo.containsMatchIn(comment.text)) return false
-        return comment in licenses || licenseLine.containsMatchIn(commentBody(comment.text)) || continuation.containsMatchIn(comment.text)
+        if (header.none(::hasLicenseMarker) || todo.containsMatchIn(comment.text)) return false
+        return hasLicenseMarker(comment) ||
+            licenseLine.containsMatchIn(commentBody(comment.text)) ||
+            continuation.containsMatchIn(comment.text) ||
+            isCopyrightProse(comment, header)
+    }
+
+    private fun hasLicenseMarker(comment: PsiElement): Boolean =
+        licenseMarker.containsMatchIn(comment.text) && !todo.containsMatchIn(comment.text)
+
+    private fun isCopyrightProse(comment: PsiElement, header: List<PsiElement>): Boolean {
+        val above = (header.takeWhile { it != comment } + comment).takeIf { lines -> lines.all { it.text.startsWith("//") } }.orEmpty()
+        return above.any(::hasLicenseMarker) && above.none { it.text.contains("SPDX-License-Identifier", ignoreCase = true) }
     }
 
     private fun isLeading(comment: PsiElement): Boolean =
@@ -105,7 +115,10 @@ class NoComments(config: Config) :
         for (comment in comments(file)) {
             val between = text.substring(cursor, comment.textRange.startOffset)
             if (between.any { !it.isWhitespace() }) break
-            if (block.isNotEmpty() && blankLine.containsMatchIn(between)) break
+            if (block.isNotEmpty() && blankLine.containsMatchIn(between)) {
+                if (block.any(::hasLicenseMarker)) break
+                block.clear()
+            }
             block += comment
             cursor = comment.textRange.endOffset
         }
@@ -135,7 +148,7 @@ class NoComments(config: Config) :
         comment.containingFile.text.substring(lineStart(comment), comment.textRange.startOffset)
 
     private fun previousLine(comment: PsiElement): String =
-        comment.containingFile.text.substring(0, lineStart(comment)).lineSequence().lastOrNull().orEmpty()
+        comment.containingFile.text.substring(0, lineStart(comment)).removeSuffix("\n").substringAfterLast('\n')
 
     private fun commentBody(text: String): String =
         text.removePrefix("//").removePrefix("/*").removePrefix("*").removeSuffix("*/").trim()

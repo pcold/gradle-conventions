@@ -49,6 +49,8 @@ class NoCommentsAutoCorrectTest {
         assertFixed("val a = maxOf(/* x */1, /* y */ 2 /* z */)\n", "val a = maxOf(1, 2)\n")
         assertFixed("/* x */ val a = 1\n", "val a = 1\n")
         assertFixed("val a = 1 + /*\n*/ 2\n", "val a = 1 + 2\n")
+        assertFixed("fun f() { val a = 1; /* x */ ; val b = 2 }\n", "fun f() { val a = 1; ; val b = 2 }\n")
+        assertFixed("fun f() { val a = 1 /* x */; val b = 2 }\n", "fun f() { val a = 1; val b = 2 }\n")
     }
 
     @Test
@@ -62,10 +64,11 @@ class NoCommentsAutoCorrectTest {
     fun keepsAllowedComments() {
         assertUnchanged("// SPDX-License-Identifier: MIT\n\n@Suppress(\"UNUSED\") // -- kept for the adapter\nval a = 1\n")
         assertUnchanged("#!/usr/bin/env kotlin\nval a = 1\n")
-        assertFixed(
-            "// Example, Copyright 2026 Example\n// x\n// Licensed under the MIT license\nval a = 1\n",
-            "// Example, Copyright 2026 Example\n// Licensed under the MIT license\nval a = 1\n",
-        )
+        assertUnchanged("@Suppress(\"UNUSED\")\n// -- kept for the adapter\nval a = 1\n")
+        assertUnchanged("// Copyright 2026 Example\n//\n// Use of this code is governed by a license\n// in the LICENSE file.\nval a = 1\n")
+        assertFixed("// x\n\n/* Copyright 2026 Example */\nval a = 1\n", "/* Copyright 2026 Example */\nval a = 1\n")
+        assertFixed("// Copyright 2026 A\n// SPDX-License-Identifier: MIT\n// x\nval a = 1\n", "// Copyright 2026 A\n// SPDX-License-Identifier: MIT\nval a = 1\n")
+        assertFixed("// Copyright 2026 A\n// TODO: x\n// Licensed under MIT\nval a = 1\n", "// Copyright 2026 A\n// Licensed under MIT\nval a = 1\n")
     }
 
     private fun assertFixed(code: String, expected: String) {
