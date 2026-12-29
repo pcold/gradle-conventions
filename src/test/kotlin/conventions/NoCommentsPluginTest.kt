@@ -71,6 +71,8 @@ class NoCommentsPluginTest {
         runner("noCommentsFix", "--configuration-cache").build()
         assertEquals(reported, report.readText())
         assertTrue(reports.resolve("todos-2.md").readText().contains("// FIXME: later"))
+        runner("noCommentsFix", "--preview", "--configuration-cache").build()
+        assertTrue(Files.notExists(reports.resolve("todos-preview.md")))
         val order = runner("compileKotlin", "noCommentsFix", "--dry-run").build().output
         assertTrue(order.indexOf(":noCommentsFix SKIPPED") in 0 until order.indexOf(":compileKotlin SKIPPED"), order)
     }

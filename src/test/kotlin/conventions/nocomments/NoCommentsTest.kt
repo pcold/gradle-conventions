@@ -232,8 +232,8 @@ class NoCommentsTest {
     }
 
     @Test
-    fun reportsLicenseLineWhenOnlyATodoHasTheMarker() {
-        val code = "// TODO: Copyright 2026 Example\n// Licensed under the MIT license\nval n = 1\n"
+    fun reportsHeaderLinesWhenOnlyATodoHasTheMarker() {
+        val code = "// TODO: Copyright 2026 Example\n// All rights reserved\nval n = 1\n"
         assertEquals(2, rule.lint(code).size)
     }
 

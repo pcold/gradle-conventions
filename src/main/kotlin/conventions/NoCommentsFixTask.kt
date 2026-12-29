@@ -33,6 +33,7 @@ abstract class NoCommentsFixTask @Inject constructor(private val execOperations:
     @TaskAction
     fun fix() {
         val comments = config.get().asFile
+        if (preview.get()) reportFile().delete()
         if (detekt(comments, emptyList(), setOf(CLEAN, FINDINGS)) == FINDINGS) writeReport()
         if (preview.get()) return
         val recorded = baseline.get().asFile
@@ -47,7 +48,7 @@ abstract class NoCommentsFixTask @Inject constructor(private val execOperations:
         val options = listOf("--base-path", projectDirectory.get().asFile.path, "--report", "markdown:${found.path}")
         if (detekt(todos, options, setOf(CLEAN, FINDINGS)) == CLEAN) return
         val report = reportFile()
-        found.copyTo(report, overwrite = preview.get())
+        found.copyTo(report)
         logger.lifecycle("Wrote the TODO, FIXME, HACK and workaround comments to $report.")
     }
 

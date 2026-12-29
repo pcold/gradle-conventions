@@ -47,7 +47,8 @@ class NoCommentsPlugin : ConventionPlugin() {
             onlyIf { src.exists() }
         }
         project.tasks.configureEach {
-            if (this is SourceTask || this is AbstractCopyTask || name.startsWith("compile")) mustRunAfter(fix)
+            val compiles = listOf("compile", "kapt", "ksp").any(name::startsWith)
+            if (compiles || this is SourceTask || this is AbstractCopyTask) mustRunAfter(fix)
         }
         val analysis = project.tasks.register("noComments", JavaExec::class.java) {
             mustRunAfter(fix)

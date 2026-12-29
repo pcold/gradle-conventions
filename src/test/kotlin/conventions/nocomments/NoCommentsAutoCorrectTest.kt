@@ -67,7 +67,9 @@ class NoCommentsAutoCorrectTest {
         assertUnchanged("@Suppress(\"UNUSED\")\n// -- kept for the adapter\nval a = 1\n")
         assertUnchanged("// Copyright 2026 Example\n//\n// Use of this code is governed by a license\n// in the LICENSE file.\nval a = 1\n")
         assertFixed("// x\n\n/* Copyright 2026 Example */\nval a = 1\n", "/* Copyright 2026 Example */\nval a = 1\n")
-        assertFixed("// Copyright 2026 A\n// SPDX-License-Identifier: MIT\n// x\nval a = 1\n", "// Copyright 2026 A\n// SPDX-License-Identifier: MIT\nval a = 1\n")
+        assertUnchanged("// Part of Example.\n//\n// Copyright (C) 2026 A\n// SPDX-License-Identifier: MIT\n//\n// You may not use this file.\nval a = 1\n")
+        assertUnchanged("/* Licensed to Example under one or more\n   agreements regarding copyright ownership. */\nval a = 1\n")
+        assertFixed("// Copyright 2026 A\n/** x */\nval a = 1\n", "// Copyright 2026 A\nval a = 1\n")
         assertFixed("// Copyright 2026 A\n// TODO: x\n// Licensed under MIT\nval a = 1\n", "// Copyright 2026 A\n// Licensed under MIT\nval a = 1\n")
     }
 

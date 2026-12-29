@@ -94,16 +94,14 @@ class NoComments(config: Config) :
         return hasLicenseMarker(comment) ||
             licenseLine.containsMatchIn(commentBody(comment.text)) ||
             continuation.containsMatchIn(comment.text) ||
-            isCopyrightProse(comment, header)
+            isLineHeader(comment, header)
     }
 
     private fun hasLicenseMarker(comment: PsiElement): Boolean =
         licenseMarker.containsMatchIn(comment.text) && !todo.containsMatchIn(comment.text)
 
-    private fun isCopyrightProse(comment: PsiElement, header: List<PsiElement>): Boolean {
-        val above = (header.takeWhile { it != comment } + comment).takeIf { lines -> lines.all { it.text.startsWith("//") } }.orEmpty()
-        return above.any(::hasLicenseMarker) && above.none { it.text.contains("SPDX-License-Identifier", ignoreCase = true) }
-    }
+    private fun isLineHeader(comment: PsiElement, header: List<PsiElement>): Boolean =
+        comment.text.startsWith("//") && header.any { it.text.startsWith("//") && hasLicenseMarker(it) }
 
     private fun isLeading(comment: PsiElement): Boolean =
         leadingComments(comment.containingFile).any { it.textRange == comment.textRange }
@@ -166,7 +164,7 @@ class NoComments(config: Config) :
 
     companion object {
         private val licenseMarker = Regex(
-            """(?i)SPDX-License-Identifier|SPDX-FileCopyrightText|\bcopyright\b(?:[^\n]*\d{4}|[^\n]*\(c\)|[^\n]*©)|(?:\(c\)|©)[^\n]*\bcopyright\b""",
+            """(?i)SPDX-License-Identifier|SPDX-FileCopyrightText|\bcopyright\b(?:[^\n]*\d{4}|[^\n]*\(c\)|[^\n]*©)|(?:\(c\)|©)[^\n]*\bcopyright\b|^[/*\s]*licensed\s+(?:to|under)\b""",
         )
         private val licenseLine = Regex(
             """(?i)^(?:SPDX-|copyright\b|licensed\b|all rights reserved\b|permission is hereby\b)""",
