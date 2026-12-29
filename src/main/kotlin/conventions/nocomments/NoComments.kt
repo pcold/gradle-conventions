@@ -130,8 +130,11 @@ class NoComments(config: Config) :
     private fun isSuppressionWithReason(comment: PsiElement): Boolean {
         val body = commentBody(comment.text)
         if (directive.containsMatchIn(body) && hasReason(directiveReason(body), directiveSeparator)) return true
-        return attachedToSuppress(comment) && hasReason(body, separator)
+        return isReasonForSuppress(comment)
     }
+
+    internal fun isReasonForSuppress(comment: PsiElement): Boolean =
+        attachedToSuppress(comment) && hasReason(commentBody(comment.text), separator)
 
     private fun attachedToSuppress(comment: PsiElement): Boolean {
         val before = codeBefore(comment).trim()

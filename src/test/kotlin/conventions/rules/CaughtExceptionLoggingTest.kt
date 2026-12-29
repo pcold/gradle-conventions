@@ -1,0 +1,85 @@
+package conventions.rules
+
+import dev.detekt.test.TestConfig
+import dev.detekt.test.lintWithContext
+import dev.detekt.test.utils.createEnvironment
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Test
+
+class CaughtExceptionLoggingTest {
+    @Test
+    fun reportsSwallowedExceptions() {
+        listOf(
+            "",
+            "work()",
+            "println(e.message)",
+            "listOf(1).forEach { println(it) }",
+            "try {\n    work()\n} catch (inner: IllegalStateException) {\n    throw inner\n}",
+        ).forEach { assertEquals(listOf(SWALLOWED), messages(it), it) }
+        assertEquals(listOf(SWALLOWED), messages("work()", parameter = "_"))
+    }
+
+    @Test
+    fun acceptsThrowAndLogsWithTheThrowable() {
+        listOf(
+            "throw e",
+            "throw IllegalArgumentException(\"wrapped\", e)",
+            "if (e.message == null) throw e",
+            "kotlinLog.warn(e) { \"failed\" }",
+            "kotlinLog.error(e) { \"failed\" }",
+            "kotlinLog.atWarn { cause = e }",
+            "slf4j.warn(\"failed\", e)",
+            "slf4j.atError().setCause(e).log(\"failed\")",
+            "wrapped.error(\"failed\", e)",
+        ).forEach { assertEquals(emptyList<String>(), messages(it), it) }
+    }
+
+    @Test
+    fun reportsQuietLevelsAndDroppedThrowables() {
+        listOf("kotlinLog.debug(e) { \"failed\" }" to "debug", "slf4j.info(\"failed\", e)" to "info").forEach { (body, level) ->
+            assertEquals(listOf("a caught exception is logged at $level; log it at warn or error"), messages(body), body)
+        }
+        listOf(
+            "kotlinLog.warn { \"failed\" }",
+            "kotlinLog.warn { \"failed: \${e.message}\" }",
+            "slf4j.warn(\"failed\", e.message)",
+            "slf4j.atError().log(\"failed\")",
+        ).forEach { assertEquals(listOf("this log drops the caught exception; pass it as the throwable"), messages(it), it) }
+    }
+
+    @Test
+    fun replacesLoggerTypes() {
+        val types = "loggerTypes" to listOf("sample.Journal")
+        assertEquals(listOf(SWALLOWED), messages("Journal.warn(e)"))
+        assertEquals(emptyList<String>(), messages("Journal.warn(e)", options = arrayOf(types)))
+        assertEquals(listOf(SWALLOWED), messages("slf4j.warn(\"failed\", e)", options = arrayOf(types)))
+    }
+
+    private fun messages(body: String, parameter: String = "e", options: Array<Pair<String, Any>> = emptyArray()): List<String> {
+        val code =
+            "package sample\n\nimport io.github.oshai.kotlinlogging.KLogger\nimport org.slf4j.Logger\n\n" +
+                "object Journal { fun warn(failure: Throwable) = println(failure) }\n" +
+                "class Wrapped(private val inner: Logger) : Logger by inner {\n" +
+                "    override fun error(message: String, failure: Any?) = inner.error(message, failure)\n}\n" +
+                "fun work() = Unit\n" +
+                "fun probe(kotlinLog: KLogger, slf4j: Logger, wrapped: Wrapped) {\n" +
+                "    try {\n        work()\n    } catch ($parameter: IllegalStateException) {\n$body\n    }\n}"
+        val rule = CaughtExceptionLogging(TestConfig(*options))
+        return rule.lintWithContext(createEnvironment(), code, KOTLIN_LOGGING, SLF4J).map { it.message }
+    }
+
+    private companion object {
+        const val SWALLOWED = "this catch swallows the exception; rethrow it, or log it at warn or error with the throwable"
+
+        const val KOTLIN_LOGGING =
+            "package io.github.oshai.kotlinlogging\n\nclass Event { var cause: Throwable? = null }\ninterface KLogger {\n" +
+                "    fun debug(failure: Throwable?, message: () -> Any?)\n    fun warn(message: () -> Any?)\n" +
+                "    fun warn(failure: Throwable?, message: () -> Any?)\n    fun error(failure: Throwable?, message: () -> Any?)\n" +
+                "    fun atWarn(block: Event.() -> Unit)\n}\n"
+
+        const val SLF4J =
+            "package org.slf4j\n\ninterface Builder {\n    fun setCause(failure: Throwable): Builder\n    fun log(message: String)\n}\n" +
+                "interface Logger {\n    fun info(message: String, failure: Any?)\n    fun warn(message: String, failure: Any?)\n" +
+                "    fun error(message: String, failure: Any?)\n    fun atError(): Builder\n}\n"
+    }
+}
