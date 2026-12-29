@@ -7,3 +7,4 @@
 - Never rebase or force-push.
 - Merge `main` only to resolve a conflict.
 - Before you push, run `./gradlew check`.
+- Anything that matters is a build check, not README text.
