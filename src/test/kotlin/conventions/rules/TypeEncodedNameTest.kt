@@ -17,6 +17,7 @@ class TypeEncodedNameTest {
             "val employeeList = java.util.Collections.singletonList(1)",
             "val EMPLOYEE_LIST = listOf(1)",
             "val employeeSSNList = listOf(1)",
+            "val employéList = listOf(1)",
             "val _employeeList = listOf(1)",
             "val lstEmployee = listOf(1)",
             "val rateMap = mapOf(1 to 2)",
@@ -51,6 +52,23 @@ class TypeEncodedNameTest {
             }
             """.trimIndent()
         assertEquals(9, messages(code).size)
+    }
+
+    @Test
+    fun readsEveryPartOfAnIntersectionType() {
+        val code =
+            """
+            import java.io.Serializable
+
+            class Even(val held: List<Int>) : List<Int> by held, Serializable
+            class Odd(val held: List<Int>) : List<Int> by held, Serializable
+
+            fun probe(even: Boolean, held: List<Int>) {
+                val idList = if (even) Even(held) else Odd(held)
+                val idMap = if (even) Even(held) else Odd(held)
+            }
+            """.trimIndent()
+        assertEquals(listOf("`idList` spells its type; name it for what it holds"), messages(code))
     }
 
     @Test
@@ -94,6 +112,7 @@ class TypeEncodedNameTest {
             val firstMapEntry = mapOf(1 to 2).entries.first()
             val saleBigDecimal = java.math.BigDecimal.ONE
             val rootNumber = 1
+            val dernierÉté = 1
             val nameTxt = "a"
             val idSeq = mutableListOf(1)
             val idList = listOf(1)
@@ -104,11 +123,13 @@ class TypeEncodedNameTest {
             "MapEntry=kotlin.collections.Map.Entry",
             "BigDecimal",
             "number=kotlin.Number",
+            "été",
             "txt=java.lang.String",
             "seq=java.util.List",
         )
         val expected =
-            listOf("iCount", "tmpName", "startDate", "firstMapEntry", "saleBigDecimal", "rootNumber", "nameTxt", "idSeq", "idList")
+            listOf("iCount", "tmpName", "startDate", "firstMapEntry", "saleBigDecimal", "rootNumber", "dernierÉté", "nameTxt") +
+                listOf("idSeq", "idList")
         assertEquals(expected, messages(code, prefixes, suffixes).map { it.substringAfter('`').substringBefore('`') })
         assertEquals(1, messages(code).size)
     }
@@ -125,6 +146,7 @@ class TypeEncodedNameTest {
             class Outer { class Inner }
 
             typealias Leaf = Outer.Inner
+            typealias JavaRows = java.util.List<Int>
 
             val sqlBuilder = StringBuilder()
             val lastFailure = IllegalStateException("a")
@@ -135,6 +157,7 @@ class TypeEncodedNameTest {
             val openRows: Rows<Int> = null
             val lastLeaf = Outer.Inner()
             val javaItems: java.util.List<Int>? = null
+            val lastEntries = mutableListOf(1)
             """.trimIndent()
         val suffixes = listOf(
             "builder=kotlin.text.StringBuilder",
@@ -144,9 +167,10 @@ class TypeEncodedNameTest {
             "rows=sample.Rows",
             "leaf=sample.Leaf",
             "items=java.util.List",
+            "entries=sample.JavaRows",
         )
         val expected =
-            listOf("sqlBuilder", "lastFailure", "idBuffer", "userKey", "plainKey", "openRows", "lastLeaf", "javaItems")
+            listOf("sqlBuilder", "lastFailure", "idBuffer", "userKey", "plainKey", "openRows", "lastLeaf", "javaItems", "lastEntries")
         assertEquals(expected, messages(code, suffixes = suffixes).map { it.substringAfter('`').substringBefore('`') })
     }
 

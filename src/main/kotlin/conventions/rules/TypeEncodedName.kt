@@ -9,6 +9,7 @@ import dev.detekt.api.config
 import org.jetbrains.kotlin.analysis.api.KaSession
 import org.jetbrains.kotlin.analysis.api.analyze
 import org.jetbrains.kotlin.analysis.api.types.KaClassType
+import org.jetbrains.kotlin.analysis.api.types.KaIntersectionType
 import org.jetbrains.kotlin.analysis.api.types.KaType
 import org.jetbrains.kotlin.name.FqName
 import org.jetbrains.kotlin.psi.KtDestructuringDeclarationEntry
@@ -35,15 +36,16 @@ class TypeEncodedName(config: Config) :
 
     private fun KaSession.confirms(claims: List<Affix>, type: KaType): Boolean {
         val resolved = normalized(type)
-        return claims.any { it.describes(this, resolved) }
+        val types = (resolved as? KaIntersectionType)?.conjuncts?.map { normalized(it) } ?: listOf(resolved)
+        return claims.any { claim -> types.any { claim.describes(this, it) } }
     }
 }
 
 private class Affix(val words: List<String>, val describes: KaSession.(KaType) -> Boolean)
 
-private val wordBoundary = Regex("_|(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
+private val wordBoundary = Regex("""_|(?<=[\p{Ll}\d])(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}\p{Ll})""")
 
-private val affixFormat = Regex("""[A-Za-z]\w*(=\w+(\.\w+)+)?""")
+private val affixFormat = Regex("""(?U)\p{L}\w*(=\w+(\.\w+)+)?""")
 
 private val defaultPrefixes = listOf("lst=kotlin.collections.List", "str=kotlin.String").map(::affix)
 

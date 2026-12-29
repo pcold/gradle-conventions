@@ -25,7 +25,8 @@ internal fun KaSession.normalized(type: KaType): KaType =
 internal fun KaSession.classNames(name: FqName): Set<FqName> {
     val alias = classIds(name).firstNotNullOfOrNull { findTypeAlias(it) }
     val aliased = alias?.let { normalized(it.expandedType) as? KaClassType }?.classId
-    return setOfNotNull(name, JavaToKotlinClassMap.mapJavaToKotlin(name)?.asSingleFqName(), aliased?.asSingleFqName())
+    return listOfNotNull(name, aliased?.asSingleFqName())
+        .flatMap { listOfNotNull(it, JavaToKotlinClassMap.mapJavaToKotlin(it)?.asSingleFqName()) }.toSet()
 }
 
 private fun classIds(name: FqName): Sequence<ClassId> = generateSequence(ClassId.topLevel(name)) { id ->
