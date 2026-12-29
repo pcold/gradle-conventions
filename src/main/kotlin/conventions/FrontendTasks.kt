@@ -3,14 +3,11 @@ package conventions
 import org.gradle.api.GradleException
 import org.gradle.api.Project
 import org.gradle.api.Task
-import org.gradle.api.file.Directory
 import org.gradle.api.file.FileSystemLocation
 import org.gradle.api.file.FileSystemOperations
-import org.gradle.api.file.RegularFileProperty
-import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.Provider
+import org.gradle.api.tasks.Exec
 import org.gradle.api.tasks.TaskProvider
-import org.gradle.kotlin.dsl.withGroovyBuilder
 import org.gradle.language.jvm.tasks.ProcessResources
 import java.io.File
 
@@ -18,12 +15,13 @@ internal class FrontendTasks(
     private val project: Project,
     private val frontend: FrontendExtension,
     private val fileOperations: FileSystemOperations,
-    nodePlugin: String,
 ) {
     private val prefix = FrontendTaskNames.claimPrefix(project)
-    private val npmTask = project.plugins.getPlugin(nodePlugin).javaClass.classLoader
-        .loadClass("com.github.gradle.node.npm.task.NpmTask")
-        .asSubclass(Task::class.java)
+    private val windows = System.getProperty("os.name").startsWith("Windows")
+    private val nodeExecutable = installation("nodeSetup").map { it.resolve(if (windows) "node.exe" else "bin/node") }
+    private val npmScript = installation("npmSetup")
+        .map { it.resolve(if (windows) "node_modules/npm/bin/npm-cli.js" else "lib/node_modules/npm/bin/npm-cli.js") }
+    private val binaries = listOf("npmSetup", "nodeSetup").map { name -> installation(name).map { if (windows) it else it.resolve("bin") } }
     private val install = npm("uiInstall", "Installs the locked front-end dependencies.", frontend.installArgs.map { listOf("ci") + it }) {
         inputs.files(
             listOf("package.json", "package-lock.json", "npm-shrinkwrap.json", ".npmrc").map { frontend.directory.file(it) },
@@ -57,14 +55,15 @@ internal class FrontendTasks(
         }
     }
 
+    private fun installation(setupTask: String): Provider<File> =
+        project.tasks.named(setupTask).map { it.outputs.files.singleFile }
+
     private fun shareNode() {
-        val nodeDir = toolProperty<Directory>(project, "node", "resolvedNodeDir")
-        val executable = if (System.getProperty("os.name").startsWith("Windows")) "node.exe" else "bin/node"
-        frontend.nodeExecutable.set(install.map { nodeDir.get().file(executable).asFile.path })
+        frontend.nodeExecutable.set(install.map { nodeExecutable.get().path })
         frontend.nodeExecutable.disallowChanges()
     }
 
-    private fun script(name: String, summary: String, script: FrontendScript, configure: Task.() -> Unit): TaskProvider<out Task> =
+    private fun script(name: String, summary: String, script: FrontendScript, configure: Task.() -> Unit): TaskProvider<Exec> =
         npm(name, summary, script.script.map { listOf("run", it) }) {
             dependsOn(install)
             inputs.property("installArgs", frontend.installArgs)
@@ -81,17 +80,26 @@ internal class FrontendTasks(
             configure()
         }
 
-    @Suppress("UNCHECKED_CAST")
-    private fun npm(name: String, summary: String, arguments: Provider<List<String>>, configure: Task.() -> Unit): TaskProvider<out Task> =
-        project.tasks.register(if (prefix.isEmpty()) name else prefix + name.replaceFirstChar(Char::uppercase), npmTask) {
+    private fun npm(name: String, summary: String, arguments: Provider<List<String>>, configure: Task.() -> Unit): TaskProvider<Exec> =
+        project.tasks.register(if (prefix.isEmpty()) name else prefix + name.replaceFirstChar(Char::uppercase), Exec::class.java) {
             group = "frontend"
             description = summary
-            withGroovyBuilder {
-                (getProperty("args") as ListProperty<String>).set(arguments)
-                (getProperty("workingDir") as RegularFileProperty).fileProvider(frontend.directory.asFile)
-            }
+            dependsOn("nodeSetup", "npmSetup")
+            inputs.property("arguments", arguments)
             inputs.property("nodeVersion", frontend.nodeVersion)
-            inputs.property("npmVersion", toolProperty<String>(project, "node", "npmVersion"))
+            inputs.property("npmScript", npmScript.map { it.path })
+            val task = this
+            val directory = frontend.directory
+            val node = nodeExecutable
+            val npm = npmScript
+            val searchPath = binaries
+            doFirst {
+                val variable = task.environment.keys.firstOrNull { it.equals("PATH", ignoreCase = true) } ?: "PATH"
+                val inherited = task.environment[variable]?.toString().orEmpty()
+                task.environment(variable, (searchPath.map { it.get().path } + inherited).joinToString(File.pathSeparator))
+                task.setWorkingDir(directory.get().asFile)
+                task.commandLine(listOf(node.get().path, npm.get().path) + arguments.get())
+            }
             configure()
         }
 

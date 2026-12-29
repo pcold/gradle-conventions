@@ -14,6 +14,7 @@ import java.nio.file.Path
 import kotlin.io.path.createDirectories
 import kotlin.io.path.createSymbolicLinkPointingTo
 import kotlin.io.path.deleteExisting
+import kotlin.io.path.deleteIfExists
 import kotlin.io.path.exists
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
@@ -137,7 +138,7 @@ class FrontendPluginTest {
     fun configuresPathsScriptsAndArguments() {
         copyFrontend("web")
         val manifest = projectDir.resolve("web/package.json").readText()
-            .replace("\"checks build\"", "\"checks build out\"")
+            .replace("\"checks build\"", "\"checks build out\", \"postinstall\": \"exit 1\"")
             .replace("\"lint\"", "\"analyze\"")
             .replace("coverage/lcov.info", "reports/lcov.info")
         write("web/package.json", manifest)
@@ -153,14 +154,9 @@ class FrontendPluginTest {
                 additionalTestOutputs.from("web/test-report")
                 lint.script = "analyze"
             }
-            tasks.register("printArguments") {
-                val arguments = tasks.named<com.github.gradle.node.npm.task.NpmTask>("uiInstall").flatMap { it.args }
-                doLast { println("npm " + arguments.get()) }
-            }
             """.trimIndent(),
         )
-        val first = build("check", "uiBuild", "printArguments")
-        assertTrue(first.output.contains("npm [ci, --ignore-scripts]"), first.output)
+        build("check", "uiBuild")
         assertTrue(projectDir.resolve("web/out/greeting.js").exists())
         build("check").assertOutcome("uiTest", TaskOutcome.UP_TO_DATE)
 
@@ -349,6 +345,7 @@ class FrontendPluginTest {
         writeBuild(
             """
             frontend { nodeVersion = "22.23.2" }
+            node { npmVersion = "11.0.0" }
             tasks.register<Exec>("printVersion") {
                 val node = frontend.nodeExecutable
                 inputs.property("node", node)
@@ -357,6 +354,11 @@ class FrontendPluginTest {
             }
             """.trimIndent(),
         )
+        val manifest = projectDir.resolve("ui/package.json").readText()
+        write("ui/package.json", manifest.replace("checks lint", "node --version && npm --version"))
+        val versions = build("uiLint").output
+        assertTrue(versions.contains(Regex("(?m)^v22\\.23\\.2\n11\\.0\\.0$")), versions)
+
         val result = build("printVersion")
         assertTrue(result.output.contains("v22.23.2"), result.output)
         assertEquals(1, result.tasks.count { it.path == ":nodeSetup" })
@@ -383,6 +385,49 @@ class FrontendPluginTest {
     private fun declareSettingsRepositories(content: String) {
         val settings = projectDir.resolve("settings.gradle.kts").readText()
         write("settings.gradle.kts", "$settings\ndependencyResolutionManagement { $content }\n")
+    }
+
+    @Test
+    fun supportsModulesWithDifferentPluginBlocks(@TempDir checkoutDir: Path) {
+        val checkouts = ProducerCheckout(checkoutDir)
+        val checkout = checkouts.clone(checkouts.tagged("0.1.0"), "0.1.0", checkoutDir.resolve("gradle-conventions"))
+        write("gradle.properties", "conventions.version=0.1.0\n")
+        write("build.gradle.kts", "")
+        val kotlin = listOf("alias(conventions.plugins.kotlin.jvm)", "id(\"conventions.kotlin-jvm\")")
+        val frontend = listOf("alias(conventions.plugins.node.gradle)", "id(\"conventions.frontend\")")
+        mapOf("app" to kotlin + frontend, "admin" to frontend, "site" to frontend.reversed()).forEach { (module, plugins) ->
+            write("$module/build.gradle.kts", "plugins {\n${plugins.joinToString("\n")}\n}\n")
+            copyFrontend("$module/ui")
+        }
+        val runner = GradleRunner.create()
+            .withProjectDir(projectDir.toFile())
+            .withArguments("uiLint", "adminUiLint", "siteUiLint", "--configuration-cache", "--stacktrace")
+
+        val importedCatalog = """
+            dependencyResolutionManagement.versionCatalogs.create("conventions") {
+                from(files("$checkout/gradle/conventions.versions.toml"))
+                version("gradle-conventions", "0.1.0")
+            }
+        """.trimIndent()
+        listOf("plugins { id(\"conventions.settings\") }", importedCatalog).forEach { catalog ->
+            write(
+                "settings.gradle.kts",
+                """
+                pluginManagement {
+                    includeBuild("$checkout")
+                    repositories { gradlePluginPortal() }
+                }
+                """.trimIndent() + "\n$catalog\ninclude(\"app\", \"admin\", \"site\")\n",
+            )
+            listOf("app", "admin", "site").forEach { projectDir.resolve("$it/build").toFile().deleteRecursively() }
+            listOf("admin", "site").forEach { projectDir.resolve("$it/gradle.properties").deleteIfExists() }
+            val clash = runner.buildAndFail().output
+            assertTrue(clash.contains("register front-end tasks with the same names."), clash)
+            listOf("admin", "site").forEach { write("$it/gradle.properties", "conventions.frontend.taskPrefix=$it\n") }
+            val result = runner.build()
+            listOf("app:uiLint", "admin:adminUiLint", "site:siteUiLint").forEach { result.assertOutcome(it, TaskOutcome.SUCCESS) }
+            assertTrue(runner.build().output.contains("Configuration cache entry reused."))
+        }
     }
 
     private fun copyFrontend(directory: String) {

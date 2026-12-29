@@ -4,10 +4,10 @@ import org.gradle.api.GradleException
 import org.gradle.api.Project
 import org.gradle.api.initialization.Settings
 import org.gradle.api.initialization.resolve.RepositoriesMode
-import org.gradle.api.internal.GradleInternal
 
 internal object NodeRepository {
     private const val NAME = "conventionsNode"
+    private const val MODE = "conventions.nodeRepositoryMode"
     private const val LOCATION = "https://nodejs.org/dist"
 
     fun declare(settings: Settings) {
@@ -20,21 +20,20 @@ internal object NodeRepository {
             metadataSources { artifact() }
             content { includeModule("org.nodejs", "node") }
         }
+        settings.gradle.extensions.extraProperties.set(MODE, shared.repositoriesMode.get().name)
     }
 
     fun preferShared(project: Project) {
-        val shared = (project.gradle as GradleInternal).settings.dependencyResolutionManagement
-        if (shared.repositories.findByName(NAME) == null) return
-        val location = toolProperty<String>(project, "node", "distBaseUrl")
-        if (location.orNull != LOCATION) {
+        val shared = project.gradle.extensions.extraProperties
+        if (!shared.has(MODE)) return
+        if (toolProperty(project, "node", "distBaseUrl") { "getOrNull"() } != LOCATION) {
             throw GradleException("Declare the Node mirror as a repository in the settings file, not in node.distBaseUrl.")
         }
-        location.set(
-            project.provider {
-                val ownRepositories = shared.repositoriesMode.get() == RepositoriesMode.PREFER_PROJECT && project.repositories.isNotEmpty()
-                LOCATION.takeIf { ownRepositories }
-            },
-        )
-        location.disallowChanges()
+        val projectRepositoriesWin = shared.get(MODE) == RepositoriesMode.PREFER_PROJECT.name
+        val location = project.provider { LOCATION.takeIf { projectRepositoriesWin && project.repositories.isNotEmpty() } }
+        toolProperty(project, "node", "distBaseUrl") {
+            "set"(location)
+            "disallowChanges"()
+        }
     }
 }

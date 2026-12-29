@@ -25,16 +25,14 @@ class FrontendPlugin @Inject constructor(private val fileOperations: FileSystemO
         frontend.formatCheck.script.convention("format:check")
         project.pluginManager.apply("base")
         project.pluginManager.withPlugin(NODE_PLUGIN) {
-            toolProperty<Boolean>(project, "node", "download").apply {
-                set(true)
-                disallowChanges()
-            }
-            toolProperty<String>(project, "node", "version").apply {
-                set(frontend.nodeVersion)
-                disallowChanges()
+            mapOf("download" to true, "version" to frontend.nodeVersion).forEach { (name, value) ->
+                toolProperty(project, "node", name) {
+                    "set"(value)
+                    "disallowChanges"()
+                }
             }
             NodeRepository.preferShared(project)
-            FrontendTasks(project, frontend, fileOperations, NODE_PLUGIN).register()
+            FrontendTasks(project, frontend, fileOperations).register()
         }
         project.afterEvaluate {
             if (!pluginManager.hasPlugin(NODE_PLUGIN)) {
