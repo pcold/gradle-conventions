@@ -41,6 +41,7 @@ class UiNoCommentsPluginTest {
             "copyright-lines.ts" to "// Copyright 2026 Example\n// Licensed under the MIT license\nexport {};\n",
             "copyright-block.tsx" to "/*\n * Sample\n * Copyright (c) Example\n */\nexport const a = <p />;\n",
             "copyright-unstarred.ts" to "/*\nCopyright 2026 Example\nMore terms\n*/\nexport {};\n",
+            "copyright-indented.ts" to "/*\n  Sample\n  Copyright 2026 Example\n*/\nexport {};\n",
             "shebang.ts" to "#!/usr/bin/env node\n// SPDX-License-Identifier: MIT\nexport {};\n",
             "disable-next-line.ts" to "// eslint-disable-next-line no-console -- startup banner\nconsole.log(1);\n",
             "disable-line.ts" to "console.log(1); // eslint-disable-line -- startup banner\n",

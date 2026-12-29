@@ -33,7 +33,7 @@ function headerComments(sourceCode, comments) {
 
 function isLicense({ value }) {
   if (todo.test(value)) return false;
-  return licenseLine.test(value) || (starredLine.test(value) && licenseMarker.test(value));
+  return licenseLine.test(value) || (starredLine.test(`${value}*/`) && licenseMarker.test(value));
 }
 
 const noComments = {
