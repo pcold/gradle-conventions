@@ -120,7 +120,7 @@ The plugin adds one task per directory to `check`, such as `checkMainMigrations`
 | --- | --- |
 | `directory` | `ui`; the front-end directory |
 | `coverageConfigFile` | `vite.config.ts` in the front-end directory; the build fails when Vitest would prefer another file next to it |
-| `previousCoverageConfigFile` | not set; the old location, the build fails without it when a landed file with thresholds is no longer checked |
+| `previousCoverageConfigFile` | not set; the old location, the build fails without it when a landed JavaScript or TypeScript file with thresholds is no longer checked |
 | `coverageConfigs` | empty; `register("unit") { configFile = file("ui/unit.config.ts") }` checks another file with `checkUnitCoverageThresholds`, and `previousConfigFile` is its old location |
 | `coverageBaseRef` | `"origin/main"`; its history must be available, so fetch it in full in CI |
 

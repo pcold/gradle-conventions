@@ -63,11 +63,18 @@ abstract class CheckCoverageThresholdsTask : DefaultTask() {
             emptyMap()
         }
 
+    private fun hasThresholds(text: String): Boolean =
+        try {
+            CoverageThresholds.read(text).isNotEmpty()
+        } catch (_: UnreadableThresholds) {
+            false
+        }
+
     private fun violations(path: String, landed: Map<String, BigDecimal>, current: Map<String, BigDecimal>): List<String> =
         landed.mapNotNull { (name, old) ->
             val new = current[name]
             when {
-                new == null -> "$path: $name was removed; it was ${old.toPlainString()}."
+                new == null -> "$path: $name was removed; it was ${if (name.endsWith("perFile")) "true" else old.toPlainString()}."
                 lowered(old, new) -> "$path: $name was lowered from ${old.toPlainString()} to ${new.toPlainString()}."
                 else -> null
             }
@@ -88,10 +95,10 @@ abstract class CheckCoverageThresholdsTask : DefaultTask() {
         val known = (configuredFiles + previousFiles).files.filter { it.canonicalFile.startsWith(root) }.map { path(root, it) }
         val owned = moduleDirectories.files.map { it.canonicalFile }
         val nested = nestedModules.files.map { it.canonicalFile }
-        val replaced = (history.vitestConfigs() - known).firstOrNull { candidate ->
+        val replaced = (history.candidates() - known).firstOrNull { candidate ->
             val file = root.resolve(candidate)
             val inModule = owned.any(file::startsWith) && nested.none(file::startsWith)
-            (inModule || introduced) && readLanded(candidate, history.source(candidate)!!).isNotEmpty() &&
+            (inModule || introduced) && hasThresholds(history.source(candidate)!!) &&
                 (inModule || !file.isFile || readCurrent(file).isEmpty())
         } ?: return
         throw GradleException(

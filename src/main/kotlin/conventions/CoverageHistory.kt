@@ -14,10 +14,12 @@ internal class CoverageHistory(private val root: File, baseRef: String) {
         output("rev-parse", "--verify", "--quiet", "$mergeBase:$path")
             ?.let { Git.require(root, *fixedOptions(), "cat-file", "blob", it.trim()) }
 
-    fun vitestConfigs(): List<String> =
-        Git.require(root, *fixedOptions(), "ls-tree", "-r", "-z", "--name-only", "--full-tree", mergeBase)
-            .split('\u0000')
-            .filter { vitestConfig.matches(it.substringAfterLast('/')) }
+    fun candidates(): List<String> {
+        val search = arrayOf("grep", "--no-color", "--no-recurse-submodules", "-l", "-z", "-F", "-e", "thresholds", mergeBase, "--")
+        val result = Git.run(root, *fixedOptions(), *search, *scripts)
+        if (result.code > 1) throw GradleException("The coverage threshold check cannot search the merge base: ${result.error.trim()}")
+        return result.output.split('\u0000').filter { it.isNotEmpty() }.map { it.removePrefix("$mergeBase:") }
+    }
 
     private fun output(vararg args: String): String? = Git.run(root, *fixedOptions(), *args).takeIf { it.code == 0 }?.output
 
@@ -26,6 +28,6 @@ internal class CoverageHistory(private val root: File, baseRef: String) {
 
     companion object {
         val lookupOrder = listOf("vitest", "vite").flatMap { name -> listOf("ts", "mts", "cts", "js", "mjs", "cjs").map { "$name.config.$it" } }
-        private val vitestConfig = Regex("(vite|vitest)\\.(.+\\.)?config\\.[cm]?[jt]s")
+        private val scripts = listOf("ts", "mts", "cts", "js", "mjs", "cjs").map { "*.$it" }.toTypedArray()
     }
 }

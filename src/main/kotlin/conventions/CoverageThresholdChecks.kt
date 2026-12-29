@@ -25,17 +25,22 @@ internal class CoverageThresholdChecks(private val project: Project, private val
     }
 
     private fun check(name: String, file: Provider<RegularFile>, previous: Provider<RegularFile>) {
-        val main = frontend.coverageConfigFile
-        val previousMain = frontend.previousCoverageConfigFile
-        val others = frontend.coverageConfigs
+        val frontends = project.provider {
+            project.rootProject.allprojects.mapNotNull { it.extensions.findByName("frontend") as? FrontendExtension }
+        }
         val task = project.tasks.register(name, CheckCoverageThresholdsTask::class.java) {
             group = "verification"
             description = "Fails when a front-end coverage threshold is lowered or removed."
             configFile.set(file)
             previousConfigFile.set(previous)
             defaultConfigFile.set(defaultFile)
-            configuredFiles.from(project.provider { others.map { it.configFile } + main })
-            previousFiles.from(project.provider { (others.map { it.previousConfigFile } + previousMain).mapNotNull { it.orNull } })
+            configuredFiles.from(frontends.map { all -> all.flatMap { it.coverageConfigs.map { config -> config.configFile } + it.coverageConfigFile } })
+            previousFiles.from(
+                frontends.map { all ->
+                    all.flatMap { it.coverageConfigs.map { config -> config.previousConfigFile } + it.previousCoverageConfigFile }
+                        .mapNotNull { it.orNull }
+                },
+            )
             moduleDirectories.from(project.projectDir, frontend.directory)
             nestedModules.from(project.provider { project.subprojects.map { it.projectDir } })
             baseRef.set(frontend.coverageBaseRef)

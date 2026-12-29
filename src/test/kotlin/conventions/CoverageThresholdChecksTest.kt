@@ -66,7 +66,7 @@ class CoverageThresholdChecksTest {
         write(CONFIG, thresholds("lines: 80, branches: -11, functions: 100, statements: 0, 'src/**': { lines: 89.9 }"))
         commit("lower")
         val result = fail()
-        assertMessage(result, "ui/vite.config.ts: perFile was removed")
+        assertMessage(result, "ui/vite.config.ts: perFile was removed; it was true.")
         assertMessage(result, "ui/vite.config.ts: branches was lowered from -10 to -11.")
         assertMessage(result, "ui/vite.config.ts: statements was lowered from -5 to 0.")
         assertMessage(result, "ui/vite.config.ts: 'src/**' lines was lowered from 90 to 89.9.")
@@ -151,8 +151,12 @@ class CoverageThresholdChecksTest {
         land()
         write("ui/unit.config.ts", thresholds("lines: 50"))
         assertMessage(fail(), "ui/unit.config.ts: lines was lowered from 60 to 50.")
-        file("ui/unit.config.ts").deleteExisting()
+        file("ui/unit.config.ts").moveTo(file("ui/renamed.ts"))
         assertMessage(fail(), "unit.config.ts does not exist.")
+        configure("$main\n" + unit.replace("unit.config.ts", "renamed.ts"))
+        assertMessage(fail(), "ui/unit.config.ts has landed with coverage thresholds that are no longer checked.")
+        configure(main)
+        assertMessage(fail(), "ui/unit.config.ts has landed with coverage thresholds that are no longer checked.")
     }
 
     @Test
@@ -199,6 +203,24 @@ class CoverageThresholdChecksTest {
         runner("check", "--configuration-cache").build()
         write("admin/ui/vite.config.ts", thresholds("lines: 50"))
         assertMessage(fail(), "admin/ui/vite.config.ts: lines was lowered from 60 to 50.")
+    }
+
+    @Test
+    fun moveInOneModuleDoesNotFailAnotherWithoutThresholds() {
+        write("settings.gradle.kts", file("settings.gradle.kts").readText() + "\ninclude(\"first\", \"second\")\n")
+        val build = file("build.gradle.kts").readText()
+        write("build.gradle.kts", "")
+        write("first/build.gradle.kts", build)
+        write("second/build.gradle.kts", build)
+        write("second/ui/vite.config.ts", thresholds("lines: 80"))
+        land()
+        file("second/web").createDirectories()
+        file("second/ui/vite.config.ts").moveTo(file("second/web/vite.config.ts"))
+        write("second/build.gradle.kts", build + "frontend { directory = file(\"web\") }\n")
+        assertMessage(fail(), "second/ui/vite.config.ts has landed with coverage thresholds that are no longer checked.")
+        val previous = "frontend { directory = file(\"web\"); previousCoverageConfigFile = file(\"ui/vite.config.ts\") }\n"
+        write("second/build.gradle.kts", build + previous)
+        runner("check", "--configuration-cache").build()
     }
 
     @Test
