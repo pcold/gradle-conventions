@@ -9,7 +9,9 @@ import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import java.io.DataInputStream
 import java.nio.file.Path
+import java.util.jar.JarFile
 import kotlin.io.path.createDirectories
 import kotlin.io.path.deleteExisting
 import kotlin.io.path.writeText
@@ -44,9 +46,13 @@ class TestingPluginTest {
 
         val unseeded = List(2) { build("test", "-PtestForks=1", "--rerun") }
         assertNotEquals(order(unseeded[0]), order(unseeded[1]))
-        val printed = Regex("KOTEST_ORDER_SEED=(-?\\d+)").findAll(unseeded[1].output).map { it.groupValues[1] }.toSet().single()
-        val replay = build("test", "-PtestForks=1", environment = mapOf("KOTEST_ORDER_SEED" to printed))
+        val replay = build("test", "-PtestForks=1", environment = mapOf("KOTEST_ORDER_SEED" to seeds(unseeded[1]).single()))
         assertEquals(order(unseeded[1]), order(replay))
+
+        val forked = build("test", "--rerun")
+        assertEquals(2, orderPerFork(forked).size, forked.output)
+        val forkedReplay = build("test", "--rerun", environment = mapOf("KOTEST_ORDER_SEED" to seeds(forked).single()))
+        assertEquals(orderPerFork(forked), orderPerFork(forkedReplay))
 
         val oneSpec = build("test", "-Dkotest.filter.specs=*SampleA")
         assertEquals(setOf("SampleA"), order(oneSpec).map { it.substringBefore(' ') }.toSet())
@@ -60,7 +66,8 @@ class TestingPluginTest {
         val checkout = checkouts.clone(checkouts.tagged("0.1.0"), "0.1.0", tempDir.resolve("gradle-conventions"))
         writeModule(pluginSource = "includeBuild(\"$checkout\")")
         val result = GradleRunner.create().withProjectDir(projectDir.toFile()).withArguments("test", "--configuration-cache").build()
-        assertEquals(specs.size, Regex("KOTEST_ORDER_SEED=").findAll(result.output).count(), result.output)
+        assertEquals(specs.size * TESTS, order(result).size, result.output)
+        assertEquals(1, seeds(result).size, result.output)
     }
 
     @Test
@@ -131,6 +138,9 @@ class TestingPluginTest {
         socket.writeText("")
         assertContainerSettings("", build("test", "--rerun", "launch"), "unix://$socket 1.44 true 1.44")
 
+        val remote = mapOf("DOCKER_HOST" to "tcp://docker.example:2375")
+        assertContainerSettings("", build("test", "--rerun", "launch", environment = remote), "tcp://docker.example:2375 null null null")
+
         val prefix = "testcontainersImagePrefix = \"registry.example/hub/\""
         writeContainerModule("testcontainersPostgresEnabled = true\n$prefix\ntestcontainersMirrorMode = TestcontainersMirrorMode.ALWAYS")
         assertContainerSettings("registry.example/hub/", build("test", "--rerun", "launch"), "unix://$socket 1.44 true 1.44")
@@ -155,6 +165,22 @@ class TestingPluginTest {
         val postgres = build("modules").output
         assertTrue(postgres.contains("module org.testcontainers:testcontainers-postgresql:2."), postgres)
         assertFalse(Regex("module org\\.testcontainers:\\S+:1\\.").containsMatchIn(postgres), postgres)
+    }
+
+    @Test
+    fun sharedConfigRunsOnOldTestJvms() {
+        JarFile(SharedCatalog.kotestConfig).use { jar ->
+            val classes = jar.entries().toList().filter { it.name.endsWith(".class") }
+            assertTrue(classes.isNotEmpty())
+            classes.forEach { entry ->
+                val version = DataInputStream(jar.getInputStream(entry)).use {
+                    it.readInt()
+                    it.readUnsignedShort()
+                    it.readUnsignedShort()
+                }
+                assertEquals(JAVA_8_CLASS_FILE, version, entry.name)
+            }
+        }
     }
 
     private fun assertContainerSettings(prefix: String, result: BuildResult, docker: String = "null null null null") {
@@ -230,15 +256,23 @@ class TestingPluginTest {
                 package sample
                 import io.kotest.core.spec.style.FunSpec
                 class $name : FunSpec({
-                    (1..$TESTS).forEach { test("case ${'$'}it") { println("ran $name ${'$'}it") } }
+                    (1..$TESTS).forEach { test("case ${'$'}it") { println("ran $name ${'$'}it " + System.getProperty("org.gradle.test.worker")) } }
                 })
                 """,
             )
         }
     }
 
-    private fun order(result: BuildResult): List<String> =
+    private fun order(result: BuildResult): List<String> = ran(result).map { it.substringBeforeLast(' ') }
+
+    private fun orderPerFork(result: BuildResult): Set<List<String>> =
+        ran(result).groupBy({ it.substringAfterLast(' ') }, { it.substringBeforeLast(' ') }).values.toSet()
+
+    private fun ran(result: BuildResult): List<String> =
         result.output.lines().map { it.trim() }.filter { it.startsWith("ran ") }.map { it.removePrefix("ran ") }
+
+    private fun seeds(result: BuildResult): Set<String> =
+        Regex("KOTEST_ORDER_SEED=(-?\\d+)").findAll(result.output).map { it.groupValues[1] }.toSet()
 
     private fun write(path: String, text: String) {
         val file = projectDir.resolve(path)
@@ -262,6 +296,7 @@ class TestingPluginTest {
 
     private companion object {
         const val TESTS = 8
+        const val JAVA_8_CLASS_FILE = 52
         val specs = listOf("SampleA", "SampleB", "SampleC", "SampleD")
         val controlled = setOf(
             "GITHUB_ACTIONS", "KOTEST_ORDER_SEED", "TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX",

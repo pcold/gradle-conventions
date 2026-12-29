@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
 plugins {
     `java-gradle-plugin`
@@ -37,6 +38,14 @@ catalog {
 }
 
 val kotestConfig = sourceSets.create("kotestConfig")
+
+tasks.named<KotlinCompile>(kotestConfig.getCompileTaskName("kotlin")) {
+    compilerOptions.jvmTarget = JvmTarget.JVM_1_8
+}
+
+tasks.named<JavaCompile>(kotestConfig.compileJavaTaskName) {
+    options.release = 8
+}
 
 val kotestConfigJar = tasks.register<Jar>("kotestConfigJar") {
     archiveClassifier = "kotest-config"

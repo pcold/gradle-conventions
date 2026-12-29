@@ -29,7 +29,7 @@ object Testcontainers {
         if (!settings.testcontainersEnabled.get()) return
         configureMirror(project, options, settings)
         val socket = File(project.providers.systemProperty("user.home").get(), RAW_SOCKET)
-        if (socket.exists()) {
+        if (socket.exists() && isUnset(project, "DOCKER_HOST")) {
             options.environment("DOCKER_HOST", "unix://$socket")
             options.environment("DOCKER_API_VERSION", DOCKER_API_VERSION)
             options.environment("TESTCONTAINERS_RYUK_DISABLED", "true")
@@ -48,8 +48,11 @@ object Testcontainers {
             TestcontainersMirrorMode.GITHUB_ACTIONS ->
                 project.providers.environmentVariable("GITHUB_ACTIONS").orNull == "true"
         }
-        if (active && project.providers.environmentVariable(PREFIX_VARIABLE).orNull.isNullOrEmpty()) {
+        if (active && isUnset(project, PREFIX_VARIABLE)) {
             options.environment(PREFIX_VARIABLE, prefix)
         }
     }
+
+    private fun isUnset(project: Project, variable: String): Boolean =
+        project.providers.environmentVariable(variable).orNull.isNullOrEmpty()
 }

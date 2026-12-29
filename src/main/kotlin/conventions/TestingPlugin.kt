@@ -12,6 +12,7 @@ import org.gradle.api.tasks.JavaExec
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.testing.Test
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
+import kotlin.random.Random
 
 interface TestConventionsExtension : TestcontainersSettings {
     val defaultTestForks: Property<Int>
@@ -40,6 +41,7 @@ class TestingPlugin : ConventionPlugin() {
             settings.forwardedEnvironmentVariables,
             settings.sharedKotestConfigEnabled,
             settings.kotestExtensions,
+            settings.testcontainersPostgresEnabled,
         ).forEach { it.finalizeValueOnRead() }
         addDependencies(project, settings)
         project.tasks.withType(Test::class.java).configureEach {
@@ -85,7 +87,7 @@ class TestingPlugin : ConventionPlugin() {
         (kotestFilters + settings.forwardedSystemProperties.get()).forEach { name ->
             providers.systemProperty(name).orNull?.let { task.systemProperty(name, it) }
         }
-        (settings.forwardedEnvironmentVariables.get() + "KOTEST_ORDER_SEED").forEach { name ->
+        (settings.forwardedEnvironmentVariables.get() + SEED_VARIABLE).forEach { name ->
             val value = providers.environmentVariable(name).orNull ?: return@forEach
             task.inputs.property("environment.$name", value)
             task.environment(name, value)
@@ -96,12 +98,16 @@ class TestingPlugin : ConventionPlugin() {
         if (settings.sharedKotestConfigEnabled.get()) {
             task.systemProperty(CONFIG_PROPERTY, "conventions.kotest.SharedKotestConfig")
             task.systemProperty("kotest.framework.classpath.scanning.config.disable", "true")
-            task.doFirst { requireSharedConfig((this as Test).classpath) }
+            task.doFirst {
+                requireSharedConfig((this as Test).classpath)
+                shareSeed(this)
+            }
         }
     }
 }
 
 private const val CONFIG_PROPERTY = "kotest.framework.config.fqn"
+private const val SEED_VARIABLE = "KOTEST_ORDER_SEED"
 private val kotestFilters = listOf("kotest.filter.specs", "kotest.filter.tests")
 
 private fun forkCount(value: String): Int = value.toIntOrNull()?.takeIf { it > 0 }
@@ -111,4 +117,9 @@ private fun requireSharedConfig(classpath: Iterable<java.io.File>) {
     classpath.map { it.resolve("kotest.properties") }.firstOrNull { it.isFile && CONFIG_PROPERTY in it.readText() }?.let {
         throw GradleException("Remove $CONFIG_PROPERTY from $it or set sharedKotestConfigEnabled to false.")
     }
+}
+
+private fun shareSeed(task: Test) {
+    if (task.environment[SEED_VARIABLE]?.toString().isNullOrBlank()) task.environment(SEED_VARIABLE, Random.nextLong())
+    task.logger.lifecycle("Replay the order of ${task.path} with $SEED_VARIABLE=${task.environment[SEED_VARIABLE]}.")
 }
