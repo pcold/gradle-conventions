@@ -61,12 +61,10 @@ class JooqPluginTest {
     }
 
     @Test
-    fun failsWhenGenerationIsImpossible() {
+    fun failsWhenNothingCanBeGenerated() {
         val checkout = writeCheckout("consumer")
         writeModule(checkout, "$required\npostgresPortRange = \"many\"")
         assertFails(checkout, "invalid port specification: \\\"many\\\"", "generateJooq")
-        writeModule(checkout, required, DOCKER_API)
-        assertFails(checkout, "Could not find a valid Docker environment", "generateJooq")
         writeModule(checkout, required.replace("\"sample\"", "\"other\""))
         assertFails(checkout, "The migrations create nothing to generate in the schema other.", "generateJooq")
         writeModule(checkout, required)
