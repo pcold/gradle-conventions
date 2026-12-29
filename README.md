@@ -3,10 +3,8 @@ Shared Gradle convention plugins.
 `settings.gradle.kts`:
 
 ```kotlin
-sourceControl {
-    gitRepository(uri("https://github.com/pcold/gradle-conventions.git")) {
-        producesModule("conventions:gradle-conventions")
-    }
+pluginManagement {
+    includeBuild("../gradle-conventions")
 }
 ```
 

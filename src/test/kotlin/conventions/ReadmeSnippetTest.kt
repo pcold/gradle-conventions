@@ -8,14 +8,15 @@ import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
+import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
-class SourceDependencyTest {
+class ReadmeSnippetTest {
     @TempDir
     lateinit var tempDir: Path
 
     @Test
-    fun appliesTaggedPluginFromGit() {
+    fun readmeSnippetAppliesPluginFromPinnedCheckout() {
         val producer = tempDir.resolve("producer")
         copyProducer(Path.of(System.getProperty("user.dir")), producer)
         git(producer, "init")
@@ -25,33 +26,33 @@ class SourceDependencyTest {
         git(producer, "commit", "-m", "producer")
         git(producer, "tag", "0.1.0")
 
+        val snippets = kotlinSnippets(Path.of(System.getProperty("user.dir"), "README.md").readText())
+        assertEquals(2, snippets.size)
+
         val consumer = tempDir.resolve("consumer").createDirectories()
-        consumer.resolve("settings.gradle.kts").writeText(
-            """
-            sourceControl {
-                gitRepository(uri("${producer.toUri()}")) {
-                    producesModule("conventions:gradle-conventions")
-                }
-            }
-            rootProject.name = "consumer"
-            """.trimIndent() + "\n",
-        )
-        consumer.resolve("build.gradle.kts").writeText(
-            """
-            buildscript {
-                dependencies {
-                    classpath("conventions:gradle-conventions:0.1.0")
-                }
-            }
-            apply(plugin = "conventions.placeholder")
-            """.trimIndent() + "\n",
-        )
+        consumer.resolve("settings.gradle.kts").writeText(snippets[0])
+        consumer.resolve("build.gradle.kts").writeText(snippets[1])
+
+        val checkout = consumer.resolve(includeBuildPath(snippets[0])).normalize()
+        checkout.parent.createDirectories()
+        git(tempDir, "clone", "--branch", "0.1.0", producer.toUri().toString(), checkout.toString())
 
         val result = GradleRunner.create()
             .withProjectDir(consumer.toFile())
             .withArguments("help")
             .build()
         assertEquals(TaskOutcome.SUCCESS, result.task(":help")!!.outcome)
+    }
+
+    private fun kotlinSnippets(readme: String): List<String> {
+        val pattern = Regex("```kotlin\\n(.*?)```", RegexOption.DOT_MATCHES_ALL)
+        return pattern.findAll(readme).map { it.groupValues[1] }.toList()
+    }
+
+    private fun includeBuildPath(settingsSnippet: String): String {
+        val match = Regex("""includeBuild\("([^"]+)"\)""").find(settingsSnippet)
+        check(match != null)
+        return match.groupValues[1]
     }
 
     private fun copyProducer(from: Path, to: Path) {

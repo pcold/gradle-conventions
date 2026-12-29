@@ -28,7 +28,7 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
-    inputs.files("build.gradle.kts", "settings.gradle.kts")
+    inputs.files("build.gradle.kts", "settings.gradle.kts", "README.md")
         .withPropertyName("producerBuild")
         .withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.dir("src/main")
