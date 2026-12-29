@@ -134,7 +134,10 @@ style:
       - { value: org.junit.jupiter.api.fail*, reason: *kotest }
       - { value: org.junit.Assert*, reason: *kotest }
       - { value: junit.framework.**, reason: *kotest }
-      - { value: kotlin.test.**, reason: *kotest }
+      - { value: kotlin.test.assert*, reason: *kotest }
+      - { value: kotlin.test.Asserter*, reason: *kotest }
+      - { value: kotlin.test.expect, reason: *kotest }
+      - { value: kotlin.test.fail, reason: *kotest }
       - { value: org.assertj.**, reason: *kotest }
       - { value: org.hamcrest.**, reason: *kotest }
   ForbiddenImport/reflection:

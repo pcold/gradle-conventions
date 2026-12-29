@@ -117,12 +117,13 @@ class SharedDetektRulesTest {
         Regex("\\.kt:\\d+:\\d+ .* \\[([\\w/]+)]").findAll(output).map { it.groupValues[1] }.toSet()
 
     private fun writeForbiddenImports() {
-        forbiddenImports.map { it.second }.filterNot { it.startsWith("java.") || it.endsWith("Assertions.check") }.forEach {
+        val imported = forbiddenImports.map { it.second } + "kotlin.test.Test"
+        imported.filterNot { it.startsWith("java.") || it.endsWith("Assertions.check") }.forEach {
             val name = it.substringAfterLast('.')
             val source = "package ${it.substringBeforeLast('.')};\n\npublic class $name {\n    public static void check() {}\n}\n"
             write("src/main/java/${it.replace('.', '/')}.java", source)
         }
-        val imports = forbiddenImports.withIndex().joinToString("\n") { (index, entry) -> "import ${entry.second} as Name$index" }
+        val imports = imported.withIndex().joinToString("\n") { (index, name) -> "import $name as Name$index" }
         write("src/main/kotlin/sample/Imports.kt", "package sample\n\n$imports\n\nclass Imports\n")
     }
 
@@ -209,7 +210,10 @@ class SharedDetektRulesTest {
             "assertions" to "org.junit.jupiter.api.fail",
             "assertions" to "org.junit.Assert",
             "assertions" to "junit.framework.Assert",
-            "assertions" to "kotlin.test.Stub",
+            "assertions" to "kotlin.test.Asserter",
+            "assertions" to "kotlin.test.assertEquals",
+            "assertions" to "kotlin.test.expect",
+            "assertions" to "kotlin.test.fail",
             "assertions" to "org.assertj.core.api.Stub",
             "assertions" to "org.hamcrest.Stub",
             "reflection" to "kotlin.reflect.full.Stub",
