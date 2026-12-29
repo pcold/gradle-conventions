@@ -38,15 +38,21 @@ class VersionLiteralsPluginTest {
     @Test
     fun passesCatalogDeclarationsAndSharedPinWithConfigurationCache() {
         val checkout = checkouts.clone(checkouts.tagged("0.1.0"), "0.1.0", tempDir.resolve("gradle-conventions"))
-        write("gradle.properties", "conventions.version=0.1.0\n")
+        write("gradle.properties", "conventions.version=0.1.0\nresolver.version=1.0.0\n")
         write(
             "settings.gradle.kts",
             """
             pluginManagement {
                 includeBuild("$checkout")
                 repositories { gradlePluginPortal() }
+                plugins {
+                    id("org.gradle.toolchains.foojay-resolver-convention") version providers.gradleProperty("resolver.version").get()
+                }
             }
-            plugins { id("conventions.settings") version "0.1.0" }
+            plugins {
+                id("conventions.settings") version "0.1.0"
+                id("org.gradle.toolchains.foojay-resolver-convention")
+            }
             """.trimIndent() + "\n",
         )
         write(

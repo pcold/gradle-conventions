@@ -5,23 +5,25 @@ internal object VersionLiterals {
     private const val TEXT = """["'](?:[^"'\n$]++|$INTERPOLATION|\$)*+["']"""
     private const val VERSION = """["']((?:[^"'\n$]++|$INTERPOLATION|\$)++)["']"""
     private const val VERSION_ARGUMENT = """(?:\(\s*$VERSION\s*\)|$VERSION)"""
-    private const val MODULE_VERSION = """((?:[^"'\s:/@$]++|$INTERPOLATION|\$)++)"""
+    private const val RANGE = """[\[(\]][^"'\n:/@]*[\])\[]"""
+    private const val MODULE_VERSION = """((?:$RANGE)?+(?:[^"'\s:/@$]++|$INTERPOLATION|\$)*+)"""
     private const val ARGUMENTS = """\((?:[^()]++|\([^()]*+\))*+\)"""
     private const val CONFIGURATION = """\b\w*(?:[iI]mplementation|[aA]pi|[oO]nly|[cC]lasspath|[pP]rocessor|Plugins|ksp|kapt)"""
 
     private val patterns = listOf(
-        """["'][A-Za-z_$][\w.$\{}-]*:[\w.$\{}-]*[A-Za-z_][\w.$\{}-]*:(?=[^"'\s:/@]*[\d$+]|latest\.)$MODULE_VERSION(?=[:@"'])[^"'\n]*["']""",
+        """["'][A-Za-z_$][\w.$\{}-]*:[\w.$\{}-]*[A-Za-z_][\w.$\{}-]*:(?=[^"'\s:/@]*[\d$+]|latest\.|[\[(\]][^"'\n:/@]*\d)$MODULE_VERSION(?=[:@"'])[^"'\n]*["']""",
         """\b\w++\s*+(?:$ARGUMENTS|$TEXT)(?:[ \t]*|\s*\.\s*)version\b\s*$VERSION_ARGUMENT""",
+        """\bkotlin\s*\(\s*(?:module\s*=\s*)?$TEXT\s*,\s*(?:version\s*=\s*)?$VERSION\s*\)""",
         """\bversion\s*\(\s*$TEXT\s*,\s*$VERSION\s*\)""",
         """\bversion\s*(?:\(\s*$TEXT\s*\)\s*)?\{[^{}]*\b(?:strictly|require|prefer)\s*$VERSION_ARGUMENT[^{}]*\}?""",
         """\buseVersion\s*$VERSION_ARGUMENT""",
         """\bgroup\s*[:=]\s*$TEXT\s*,\s*name\s*[:=]\s*$TEXT\s*,\s*version\s*[:=]\s*$VERSION""",
-        """$CONFIGURATION["']?\s*\(\s*$TEXT\s*,\s*$TEXT\s*,\s*$VERSION[^()]*\)""",
+        """$CONFIGURATION["']?\s*\(\s*$TEXT\s*,\s*$TEXT\s*,\s*(?:version\s*=\s*)?$VERSION[^()]*\)""",
     ).map(::Regex)
 
     private val stringOrComment =
         Regex("\"\"\"[\\s\\S]*?\"\"\"|\"(?:[^\"\\\\\\n]++|\\\\.)*+\"|'(?:[^'\\\\\\n]++|\\\\.)*+'|//[^\\n]*|/\\*[\\s\\S]*?\\*/")
-    private val catalogVersion = Regex("""\$\{\w+\.(?:versions\.|findVersion\()[^}]*\}""")
+    private val catalogVersion = Regex("""\$\{(?:\w+(?:\([^()]*\))?\.)+(?:versions\.|findVersion\()[^}]*\}""")
     private val interpolated = Regex("""\$\w+|$INTERPOLATION""")
     private val owner = Regex("""["']([^"':]+)""")
     private val whitespace = Regex("""\s+""")

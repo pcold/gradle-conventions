@@ -34,7 +34,8 @@ abstract class VersionLiteralsTask : DefaultTask() {
         }
         val gained = if (allowed.isEmpty()) emptyList() else allowed.minusEach(baseEntries(root, allowlist))
         val failures = found.minusEach(allowed).map {
-            "$it is a version literal in a build script. Move the version to a version catalog or a convention plugin."
+            "$it is a version literal in a build script. Move the version to a version catalog or a convention plugin. " +
+                "A settings script can read a plugin version from a Gradle property."
         } + allowed.minusEach(found).map {
             "${allowlist.name} lists '$it', which no build script contains. Delete the entry."
         } + gained.map {
