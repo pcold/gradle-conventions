@@ -137,6 +137,42 @@ class NoCommentsTest {
     }
 
     @Test
+    fun reportsCodeAfterAnnotationThatEndsInParenthesis() {
+        val code = "@Suppress(\"UNUSED\") val n = listOf(1) // TODO: remove\n"
+        assertEquals(1, rule.lint(code).size)
+    }
+
+    @Test
+    fun reportsNextLineCommentAfterAnnotationAndCall() {
+        val code = "@Suppress(\"UNUSED\") fun f() = g()\n// Note: leftover\nfun g() = 1\n"
+        assertEquals(1, rule.lint(code).size)
+    }
+
+    @Test
+    fun reportsCommentsWhenSuppressHasNoReason() {
+        val code = "@Suppress(\"NoComments\")\nfun f() {\n    // hidden\n}\n"
+        assertEquals(1, rule.lint(code).size)
+    }
+
+    @Test
+    fun reportsCommentsWhenFileSuppressHasNoReason() {
+        val code = "@file:Suppress(\"NoComments\")\n// hidden\nval n = 1\n"
+        assertEquals(1, rule.lint(code).size)
+    }
+
+    @Test
+    fun reportsTodoDirectlyUnderSpdxHeader() {
+        val code = "// SPDX-License-Identifier: MIT\n// TODO: hack\nval n = 1\n"
+        assertEquals(1, rule.lint(code).size)
+    }
+
+    @Test
+    fun reportsSuppressProseWithoutAnnotation() {
+        val code = "// Suppress retries here because the server is slow\nval n = 1\n"
+        assertEquals(1, rule.lint(code).size)
+    }
+
+    @Test
     fun reportsKtlintSuppressionWithoutReason() {
         val code = "// ktlint-disable standard:filename\nval n = 1\n"
         assertEquals(1, rule.lint(code).size)
@@ -144,7 +180,7 @@ class NoCommentsTest {
 
     @Test
     fun skipsGeneratedPathWhenGlobMatches() {
-        val generated = NoComments(TestConfig("generated" to listOf("**/*.kt")))
+        val generated = NoComments(TestConfig("generated" to listOf("*.kt")))
         assertTrue(generated.lint("// hidden\nval n = 1\n").isEmpty())
     }
 

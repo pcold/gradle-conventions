@@ -20,9 +20,12 @@ class NoCommentsPluginTest {
         val failed = runner("check").buildAndFail()
         assertTrue(failed.output.contains("Comment is not allowed."), failed.output)
 
-        runner("detektBaseline").build()
+        runner("noCommentsBaseline").build()
         val passed = runner("check").build()
         assertEquals(TaskOutcome.SUCCESS, passed.task(":check")!!.outcome)
+
+        val cleaned = runner("clean", "check").build()
+        assertEquals(TaskOutcome.SUCCESS, cleaned.task(":check")!!.outcome)
     }
 
     private fun writeFixture(source: String) {

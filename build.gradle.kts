@@ -26,7 +26,6 @@ gradlePlugin {
 }
 
 dependencies {
-    implementation("dev.detekt:detekt-gradle-plugin:2.0.0-alpha.7")
     compileOnly("dev.detekt:detekt-api:2.0.0-alpha.7")
     testImplementation("org.junit.jupiter:junit-jupiter:5.13.4")
     testImplementation("dev.detekt:detekt-api:2.0.0-alpha.7")

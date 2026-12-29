@@ -1,8 +1,9 @@
 package conventions
 
-import dev.detekt.gradle.extensions.DetektExtension
 import org.gradle.api.Plugin
 import org.gradle.api.Project
+import org.gradle.api.tasks.JavaExec
+import java.io.File
 
 class NoCommentsPlugin : Plugin<Project> {
     override fun apply(project: Project) {
@@ -12,35 +13,72 @@ class NoCommentsPlugin : Plugin<Project> {
     }
 
     private fun enable(project: Project) {
-        project.pluginManager.apply("dev.detekt")
-        project.dependencies.add("detektPlugins", project.files(ruleArchive()))
-        val extension = project.extensions.getByType(DetektExtension::class.java)
-        extension.toolVersion.set(detektVersion)
-        extension.disableDefaultRuleSets.set(true)
-        extension.buildUponDefaultConfig.set(false)
-        extension.config.setFrom(writeConfig(project))
-        val baseline = project.layout.projectDirectory.file("detekt-baseline.xml")
-        if (baseline.asFile.exists()) {
-            extension.baseline.set(baseline)
+        val configFile = project.layout.buildDirectory.file("conventions/no-comments.yml")
+        val generate = project.tasks.register("generateNoCommentsConfig") {
+            outputs.file(configFile)
+            doLast {
+                val out = configFile.get().asFile
+                out.parentFile.mkdirs()
+                NoCommentsPlugin::class.java.classLoader
+                    .getResourceAsStream("conventions/no-comments.yml")!!
+                    .use { input -> out.outputStream().use { input.copyTo(it) } }
+            }
         }
-        project.tasks.named("check") { dependsOn("detekt") }
+        val cli = project.configurations.register("noCommentsDetekt") {
+            isCanBeConsumed = false
+            isCanBeResolved = true
+        }
+        project.dependencies.add("noCommentsDetekt", "dev.detekt:detekt-cli:2.0.0-alpha.7")
+        val baseline = project.layout.projectDirectory.file("detekt-baseline.xml")
+        val analysis = project.tasks.register("noComments", JavaExec::class.java) {
+            configure(this, project, generate, cli, configFile)
+            argumentProviders.add {
+                arguments(project, configFile.get().asFile, baseline.asFile, createBaseline = false)
+            }
+        }
+        project.tasks.register("noCommentsBaseline", JavaExec::class.java) {
+            configure(this, project, generate, cli, configFile)
+            outputs.file(baseline)
+            argumentProviders.add {
+                arguments(project, configFile.get().asFile, baseline.asFile, createBaseline = true)
+            }
+        }
+        project.tasks.named("check") { dependsOn(analysis) }
     }
 
-    private fun ruleArchive(): Any {
-        val location = NoCommentsPlugin::class.java.protectionDomain.codeSource?.location
-        return location ?: error("NoComments rule archive is missing.")
+    private fun configure(
+        task: JavaExec,
+        project: Project,
+        generate: org.gradle.api.tasks.TaskProvider<*>,
+        cli: Any,
+        configFile: org.gradle.api.provider.Provider<org.gradle.api.file.RegularFile>,
+    ) {
+        task.dependsOn(generate)
+        task.classpath(cli, ruleArchive())
+        task.mainClass.set("dev.detekt.cli.Main")
+        task.inputs.files(project.fileTree("src") { include("**/*.kt", "**/*.kts") }, configFile)
+        task.onlyIf { project.file("src").exists() }
     }
 
-    private fun writeConfig(project: Project): java.io.File {
-        val out = project.layout.buildDirectory.file("conventions/no-comments.yml").get().asFile
-        out.parentFile.mkdirs()
-        NoCommentsPlugin::class.java.classLoader
-            .getResourceAsStream("conventions/no-comments.yml")!!
-            .use { input -> out.outputStream().use { input.copyTo(it) } }
-        return out
+    private fun arguments(
+        project: Project,
+        config: File,
+        baseline: File,
+        createBaseline: Boolean,
+    ): List<String> {
+        val args = mutableListOf(
+            "--input", project.file("src").absolutePath,
+            "--config", config.absolutePath,
+            "--disable-default-rulesets",
+            "--plugins", ruleArchive().absolutePath,
+        )
+        if (createBaseline || baseline.exists()) {
+            args += listOf("--baseline", baseline.absolutePath)
+        }
+        if (createBaseline) args += "--create-baseline"
+        return args
     }
 
-    companion object {
-        const val detektVersion = "2.0.0-alpha.7"
-    }
+    private fun ruleArchive(): File =
+        File(NoCommentsPlugin::class.java.protectionDomain.codeSource.location.toURI())
 }

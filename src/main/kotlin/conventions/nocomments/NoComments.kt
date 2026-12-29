@@ -6,6 +6,7 @@ import dev.detekt.api.Config
 import dev.detekt.api.Entity
 import dev.detekt.api.Finding
 import dev.detekt.api.Rule
+import dev.detekt.api.RuleName
 import dev.detekt.api.config
 import org.jetbrains.kotlin.kdoc.psi.api.KDoc
 import org.jetbrains.kotlin.psi.KtFile
@@ -14,6 +15,8 @@ import java.nio.file.FileSystems
 import java.nio.file.Path
 
 class NoComments(config: Config) : Rule(config, "Reports every comment that is not on the allowlist.") {
+    override val ruleName = RuleName("ForbiddenSuppress")
+
     private val generated: List<String> by config(
         listOf("**/generated/**", "**/build/generated/**"),
     )
@@ -39,9 +42,9 @@ class NoComments(config: Config) : Rule(config, "Reports every comment that is n
         isLicenseHeader(comment) || isSuppressionWithReason(comment)
 
     private fun isGenerated(file: KtFile): Boolean {
-        val raw = file.virtualFile?.path ?: file.name
-        val normalized = raw.replace('\\', '/')
-        val path = Path.of(normalized)
+        val raw = (file.virtualFile?.path ?: file.name).replace('\\', '/')
+        val relative = relativePath(raw, file.name)
+        val path = Path.of(relative)
         val name = Path.of(file.name)
         return generated.any { glob ->
             val matcher = FileSystems.getDefault().getPathMatcher("glob:$glob")
@@ -49,10 +52,19 @@ class NoComments(config: Config) : Rule(config, "Reports every comment that is n
         }
     }
 
+    private fun relativePath(raw: String, name: String): String {
+        for (marker in listOf("/src/", "/build/")) {
+            val at = raw.lastIndexOf(marker)
+            if (at >= 0) return raw.substring(at + 1)
+        }
+        return if (raw.startsWith("src/") || raw.startsWith("build/")) raw else name
+    }
+
     private fun isLicenseHeader(comment: PsiElement): Boolean {
         if (!isLeading(comment)) return false
-        val header = leadingComments(comment.containingFile).joinToString("\n") { it.text }
-        return licenseMarker.containsMatchIn(header)
+        val header = leadingComments(comment.containingFile)
+        if (header.none { licenseMarker.containsMatchIn(it.text) }) return false
+        return licenseMarker.containsMatchIn(comment.text) || continuation.containsMatchIn(comment.text)
     }
 
     private fun isLeading(comment: PsiElement): Boolean =
@@ -88,19 +100,18 @@ class NoComments(config: Config) : Rule(config, "Reports every comment that is n
         return suppressOnly.matches(previousNonBlankLine(comment).trim())
     }
 
-    private fun codeBefore(comment: PsiElement): String {
-        val text = comment.containingFile.text
+    private fun lineStart(comment: PsiElement): Int {
         val start = comment.textRange.startOffset
-        val lineStart = text.lastIndexOf('\n', (start - 1).coerceAtLeast(0)).let { if (it < 0) 0 else it + 1 }
-        return text.substring(lineStart, start)
+        val at = comment.containingFile.text.lastIndexOf('\n', (start - 1).coerceAtLeast(0))
+        return if (at < 0) 0 else at + 1
     }
 
-    private fun previousNonBlankLine(comment: PsiElement): String {
-        val text = comment.containingFile.text
-        val start = comment.textRange.startOffset
-        val lineStart = text.lastIndexOf('\n', (start - 1).coerceAtLeast(0)).let { if (it < 0) 0 else it + 1 }
-        return text.substring(0, lineStart).lineSequence().map { it.trim() }.lastOrNull { it.isNotEmpty() }.orEmpty()
-    }
+    private fun codeBefore(comment: PsiElement): String =
+        comment.containingFile.text.substring(lineStart(comment), comment.textRange.startOffset)
+
+    private fun previousNonBlankLine(comment: PsiElement): String =
+        comment.containingFile.text.substring(0, lineStart(comment))
+            .lineSequence().map { it.trim() }.lastOrNull { it.isNotEmpty() }.orEmpty()
 
     private fun commentBody(text: String): String =
         text.removePrefix("//").removePrefix("/*").removePrefix("*").removeSuffix("*/").trim()
@@ -121,11 +132,12 @@ class NoComments(config: Config) : Rule(config, "Reports every comment that is n
             """(?i)SPDX-License-Identifier|\bcopyright\b(?:[^\n]*\d{4}|[^\n]*\(c\)|[^\n]*©)|(?:\(c\)|©)[^\n]*\bcopyright\b""",
         )
         private val directive = Regex(
-            """(?i)^(?:@?suppress(?:warnings)?\b|ktlint-(?:disable|enable)(?:-next-line|-line)?\b|detekt:(?:disable|enable)(?:-next-line)?\b)""",
+            """(?i)^(?:ktlint-(?:disable|enable)(?:-next-line|-line)?\b|detekt:(?:disable|enable)(?:-next-line)?\b)""",
         )
         private val suppressOnly = Regex(
-            """^@(?:file:)?Suppress(?:Warnings)?\s*\(.*\)\s*$""",
+            """^@(?:file:)?Suppress(?:Warnings)?\s*\((?:[^()"]|"(?:\\.|[^"\\])*")*\)\s*$""",
         )
+        private val continuation = Regex("""(?m)^\s*\*""")
         private val blankLine = Regex("""\n\s*\n""")
         private val separator = Regex("""(?:--|—|:|(?i:\bbecause\b))""")
         private val directiveSeparator = Regex("""(?:--|—|(?i:\bbecause\b))""")

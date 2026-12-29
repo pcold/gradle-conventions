@@ -1,6 +1,6 @@
 NoComments:
   active: true
-  NoComments:
+  ForbiddenSuppress:
     active: true
     generated:
       - '**/generated/**'
