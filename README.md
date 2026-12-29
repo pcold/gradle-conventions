@@ -112,7 +112,7 @@ Apply `conventions.jooq` in the module that owns the generated jOOQ code, next t
 | `postgresImage` | `"library/postgres:18-alpine"`; keep `library/` for official images, because the image mirror needs it |
 | `postgresPortRange` | not set, so Docker picks a free port; a range of host ports such as `"20000-29999"` limits the choice |
 
-The build fails at configuration when a required setting is missing. Tests can read `image` and `portRange`, which is empty when not set, from the generated test resource `conventions/postgres.properties` to start the same container. With `conventions.testing`, `generateJooq` uses the `testcontainersImagePrefix` and `testcontainersMirrorMode` of that module.
+The build fails at configuration when a required setting is missing. `generateJooq` fails on an SQL file whose name Flyway does not recognize. Tests can read `image` and `portRange`, which is empty when not set, from the generated test resource `conventions/postgres.properties` to start the same container. With `conventions.testing`, `generateJooq` uses the `testcontainersImagePrefix` and `testcontainersMirrorMode` of that module.
 
 Apply `conventions.migrations` in each module that owns versioned SQL migrations. Register every migrations directory by name in the `migrations` block, for example `register("main") { directory.set("db/migration") }`. Paths are relative to the root of the Git repository:
 

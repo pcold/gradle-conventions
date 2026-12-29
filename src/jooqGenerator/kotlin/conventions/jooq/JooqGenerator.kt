@@ -53,6 +53,7 @@ private fun migrate(postgres: PostgreSQLContainer, migrations: String, flywaySch
         .dataSource(postgres.jdbcUrl, postgres.username, postgres.password)
         .schemas(flywaySchema)
         .createSchemas(true)
+        .validateMigrationNaming(true)
         .locations("filesystem:$migrations")
         .load()
         .migrate()

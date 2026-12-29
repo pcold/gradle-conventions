@@ -19,6 +19,8 @@ class JooqPluginTest {
     @TempDir
     lateinit var tempDir: Path
 
+    private val home: Path by lazy { tempDir.resolve("home").createDirectories() }
+
     @Test
     fun generatesClassesOnceForEveryCheckout() {
         val first = writeCheckout("first")
@@ -68,6 +70,9 @@ class JooqPluginTest {
         writeModule(checkout, required.replace("\"sample\"", "\"other\""))
         assertFails(checkout, "The migrations create nothing to generate in the schema other.", "generateJooq")
         writeModule(checkout, required)
+        write(checkout, "database/db/migration/V2_note.sql", "select 1;")
+        assertFails(checkout, "V2_note.sql", "generateJooq")
+        checkout.resolve("database/db/migration/V2_note.sql").deleteExisting()
         checkout.resolve("database/$MIGRATION").deleteExisting()
         write(checkout, "database/db/migration/notes.txt", "none")
         assertFails(checkout, "The migrations directory db/migration has no migrations.", "generateJooq")
@@ -95,6 +100,10 @@ class JooqPluginTest {
         """
         writeModule(checkout, required, testing.trimIndent() + "\n" + DOCKER_API)
         assertDescribes(checkout, "settings registry.example/ 9.99 properties []", actions = true)
+
+        write(home, "Library/Containers/com.docker.docker/Data/docker.raw.sock", "")
+        writeModule(checkout, required, testing.trimIndent())
+        assertDescribes(checkout, "settings registry.example/ 1.44 properties []", actions = true)
     }
 
     private fun assertDescribes(checkout: Path, settings: String, actions: Boolean) {
@@ -167,15 +176,17 @@ class JooqPluginTest {
 
     private fun runner(checkout: Path, arguments: Array<out String>, actions: Boolean): GradleRunner {
         val environment = System.getenv().toMutableMap()
-        if ("describe" in arguments) {
-            environment.remove("TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX")
+        val describing = "describe" in arguments
+        if (describing) {
+            environment -= setOf("TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX", "DOCKER_HOST")
             environment["GITHUB_ACTIONS"] = actions.toString()
         }
+        val homeArguments = if (describing) listOf("-Duser.home=$home") else emptyList()
         return GradleRunner.create()
             .withProjectDir(checkout.toFile())
             .withPluginClasspath()
             .withEnvironment(environment)
-            .withArguments(*arguments, "--configuration-cache", "--build-cache")
+            .withArguments(arguments.toList() + homeArguments + listOf("--configuration-cache", "--build-cache"))
     }
 
     private companion object {
