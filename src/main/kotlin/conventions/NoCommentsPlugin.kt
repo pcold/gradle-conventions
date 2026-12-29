@@ -1,12 +1,11 @@
 package conventions
 
-import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.tasks.JavaExec
 import java.io.File
 
-class NoCommentsPlugin : Plugin<Project> {
-    override fun apply(project: Project) {
+class NoCommentsPlugin : ConventionPlugin() {
+    override fun applyConvention(project: Project) {
         project.pluginManager.withPlugin("org.jetbrains.kotlin.jvm") {
             enable(project)
         }
@@ -37,6 +36,9 @@ class NoCommentsPlugin : Plugin<Project> {
             argumentProviders.add {
                 arguments(src, configFile.get().asFile, baseline.asFile, archive, createBaseline = false)
             }
+            inputs.files(baseline)
+            outputs.upToDateWhen { true }
+            mustRunAfter("noCommentsBaseline")
         }
         project.tasks.register("noCommentsBaseline", JavaExec::class.java) {
             configure(this, project, generate, cli, configFile, src, archive)

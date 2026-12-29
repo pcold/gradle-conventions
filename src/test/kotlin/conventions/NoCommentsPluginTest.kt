@@ -1,66 +1,55 @@
 package conventions
 
-import org.gradle.testkit.runner.GradleRunner
+import conventions.harness.Consumer
+import conventions.harness.pinned
 import org.gradle.testkit.runner.TaskOutcome
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
-import kotlin.io.path.createDirectories
+import kotlin.io.path.exists
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
 class NoCommentsPluginTest {
     @TempDir
-    lateinit var projectDir: Path
+    lateinit var tempDir: Path
 
     @Test
     fun checkFailsWhenSourceHasCommentThenPassesWithBaseline() {
-        writeFixture("// hidden\nfun answer(): Int = 42\n")
-        projectDir.resolve("detekt-baseline.xml").writeText("<SmellBaseline/>\n")
-        val failed = runner("check", "--configuration-cache").buildAndFail()
-        assertTrue(failed.output.contains("NoComments: comment is not allowed."), failed.output)
+        val consumer = consumer()
+        val detektBaseline = consumer.projectDir.resolve("detekt-baseline.xml")
+        detektBaseline.writeText("<SmellBaseline/>\n")
+        consumer.append("// hidden")
+        consumer.build.fails("NoComments: comment is not allowed.", "check")
 
-        runner("noCommentsBaseline", "--configuration-cache").build()
-        assertTrue(projectDir.resolve("no-comments-baseline.xml").toFile().exists())
-        assertEquals("<SmellBaseline/>\n", projectDir.resolve("detekt-baseline.xml").toFile().readText())
-        val passed = runner("check", "--configuration-cache").build()
-        assertEquals(TaskOutcome.SUCCESS, passed.task(":check")!!.outcome)
+        consumer.build.succeeds("noCommentsBaseline")
+        assertTrue(consumer.projectDir.resolve("no-comments-baseline.xml").exists())
+        assertEquals("<SmellBaseline/>\n", detektBaseline.readText())
+        val passed = consumer.build.succeeds("check")
+        assertEquals(TaskOutcome.SUCCESS, passed.task(":noComments")!!.outcome)
 
-        val cleaned = runner("clean", "check", "--configuration-cache").build()
-        assertEquals(TaskOutcome.SUCCESS, cleaned.task(":check")!!.outcome)
+        val cleaned = consumer.build.succeedsFromClean("check")
+        assertEquals(TaskOutcome.SUCCESS, cleaned.task(":generateNoCommentsConfig")!!.outcome)
     }
 
-    private fun writeFixture(source: String) {
-        val producer = Path.of(System.getProperty("user.dir")).toAbsolutePath()
-        projectDir.resolve("settings.gradle.kts").writeText(
-            """
-            pluginManagement {
-                includeBuild("$producer")
-                repositories {
-                    gradlePluginPortal()
-                    mavenCentral()
-                }
-            }
-            rootProject.name = "sample"
-            """.trimIndent() + "\n",
-        )
-        projectDir.resolve("build.gradle.kts").writeText(
-            """
-            plugins {
-                kotlin("jvm") version "2.4.21"
-                id("conventions.no-comments")
-            }
-            repositories { mavenCentral() }
-            """.trimIndent() + "\n",
-        )
-        val src = projectDir.resolve("src/main/kotlin").createDirectories()
-        src.resolve("Sample.kt").writeText(source)
+    @Test
+    fun checkUsesABaselineCreatedInTheSameBuild() {
+        val consumer = consumer()
+        consumer.append("// hidden")
+        consumer.build.succeeds("check", "noCommentsBaseline")
     }
 
-    private fun runner(vararg args: String) =
-        GradleRunner.create()
-            .withProjectDir(projectDir.toFile())
-            .withArguments(*args, "--stacktrace")
+    @Test
+    fun checkFailsAfterTheBaselineIsRemoved() {
+        val consumer = consumer()
+        consumer.append("// hidden")
+        consumer.build.succeeds("check", "noCommentsBaseline")
+        consumer.projectDir.resolve("no-comments-baseline.xml").toFile().delete()
+        consumer.build.fails("NoComments: comment is not allowed.", "check")
+    }
+
+    private fun consumer() =
+        Consumer(ProducerCheckout(tempDir).pinned(tempDir), tempDir.resolve("consumer"), "conventions.no-comments")
 }

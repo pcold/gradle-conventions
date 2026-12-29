@@ -47,6 +47,11 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
+tasks.validatePlugins {
+    enableStricterValidation = true
+    failOnWarning = true
+}
+
 tasks.test {
     useJUnitPlatform()
     inputs.files("build.gradle.kts", "settings.gradle.kts", "README.md")
