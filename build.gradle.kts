@@ -99,6 +99,10 @@ gradlePlugin {
         id = "conventions.testing"
         implementationClass = "conventions.TestingPlugin"
     }
+    plugins.register("migrations") {
+        id = "conventions.migrations"
+        implementationClass = "conventions.MigrationsPlugin"
+    }
 }
 
 dependencies {
