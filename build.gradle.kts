@@ -1,3 +1,5 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
 plugins {
     `java-gradle-plugin`
     `kotlin-dsl`
@@ -8,6 +10,18 @@ version = "0.1.0"
 
 java {
     toolchain.languageVersion = JavaLanguageVersion.of(21)
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_17)
+    }
+}
+
+tasks.withType<JavaCompile>().configureEach {
+    options.release = 17
 }
 
 repositories {
@@ -32,10 +46,15 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
-    inputs.files("build.gradle.kts", "settings.gradle.kts")
+    inputs.files("build.gradle.kts", "settings.gradle.kts", "README.md")
         .withPropertyName("producerBuild")
         .withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.dir("src/main")
         .withPropertyName("producerSources")
         .withPathSensitivity(PathSensitivity.RELATIVE)
+    dependsOn("pluginDescriptors")
+    val jdk17Home = javaToolchains.launcherFor {
+        languageVersion.set(JavaLanguageVersion.of(17))
+    }.map { it.metadata.installationPath.asFile.absolutePath }
+    systemProperty("jdk17.home", jdk17Home.get())
 }
