@@ -267,6 +267,42 @@ class FrontendPluginTest {
     }
 
     @Test
+    fun downloadsNodeBesideProjectRepositories() {
+        declareSettingsRepositories("repositories { mavenCentral() }")
+        writeBuild("repositories { mavenCentral() }")
+        build("uiInstall").assertOutcome("nodeSetup", TaskOutcome.SUCCESS)
+    }
+
+    @Test
+    fun downloadsNodeWhenOnlySettingsMayDeclareRepositories() {
+        declareSettingsRepositories("repositoriesMode = RepositoriesMode.FAIL_ON_PROJECT_REPOS")
+        build("uiInstall").assertOutcome("nodeSetup", TaskOutcome.SUCCESS)
+    }
+
+    @Test
+    fun rejectsNodeMirrorOutsideSettingsRepositories() {
+        declareSettingsRepositories("repositories { mavenCentral() }")
+        val mirror = "node { distBaseUrl = \"https://example.com/node\" }"
+        writeBuild(mirror)
+        val later = buildAndFail("help").output
+        assertTrue(later.contains("cannot be changed any further"), later)
+
+        write(
+            "build.gradle.kts",
+            """
+            plugins {
+                alias(conventions.plugins.node.gradle)
+                id("conventions.frontend") apply false
+            }
+            $mirror
+            apply(plugin = "conventions.frontend")
+            """.trimIndent(),
+        )
+        val earlier = buildAndFail("help").output
+        assertTrue(earlier.contains("Declare the Node mirror as a repository in the settings file"), earlier)
+    }
+
+    @Test
     fun reinstallsAfterInstallInputChange() {
         writeBuild("frontend { installInputs.from(\"ui/patches\") }")
         write("ui/patches/fix.patch", "first\n")
@@ -334,6 +370,11 @@ class FrontendPluginTest {
         result.assertOutcome("admin:adminUiLint", TaskOutcome.SUCCESS)
         assertFalse(result.tasks.any { it.path == ":admin:uiLint" })
         assertTrue(build("check").output.contains("Configuration cache entry reused."))
+    }
+
+    private fun declareSettingsRepositories(content: String) {
+        val settings = projectDir.resolve("settings.gradle.kts").readText()
+        write("settings.gradle.kts", "$settings\ndependencyResolutionManagement { $content }\n")
     }
 
     private fun copyFrontend(directory: String) {
