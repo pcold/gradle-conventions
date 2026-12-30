@@ -1,11 +1,14 @@
 package conventions
 
-import org.gradle.testkit.runner.GradleRunner
+import conventions.harness.ConsumerBuild
+import conventions.harness.PinnedCheckout
+import conventions.harness.WarmTestKit
 import org.gradle.testkit.runner.TaskOutcome
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
@@ -14,6 +17,7 @@ import kotlin.io.path.exists
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
+@ExtendWith(WarmTestKit::class)
 class VersionLiteralsPluginTest {
     @TempDir
     lateinit var tempDir: Path
@@ -37,13 +41,12 @@ class VersionLiteralsPluginTest {
 
     @Test
     fun passesCatalogDeclarationsAndSharedPinWithConfigurationCache() {
-        val checkout = checkouts.clone(checkouts.tagged("0.1.0"), "0.1.0", tempDir.resolve("gradle-conventions"))
         write("gradle.properties", "conventions.version=0.1.0\nresolver.version=1.0.0\n")
         write(
             "settings.gradle.kts",
             """
             pluginManagement {
-                includeBuild("$checkout")
+                includeBuild("${PinnedCheckout.path}")
                 repositories { gradlePluginPortal() }
                 plugins {
                     id("org.gradle.toolchains.foojay-resolver-convention") version providers.gradleProperty("resolver.version").get()
@@ -70,13 +73,8 @@ class VersionLiteralsPluginTest {
             """.trimIndent() + "\n",
         )
         stage()
-        val runner = GradleRunner.create()
-            .withProjectDir(projectDir.toFile())
-            .withArguments("versionLiterals", "--configuration-cache")
-        assertEquals(TaskOutcome.SUCCESS, runner.build().task(":versionLiterals")!!.outcome)
-        val reused = runner.build()
-        assertEquals(TaskOutcome.SUCCESS, reused.task(":versionLiterals")!!.outcome)
-        assertTrue(reused.output.contains("Configuration cache entry reused."), reused.output)
+        val result = ConsumerBuild(projectDir, alwaysRuns = ALWAYS_RUNS - "check", buildCache = true).succeeds("versionLiterals")
+        assertEquals(TaskOutcome.SUCCESS, result.task(":versionLiterals")!!.outcome)
     }
 
     @Test
@@ -115,7 +113,7 @@ class VersionLiteralsPluginTest {
     @Test
     fun ignoresUntrackedAndExcludedScripts() {
         write("samples/build.gradle.kts", app(1))
-        assertEquals(TaskOutcome.SUCCESS, runner().build().task(":versionLiterals")!!.outcome)
+        assertEquals(TaskOutcome.SUCCESS, build().succeedsOnce("check").task(":versionLiterals")!!.outcome)
         assertFails("samples/build.gradle.kts:$coordinate is a version literal")
         write("build.gradle.kts", plugin("excludePatterns.add(\"samples/**\")"))
         assertPasses()
@@ -173,6 +171,12 @@ class VersionLiteralsPluginTest {
     }
 
     @Test
+    fun failsOutsideAGitRepository() {
+        projectDir.resolve(".git").toFile().deleteRecursively()
+        build().failsOnce("version-literals requires a git repository.", "check")
+    }
+
+    @Test
     fun failsWhenTheAllowlistIsOutsideTheRepository() {
         write("../allowed.txt", entry())
         write("build.gradle.kts", plugin("allowlistFile = file(\"../allowed.txt\")"))
@@ -189,27 +193,22 @@ class VersionLiteralsPluginTest {
         """.trimIndent() + "\n"
 
     private fun app(dependencies: Int): String =
-        "val implementation by configurations.creating\n" +
+        "val implementation = configurations.create(\"implementation\")\n" +
             "dependencies { implementation($coordinate) }\n".repeat(dependencies)
 
     private fun entry(): String = "app/build.gradle.kts:$coordinate\n"
 
     private fun assertPasses() {
         stage()
-        assertEquals(TaskOutcome.SUCCESS, runner().build().task(":versionLiterals")!!.outcome)
+        assertEquals(TaskOutcome.SUCCESS, build().succeedsOnce("check").task(":versionLiterals")!!.outcome)
     }
 
     private fun assertFails(message: String = "is a version literal"): String {
         stage()
-        val output = runner().buildAndFail().output
-        assertTrue(output.contains(message), output)
-        return output
+        return build().failsOnce(message, "check").output
     }
 
-    private fun runner(): GradleRunner = GradleRunner.create()
-        .withProjectDir(projectDir.toFile())
-        .withPluginClasspath()
-        .withArguments("check")
+    private fun build() = ConsumerBuild(projectDir, injectPlugins = true, alwaysRuns = ALWAYS_RUNS)
 
     private fun commitToMain() {
         commit()
@@ -227,5 +226,12 @@ class VersionLiteralsPluginTest {
         val file = projectDir.resolve(path)
         file.parent.createDirectories()
         file.writeText(text)
+    }
+
+    companion object {
+        val ALWAYS_RUNS = mapOf(
+            "versionLiterals" to "It reads the state of the git repository.",
+            "check" to "It depends on versionLiterals.",
+        )
     }
 }

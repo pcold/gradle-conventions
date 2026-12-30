@@ -1,0 +1,7 @@
+Apply `conventions.version-literals` to the root project to fail `check` on dependency and plugin versions in tracked Gradle scripts. A version passes only when it is read from a version catalog. A plugin version may also come from `providers.gradleProperty("name").get()` or a property delegated `by settings`, because a settings script cannot use a catalog in its `plugins` block. A variable counts as the value that the same script assigns to it. Anything else fails, including `ext` maps and reads with a fallback value. For these conventions only, the pinned version and any variable are allowed too. The `versionLiterals` extension configures the check:
+
+- `includePatterns` and `excludePatterns` are git glob patterns relative to the repository root. By default every `.gradle` and `.gradle.kts` file is scanned.
+- `allowlistFile` defaults to `version-literal-allowlist.txt`. Each line is `path:literal` as printed in the failure, once per occurrence. Lines that start with `#` are ignored.
+- `baseRef` defaults to `origin/main`. The allowlist may only shrink relative to the merge base with it. A new allowlist may list only literals that the merge base already contains. With an allowlist, the history of `baseRef` must be available, so fetch it in full in CI.
+- `catalogNames` adds catalogs that only an included build declares. The root project's catalogs are always known.
+- `sharedVersion` defaults to the `conventions.version` property, or to the applied release without one. Read it from any other property with `providers.gradleProperty`.

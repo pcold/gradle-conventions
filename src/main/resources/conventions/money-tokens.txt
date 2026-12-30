@@ -1,0 +1,7 @@
+allocation
+amount
+contribution
+fee
+money
+premium
+price

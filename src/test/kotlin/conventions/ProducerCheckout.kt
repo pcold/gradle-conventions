@@ -3,6 +3,8 @@ package conventions
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
+import kotlin.io.path.listDirectoryEntries
+import kotlin.io.path.name
 
 class ProducerCheckout(private val tempDir: Path) {
     fun tagged(tag: String): Path {
@@ -33,7 +35,7 @@ class ProducerCheckout(private val tempDir: Path) {
             Files.createFile(emptyConfig)
         }
         val process = ProcessBuilder(
-            listOf("git", "-c", "commit.gpgsign=false", "-c", "tag.gpgSign=false") + args,
+            listOf("git", "-c", "commit.gpgsign=false", "-c", "tag.gpgSign=false", "-c", "maintenance.auto=false") + args,
         )
             .directory(dir.toFile())
             .apply {
@@ -46,21 +48,9 @@ class ProducerCheckout(private val tempDir: Path) {
     }
 
     private fun copyProducer(from: Path, to: Path) {
-        Files.walk(from).use { paths ->
-            paths.forEach { path ->
-                val relative = from.relativize(path)
-                val first = relative.firstOrNull()?.toString().orEmpty()
-                if (first == ".git" || first == ".gradle" || first == ".kotlin" || first == "build") {
-                    return@forEach
-                }
-                val target = to.resolve(relative)
-                if (Files.isDirectory(path)) {
-                    target.createDirectories()
-                } else {
-                    target.parent.createDirectories()
-                    Files.copy(path, target)
-                }
-            }
+        to.createDirectories()
+        from.listDirectoryEntries().filter { it.name !in setOf(".git", ".gradle", ".kotlin", "build") }.forEach {
+            it.toFile().copyRecursively(to.resolve(it.name).toFile())
         }
     }
 }
