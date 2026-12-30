@@ -9,6 +9,9 @@ import javax.xml.stream.XMLStreamException
 internal typealias LineCoverage = Map<String, Map<Int, Boolean>>
 
 internal object CoverageReports {
+    private const val END_OF_RECORD = "end_of_record"
+    private val lineData = Regex("""DA:(\d+),(-?\d+)(?:,.*)?""")
+
     fun kover(report: File): LineCoverage {
         val coverage = mutableMapOf<String, MutableMap<Int, Boolean>>()
         val factory = XMLInputFactory.newDefaultFactory().apply { setProperty(XMLInputFactory.SUPPORT_DTD, false) }
@@ -28,25 +31,39 @@ internal object CoverageReports {
                 }
             }
         } catch (exception: XMLStreamException) {
-            throw GradleException("diff-coverage cannot read $report: ${exception.message}", exception)
+            throw incomplete(report, exception)
         }
         return coverage
     }
 
     fun lcov(report: File, sourcePath: (String) -> String?): LineCoverage {
         val coverage = mutableMapOf<String, MutableMap<Int, Boolean>>()
+        val records = content(report).lines().filter { it.isNotBlank() }
+        if (records.last() != END_OF_RECORD) throw incomplete(report)
+        var isOpen = false
         var source: String? = null
-        content(report).lineSequence().forEach { line ->
+        records.forEach { line ->
             when {
-                line.startsWith("SF:") -> source = sourcePath(line.removePrefix("SF:"))
-                line.startsWith("DA:") -> source?.let { path ->
-                    val record = line.removePrefix("DA:").split(',')
-                    coverage.record(path, record[0], record[1])
+                line.startsWith("SF:") -> {
+                    if (isOpen) throw incomplete(report)
+                    isOpen = true
+                    source = sourcePath(line.removePrefix("SF:"))
+                }
+                line.startsWith("DA:") -> {
+                    val (number, hits) = lineData.matchEntire(line)?.destructured ?: throw incomplete(report)
+                    source?.let { coverage.record(it, number, hits) }
+                }
+                line == END_OF_RECORD -> {
+                    isOpen = false
+                    source = null
                 }
             }
         }
         return coverage
     }
+
+    private fun incomplete(report: File, cause: Exception? = null) =
+        GradleException("diff-coverage report $report is cut short or malformed.", cause)
 
     private fun content(report: File): String {
         val text = if (report.isFile) report.readText() else ""
