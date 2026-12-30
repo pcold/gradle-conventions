@@ -3,7 +3,6 @@ package conventions
 import conventions.harness.ConsumerBuild
 import conventions.harness.WarmTestKit
 import org.gradle.testkit.runner.BuildResult
-import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path

@@ -39,6 +39,8 @@ class ConsumerBuild(
 
     fun succeedsOnce(vararg arguments: String): BuildResult = build(arguments)
 
+    fun reusesCache(vararg arguments: String): BuildResult = build(arguments).also(::requireReused)
+
     fun configurationOutput(vararg arguments: String): String = configureThenRun(arguments).first.output
 
     private fun configureThenRun(arguments: Array<out String>): Pair<BuildResult, BuildResult> {
@@ -105,7 +107,7 @@ class ConsumerBuild(
         if (toleratedDeprecations.isEmpty()) emptySet() else reportedProblems(result.output)
 
     private fun requireReused(result: BuildResult) =
-        verify(CACHE_REUSED in result.output, result) { "The second run did not reuse the configuration cache." }
+        verify(CACHE_REUSED in result.output, result) { "The run did not reuse the configuration cache." }
 
     private fun requireNoChangesDuringConfiguration(arguments: Array<out String>): BuildResult {
         val before = fileStates(snapshotRoot, gradleOwned)

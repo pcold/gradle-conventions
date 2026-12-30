@@ -4,7 +4,6 @@ import org.gradle.testkit.runner.TaskOutcome
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import kotlin.io.path.readText
 
 class KotlinLintExceptionRulesTest : KotlinLintFixture() {
     @Test
@@ -48,7 +47,7 @@ class KotlinLintExceptionRulesTest : KotlinLintFixture() {
         }
         val arguments = arrayOf("check", "-x", "test")
         build(*arguments)
-        assertTrue(build(*arguments).output.contains("Configuration cache entry reused."))
+        consumer().reusesCache(*arguments)
     }
 
     @Test
@@ -113,7 +112,7 @@ class KotlinLintExceptionRulesTest : KotlinLintFixture() {
             """.trimIndent() + "\n",
         )
         assertEquals(TaskOutcome.SUCCESS, build("test").task(":test")!!.outcome)
-        assertTrue(build("test").output.contains("Configuration cache entry reused."))
+        consumer().reusesCache("test")
     }
 
     private fun writeRuleModule(configuration: String = "", plugins: String = "id(\"conventions.no-comments\")") = writeModule(

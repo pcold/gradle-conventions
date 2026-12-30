@@ -16,7 +16,7 @@ class ApplicationPluginTest : ApplicationFixture() {
         assertEquals(TaskOutcome.SUCCESS, result.task(":app:shadowJar")!!.outcome)
         assertEquals(services, serviceLines(libs.resolve("deployed.jar")))
         assertEquals("main services=[Alpha, Beta, Main]", runJar(libs.resolve("deployed.jar")).lines().first())
-        assertReused(build("check"))
+        buildFromCache("check")
     }
 
     @Test

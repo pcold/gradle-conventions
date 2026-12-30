@@ -7,7 +7,6 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import kotlin.io.path.exists
 import kotlin.io.path.readText
-import kotlin.io.path.writeText
 
 class KotlinLintPluginTest : KotlinLintFixture() {
     @Test
@@ -51,7 +50,7 @@ class KotlinLintPluginTest : KotlinLintFixture() {
             assertTrue(projectDir.resolve("build/reports/detekt/${it.lowercase()}.xml").exists())
         }
         assertFalse(projectDir.resolve("detekt-baseline-main.xml").exists())
-        assertTrue(build(*arguments).output.contains("Configuration cache entry reused."))
+        consumer().reusesCache(*arguments)
     }
 
     @Test

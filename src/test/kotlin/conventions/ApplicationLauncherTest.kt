@@ -13,12 +13,10 @@ class ApplicationLauncherTest : ApplicationFixture() {
         assertEnvironment("inherited", "inherited", build("run", "worker", environment = inherited))
 
         write("dev.properties", "SAMPLE_FILLED=first\nSAMPLE_EMPTY=")
-        val loaded = build("run", "worker", environment = inherited)
-        assertReused(loaded)
+        val loaded = buildFromCache("run", "worker", environment = inherited)
         assertEnvironment("first", "inherited", loaded)
         write("dev.properties", "SAMPLE_FILLED=second\nSAMPLE_EMPTY=")
-        val changed = build("run", "worker", environment = inherited)
-        assertReused(changed)
+        val changed = buildFromCache("run", "worker", environment = inherited)
         assertEnvironment("second", "inherited", changed)
 
         write("config/local.properties", "SAMPLE_FILLED=configured\nSAMPLE_EMPTY=")

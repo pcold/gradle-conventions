@@ -8,6 +8,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.io.path.copyTo
 import kotlin.io.path.createDirectories
 import kotlin.io.path.createParentDirectories
+import kotlin.io.path.deleteIfExists
 import kotlin.io.path.extension
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.isSymbolicLink
@@ -21,7 +22,10 @@ object TestKitHomes {
     private val root = Path.of("build/testkit").toAbsolutePath()
     private val next = AtomicInteger()
     private val warmed by lazy { runCatching(::warmFirstAndCopy) }
-    private val current = ThreadLocal.withInitial { warmed.getOrThrow().resolve("${next.getAndIncrement()}").createDirectories() }
+    private val current = ThreadLocal.withInitial {
+        val home = warmed.getOrThrow().resolve("${next.getAndIncrement()}").createDirectories()
+        home.also { it.resolve("gradle.properties").deleteIfExists() }
+    }
 
     fun current(): Path = current.get()
 

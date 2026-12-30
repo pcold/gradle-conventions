@@ -4,13 +4,11 @@ import conventions.harness.ConsumerBuild
 import conventions.harness.WarmTestKit
 import org.gradle.testkit.runner.BuildResult
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.extension.ExtendWith
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 import java.util.jar.JarFile
 import kotlin.io.path.createDirectories
-import kotlin.io.path.name
 import kotlin.io.path.writeText
 
 @ExtendWith(WarmTestKit::class)
@@ -21,9 +19,6 @@ abstract class ApplicationFixture {
     protected val projectDir: Path by lazy { tempDir.resolve("consumer") }
 
     protected val libs: Path by lazy { projectDir.resolve("app/build/libs") }
-
-    protected fun assertReused(result: BuildResult) =
-        assertTrue(result.output.contains("Configuration cache entry reused."), result.output)
 
     protected fun serviceLines(jar: Path): List<String> = JarFile(jar.toFile()).use { file ->
         val entries = file.entries().toList().filter { it.name == "META-INF/services/sample.Greeter" }
@@ -87,6 +82,9 @@ abstract class ApplicationFixture {
 
     protected fun build(vararg arguments: String, environment: Map<String, String> = emptyMap()): BuildResult =
         consumer(environment, printingTasks.filterKeys { it in arguments }).succeeds(*arguments)
+
+    protected fun buildFromCache(vararg arguments: String, environment: Map<String, String> = emptyMap()): BuildResult =
+        consumer(environment).reusesCache(*arguments)
 
     protected fun assertFails(message: String, vararg arguments: String) {
         consumer().fails(message, *arguments)
