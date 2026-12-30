@@ -8,11 +8,14 @@ import org.jetbrains.kotlin.analysis.api.symbols.KaNamedClassSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaPropertySymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaSymbolModality
 import org.jetbrains.kotlin.analysis.api.types.KaClassType
+import org.jetbrains.kotlin.analysis.api.types.KaIntersectionType
 import org.jetbrains.kotlin.analysis.api.types.KaType
+import org.jetbrains.kotlin.analysis.api.types.KaTypeArgumentWithVariance
 import org.jetbrains.kotlin.analysis.api.types.KaTypeParameterType
 import org.jetbrains.kotlin.psi.KtDotQualifiedExpression
 import org.jetbrains.kotlin.psi.KtExpression
 import org.jetbrains.kotlin.psi.KtNameReferenceExpression
+import org.jetbrains.kotlin.types.Variance
 
 private const val MAX_TYPE_DEPTH = 5
 private const val CLASS_REFERENCE = "kotlin.reflect.KClass"
@@ -42,6 +45,7 @@ internal class SafeValues(additionalTypes: List<String>) {
             type.isStringType -> "a String that is not a constant"
             type is KaClassType -> "of type ${type.classId.shortClassName.asString()}"
             type is KaTypeParameterType -> "of the type parameter ${type.symbol.name.asString()}"
+            type is KaIntersectionType -> "of an intersection type"
             else -> "of a type that does not resolve"
         }
     }
@@ -58,10 +62,13 @@ internal class SafeValues(additionalTypes: List<String>) {
         if (depth > MAX_TYPE_DEPTH) return false
         val expanded = normalized(type)
         if (expanded is KaTypeParameterType) return expanded.symbol.upperBounds.any { rendersSafely(it, depth + 1) }
+        if (expanded is KaIntersectionType) return expanded.conjuncts.any { rendersSafely(it, depth + 1) }
         if (expanded !is KaClassType) return false
         return when (expanded.classId.asFqNameString()) {
             in safeTypes -> true
-            in containerTypes -> expanded.typeArguments.all { argument -> argument.type?.let { rendersSafely(it, depth + 1) } == true }
+            in containerTypes -> expanded.typeArguments.all {
+                it is KaTypeArgumentWithVariance && it.variance != Variance.IN_VARIANCE && rendersSafely(it.type, depth + 1)
+            }
             else -> isOneToken(expanded, depth)
         }
     }

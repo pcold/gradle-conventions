@@ -62,7 +62,7 @@ class UnsafeMessageInterpolationTest {
         listOf(
             "REASON", "Reasons.CLOSED", "3", "3L", "1.5", "flag", "UUID.randomUUID()", "Instant.now()", "LocalDate.now()", "Duration.ZERO",
             "Id(UUID.randomUUID())", "Key(\"k\")", "optionalId", "Reason.COST", "Row::class", "row::class.simpleName", "listOf(1, 2)",
-            "setOf(Key(\"k\"))", "mapOf(Key(\"k\") to Reason.COST)", "bounded", "counts",
+            "setOf(Key(\"k\"))", "mapOf(Key(\"k\") to Reason.COST)", "bounded", "counts", "source",
             "mutableListOf(1)", "mutableSetOf(1)", "mutableMapOf(1 to 2)",
         ).forEach { assertEquals(emptyList<String>(), messages("error(\"a \${$it}\")"), it) }
     }
@@ -85,12 +85,23 @@ class UnsafeMessageInterpolationTest {
             "setOf(row)" to "of type Set",
             "stars" to "of type List",
             "rows" to "of type MutableIterable",
+            "sink" to "of type MutableList",
+            "listOf(sink)" to "of type List",
             "Fields(listOf(\"a\"))" to "of type Fields",
             "Wrapped(row)" to "of type Wrapped",
             "value" to "of the type parameter T",
         ).forEach { (expression, reason) ->
             assertEquals(listOf(unsafe("\${$expression}", reason)), messages("error(\"a \${$expression}\")"), expression)
         }
+    }
+
+    @Test
+    fun readsSmartCasts() {
+        listOf("value is Int", "value is Reason", "payload is Int").forEach {
+            val name = it.substringBefore(' ')
+            assertEquals(emptyList<String>(), messages("if ($it) error(\"a \$$name\")"), it)
+        }
+        assertEquals(listOf(unsafe("\$value", "of an intersection type")), messages("if (value is Row) error(\"a \$value\")"))
     }
 
     @Test
@@ -154,7 +165,7 @@ class UnsafeMessageInterpolationTest {
 
         const val PROBE =
             "fun <T, B : Reason> probe(\n    log: KLogger, auditLog: AuditLog, row: Row, name: String, failure: IllegalStateException,\n" +
-                "    flag: Boolean, payload: Any, shape: Shape, stars: List<*>, optionalId: Id?, value: T, bounded: B,\n    counts: MutableIterable<Int>, rows: MutableIterable<Row>, count: Int,\n) {"
+                "    flag: Boolean, payload: Any, shape: Shape, stars: List<*>, optionalId: Id?, value: T, bounded: B,\n    counts: MutableIterable<Int>, rows: MutableIterable<Row>, count: Int,\n    sink: MutableList<in Int>, source: MutableList<out Int>,\n) {"
 
         val FIXTURE =
             """
