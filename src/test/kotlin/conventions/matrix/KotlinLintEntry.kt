@@ -27,6 +27,10 @@ class KotlinLintEntry : MatrixEntry {
                 compileOnly("org.junit.jupiter:junit-jupiter-api:5.13.4")
             }
             """.trimIndent(),
+            """
+            plugins { alias(conventions.plugins.kotlin.jvm) }
+            dependencies { implementation(conventions.jooq.kotlin.coroutines) }
+            """.trimIndent(),
         ),
     )
 }
