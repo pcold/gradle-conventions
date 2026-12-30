@@ -71,7 +71,7 @@ class SharedDetektRulesTest {
             "CanBeNonNullable", "CouldBeSequence", "DataClassShouldBeImmutable", "ElseCaseInsteadOfExhaustiveWhen", "ForEachOnRange",
             "ForbiddenAnnotation/java", "ForbiddenAnnotation/throws", "FunctionNaming", "GlobalCoroutineUsage", "InjectDispatcher",
             "InstanceOfCheckForException", "LateinitUsage", "LibraryCodeMustSpecifyReturnType", "LongMethod", "LongParameterList",
-            "MultilineLambdaItParameter", "SpreadOperator", "SuspendFunSwallowedCancellation",
+            "MultilineLambdaItParameter", "SealedResultError", "SpreadOperator", "SuspendFunSwallowedCancellation",
             "ThrowingExceptionsWithoutMessageOrCause", "TooGenericExceptionCaught", "UnnecessaryLet", "UnsafeCallOnNullableType",
             "UseDataClass", "VarInProduction",
         )
