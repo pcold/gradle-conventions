@@ -115,29 +115,36 @@ class FrontendNodeTest : FrontendFixture() {
         writeBuild("tasks.named<Exec>(\"uiLint\") { args(\"--\", \"extra\") }")
         val print = "node -p \\\"[process.env.HTTPS_PROXY, process.env.NO_PROXY, process.argv[1]].join(' ')\\\""
         write("ui/package.json", read("ui/package.json").replace("checks lint", print))
-        val proxy = listOf("proxyHost=proxy.example", "proxyPort=3128", "proxyUser=user", "proxyPassword=p@ss").map { "-Dhttps.$it" }
+        val proxy = listOf("proxyHost=proxy.example", "proxyPort=3128", "proxyUser=user", "proxyPassword=p@ss ").map { "-Dhttps.$it" }
         val inherited = System.getenv().keys.filter { it.contains("proxy", ignoreCase = true) }.toSet()
         mapOf(
-            mapOf("GOPROXY" to "direct") to "http://user:p%40ss@proxy.example:3128 localhost,.example.com extra",
+            mapOf("GOPROXY" to "direct") to "http://user:p%40ss@proxy.example:3128 localhost,.example.com,127.0.0.1,[::1] extra",
             mapOf("NO_PROXY" to "internal.example") to "http://user:p%40ss@proxy.example:3128 internal.example extra",
             mapOf("HTTPS_PROXY" to "http://own.example") to "http://own.example  extra",
         ).forEach { (environment, expected) ->
             val output = ConsumerBuild(projectDir, injectPlugins = true, environment = environment, unsetVariables = inherited)
-                .succeedsOnce("uiLint", "--rerun", "-Dhttp.nonProxyHosts=localhost|*.example.com", *proxy.toTypedArray()).output
+                .succeedsOnce("uiLint", "--rerun", "-Dhttp.nonProxyHosts=localhost|*.Example.com", *proxy.toTypedArray()).output
             assertTrue(output.contains(expected), output)
         }
     }
 
     @Test
-    fun usesDefaultProxyPortsLikeGradle() {
-        val print = "node -p \\\"[process.env.HTTP_PROXY, process.env.HTTPS_PROXY].join(' ')\\\""
+    fun followsGradleProxyRules() {
+        val print = "node -p \\\"[process.env.HTTP_PROXY ?? 'direct', process.env.HTTPS_PROXY ?? 'direct'].join(' ')\\\""
         write("ui/package.json", read("ui/package.json").replace("checks lint", print))
         val inherited = System.getenv().keys.filter { it.contains("proxy", ignoreCase = true) }.toSet()
-        val hosts = arrayOf("-Dhttp.proxyHost=plain.example", "-Dhttps.proxyHost=secure.example")
-        listOf(emptyArray(), arrayOf("-Dhttp.proxyPort=", "-Dhttps.proxyPort=none")).forEach { ports ->
+        listOf(
+            listOf("http.proxyHost=plain.example", "https.proxyHost=secure.example")
+                to "http://plain.example:80 http://secure.example:443",
+            listOf("http.proxyHost=plain.example", "http.proxyPort=", "https.proxyHost=secure.example", "https.proxyPort=none")
+                to "http://plain.example:80 http://secure.example:443",
+            listOf("http.proxyHost=2001:db8::1", "https.proxyHost=secure.example", "https.proxyPort=0")
+                to "http://[2001:db8::1]:80 http://secure.example:443",
+            listOf("http.proxyHost=plain.example", "https.proxyHost=secure.example", "http.nonProxyHosts=*") to "direct direct",
+        ).forEach { (properties, expected) ->
             val output = ConsumerBuild(projectDir, injectPlugins = true, unsetVariables = inherited)
-                .succeedsOnce("uiLint", "--rerun", *hosts, *ports).output
-            assertTrue(output.contains("http://plain.example:80 http://secure.example:443\n"), output)
+                .succeedsOnce("uiLint", "--rerun", *properties.map { "-D$it" }.toTypedArray()).output
+            assertTrue(output.contains("\n$expected\n"), "$properties\n$output")
         }
     }
 
