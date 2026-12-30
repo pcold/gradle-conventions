@@ -24,7 +24,7 @@ private val startupTimeout = Duration.ofSeconds(60)
 fun main(args: Array<String>) {
     val (migrations, output, schema, flywaySchema, packageName) = args
     val image = args[5]
-    val portRange = args.getOrNull(6)
+    val portRange = System.getenv("CONVENTIONS_POSTGRES_PORT_RANGE")
     withPostgres(image, portRange) { postgres ->
         migrate(postgres, migrations, flywaySchema)
         File(output).deleteRecursively()

@@ -34,15 +34,19 @@ class JooqPluginTest {
 
         val plugins = ProducerCheckout(tempDir).pinned(tempDir.resolve("nested"))
         val second = writeCheckout("nested/second", "includeBuild(\"$plugins\")")
+        writeModule(second, "$required\npostgresPortRange = \"20000-29999\"")
         val cached = ConsumerBuild(second).succeeds("compileKotlin", "--build-cache")
         assertEquals(TaskOutcome.FROM_CACHE, cached.task(GENERATE)!!.outcome, cached.output)
 
         writeCheckout("nested/second")
         val options = "packageName = \"sample.other\"\nflywaySchema = \"history\"\npostgresPortRange = \"20000-29999\""
         writeModule(second, "$required\n$options")
+        write(second, "database/db/migration/V2__audit.sql", "create table audit (id int primary key);")
         val changed = build(second, "generateJooq")
         assertEquals(TaskOutcome.SUCCESS, changed.task(GENERATE)!!.outcome, changed.output)
-        assertTrue(second.resolve("database/build/generated/jooq/sample/other/tables/Widget.kt").exists())
+        val tables = second.resolve("database/build/generated/jooq/sample/other/tables")
+        assertTrue(tables.resolve("Widget.kt").exists())
+        assertFalse(tables.resolve("Audit.kt").exists())
         assertFalse(second.resolve("database/build/generated/jooq/sample/jooq").exists())
     }
 
@@ -99,6 +103,10 @@ class JooqPluginTest {
         write(home, "Library/Containers/com.docker.docker/Data/docker.raw.sock", "")
         writeModule(checkout, required, testing.trimIndent())
         assertDescribes(checkout, "settings registry.example/ 1.44 properties []", actions = true)
+        val prefix = "testcontainersImagePrefix = \"registry.example/\""
+        val never = "testcontainersMirrorMode = conventions.TestcontainersMirrorMode.NEVER"
+        writeModule(checkout, required, testing.trimIndent().replace(prefix, never))
+        assertDescribes(checkout, "settings null 1.44 properties []", actions = true)
     }
 
     private fun assertDescribes(checkout: Path, settings: String, actions: Boolean) {

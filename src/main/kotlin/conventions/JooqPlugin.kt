@@ -74,8 +74,9 @@ class JooqPlugin : ConventionPlugin() {
         val names = listOf(settings.schemaName, settings.flywaySchema, settings.packageName, settings.postgresImage)
         task.setArgs(
             paths.map { it.asFile.relativeTo(task.project.projectDir).path } +
-                names.map { it.get() } + listOfNotNull(settings.postgresPortRange.orNull),
+                names.map { it.get() },
         )
+        settings.postgresPortRange.orNull?.let { task.environment(PORT_RANGE_VARIABLE, it) }
         task.systemProperties[DOCKER_API_PROPERTY]?.let { task.environment(DOCKER_API_PROPERTY, it) }
         task.systemProperties = task.systemProperties - DOCKER_API_PROPERTY
     }
@@ -106,5 +107,6 @@ class JooqPlugin : ConventionPlugin() {
 
     private companion object {
         const val DOCKER_API_PROPERTY = "api.version"
+        const val PORT_RANGE_VARIABLE = "CONVENTIONS_POSTGRES_PORT_RANGE"
     }
 }
