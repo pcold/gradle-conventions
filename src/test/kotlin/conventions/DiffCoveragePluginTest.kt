@@ -1,19 +1,22 @@
 package conventions
 
 import conventions.harness.ConsumerBuild
-import conventions.harness.pinned
+import conventions.harness.PinnedCheckout
+import conventions.harness.WarmTestKit
 import org.gradle.testkit.runner.BuildResult
 import org.gradle.testkit.runner.TaskOutcome
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
 import kotlin.io.path.deleteExisting
 import kotlin.io.path.writeText
 
+@ExtendWith(WarmTestKit::class)
 class DiffCoveragePluginTest {
     @TempDir
     lateinit var tempDir: Path
@@ -243,13 +246,12 @@ class DiffCoveragePluginTest {
 
     @Test
     fun runsOnlyTheSelectedReportTasks() {
-        val checkout = ProducerCheckout(tempDir).pinned(tempDir)
-        write("gradle.properties", "conventions.version=0.1.0\ndaemonHeapFloor=1g\norg.gradle.jvmargs=-Xmx1g\n")
+        write("gradle.properties", "conventions.version=0.1.0\ndaemonHeapFloor=640m\norg.gradle.jvmargs=-Xmx640m\n")
         write(
             "settings.gradle.kts",
             """
             pluginManagement {
-                includeBuild("$checkout")
+                includeBuild("${PinnedCheckout.path}")
                 repositories { gradlePluginPortal() }
             }
             plugins {
@@ -286,14 +288,14 @@ class DiffCoveragePluginTest {
             "src/test/kotlin/TotalTest.kt",
             "package sample.app\nclass TotalTest : io.kotest.core.spec.style.FunSpec({\n    test(\"total\") { Total().one() }\n})\n",
         )
-        val passed = consumer(TASK_RUNS, toleratedDeprecations = CoveragePluginTest.KOVER_DEPRECATIONS).succeeds("diffCoverage")
+        val passed = consumer(TASK_RUNS, toleratedDeprecations = CoverageFixture.KOVER_DEPRECATIONS).succeeds("diffCoverage")
         assertTrue(passed.output.contains("2/2 changed lines covered"), passed.output)
         listOf(":koverXmlReport", ":frontendTest").forEach { assertEquals(TaskOutcome.SUCCESS, passed.task(it)!!.outcome) }
         listOf(":check", ":checkDaemonHeap", ":koverVerify").forEach { assertEquals(null, passed.task(it), it) }
 
         kover("sample/app/Total.kt" to mapOf(4 to 1))
         writeKotlinBuild("kotlinReport = file(\"coverage/kover.xml\")")
-        val selected = consumer(TASK_RUNS, toleratedDeprecations = CoveragePluginTest.CONFIGURATION_DEPRECATION).succeeds("diffCoverage")
+        val selected = consumer(TASK_RUNS, toleratedDeprecations = CoverageFixture.CONFIGURATION_DEPRECATION).succeeds("diffCoverage")
         listOf(":koverXmlReport", ":test", ":frontendTest").forEach { assertEquals(null, selected.task(it), it) }
     }
 
