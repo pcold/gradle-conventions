@@ -38,8 +38,9 @@ conventions:
     resultType: 'conventions.result.Result'
     resultTypes: []
   SilentQueryParam:
-    active: false
-    queryParserFunction: ''
+    active: true
+    excludes: ['**/conventions/ktor/QueryParams.kt']
+    queryParserFunction: 'conventions.ktor.optionalQueryParam'
     queryParserFunctions: []
   ThrowingCast:
     active: true
