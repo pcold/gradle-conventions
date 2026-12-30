@@ -41,7 +41,7 @@ internal class NpmProjectTasks(private val project: Project) {
                 configure(this, npmProject, node)
                 script.set(scriptName)
                 sources.from(sources(npmProject))
-                trackedFiles.from(npmProject.directory.file(".gitignore"), project.rootDir.resolve(".editorconfig"))
+                trackedFiles.from(npmProject.directory.file(".gitignore"), project.file(".editorconfig"), project.rootDir.resolve(".editorconfig"))
                 successStamp.set(project.layout.buildDirectory.file("npm-checks/$taskName/passed"))
             }
             project.tasks.named("check") { dependsOn(check) }

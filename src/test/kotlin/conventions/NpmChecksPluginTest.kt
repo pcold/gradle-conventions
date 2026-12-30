@@ -48,15 +48,6 @@ class NpmChecksPluginTest : FrontendFixture() {
     }
 
     @Test
-    fun downloadsEveryNodeWhenOnlySettingsMayDeclareRepositories() {
-        declareSettingsRepositories()
-        val floor = catalogVersion("node-v22-floor")
-        writeNpmChecks(tools = "nodeVersion = \"$floor\"")
-        val result = build("docsInstall", "toolsInstall")
-        listOf("nodeSetup", "npmChecksNodeSetup$floor").forEach { result.assertOutcome(it, TaskOutcome.SUCCESS) }
-    }
-
-    @Test
     fun passesTheGradleProxyToNpm() {
         writeNpmProject("docs", "\"lint\": \"node -p process.env.HTTPS_PROXY\", \"format:check\": \"checks format\"")
         val inherited = System.getenv().keys.filter { it.contains("proxy", ignoreCase = true) }.toSet()
@@ -66,11 +57,12 @@ class NpmChecksPluginTest : FrontendFixture() {
     }
 
     @Test
-    fun runsWithoutAFrontEndAndKeepsNodeVersionsApart() {
+    fun downloadsEveryNodeFromSettingsRepositoriesAndKeepsVersionsApart() {
+        declareSettingsRepositories()
         val floor = catalogVersion("node-v22-floor")
         writeNpmChecks(tools = "nodeVersion = \"$floor\"")
         val first = build("check")
-        tasks.forEach { first.assertOutcome(it, TaskOutcome.SUCCESS) }
+        (tasks + listOf("nodeSetup", "npmChecksNodeSetup$floor")).forEach { first.assertOutcome(it, TaskOutcome.SUCCESS) }
         assertTrue(first.output.contains("test on v$floor"), first.output)
         listOf("lint", "format").forEach { assertTrue(first.output.contains("$it on v${catalogVersion("node-runtime")}"), first.output) }
         val second = consumer.reusesCache("check")
@@ -78,12 +70,14 @@ class NpmChecksPluginTest : FrontendFixture() {
     }
 
     @Test
-    fun suppliesNpmToScriptsOfASeparateNode() {
+    fun sharesASeparateNodeAndSuppliesItsNpmToScripts() {
         val floor = catalogVersion("node-v22-floor")
-        writeNpmProject("docs", "\"lint\": \"command -v npm && npm --version\"")
-        writeNpmChecks(docs = "nodeVersion = \"$floor\"")
-        val output = build("docsLint").output
-        assertTrue(output.contains(Regex("""npm-checks/node-$floor/node-v$floor-\S+/bin/npm\n\d+\.""")), output)
+        writeNpmProject("docs", "\"lint\": \"command -v npm && npm --version\", \"format:check\": \"checks format\"")
+        writeNpmChecks(docs = "nodeVersion = \"$floor\"", tools = "nodeVersion = \"$floor\"")
+        val result = build("check")
+        (tasks + "npmChecksNodeSetup$floor").forEach { result.assertOutcome(it, TaskOutcome.SUCCESS) }
+        assertTrue(result.output.contains(Regex("""npm-checks/node-$floor/node-v$floor-\S+/bin/npm\n\d+\.""")), result.output)
+        listOf("format", "test").forEach { assertTrue(result.output.contains("$it on v$floor"), result.output) }
     }
 
     @Test
@@ -103,33 +97,27 @@ class NpmChecksPluginTest : FrontendFixture() {
     }
 
     @Test
-    fun tracksLockfilesAndMatchingSourcesOnly() {
-        writeNpmChecks(docs = "sourcePatterns = listOf(\"src/**\")\nexcludePatterns = listOf(\"src/generated/**\")")
+    fun tracksOnlyFilesThatAffectTheChecksOfAModule() {
+        write("settings.gradle.kts", read("settings.gradle.kts") + "\ninclude(\"site\")\n")
+        write("build.gradle.kts", "")
+        val patterns = "sourcePatterns = listOf(\"src/**\")\nexcludePatterns = listOf(\"src/generated/**\")"
+        writeNpmChecks(docs = "$patterns\ninstallInputs.from(\"patches\")", module = "site/")
+        write("site/patches/checks.patch", "first\n")
         build("check")
         listOf("docs/notes.txt", "docs/src/generated/a.js", "docs/node_modules/a.js", "packages/tools/node_modules/a.js").forEach { write(it, "\n") }
         val ignored = build("check")
-        tasks.forEach { ignored.assertOutcome(it, TaskOutcome.UP_TO_DATE) }
+        tasks.forEach { ignored.assertOutcome("site:$it", TaskOutcome.UP_TO_DATE) }
 
-        listOf("docs/.gitignore", ".editorconfig").forEach {
-            write(it, "\n")
-            build("docsLint").assertOutcome("docsLint", TaskOutcome.SUCCESS)
+        listOf("docs/package-lock.json", "site/patches/checks.patch").forEach { path ->
+            write(path, read(path) + "\n")
+            val changed = build("check")
+            listOf("docsInstall", "docsLint", "docsFormatCheck").forEach { changed.assertOutcome("site:$it", TaskOutcome.SUCCESS) }
+            listOf("toolsInstall", "toolsTest").forEach { changed.assertOutcome("site:$it", TaskOutcome.UP_TO_DATE) }
         }
-        val lockfile = read("docs/package-lock.json")
-        write("docs/package-lock.json", lockfile + "\n")
-        val locked = build("check")
-        listOf("docsInstall", "docsLint").forEach { locked.assertOutcome(it, TaskOutcome.SUCCESS) }
-        locked.assertOutcome("toolsInstall", TaskOutcome.UP_TO_DATE)
-    }
-
-    @Test
-    fun rerunsScriptsWhenAnInstallInputChanges() {
-        writeNpmChecks(docs = "sourcePatterns = listOf(\"src/**\")\ninstallInputs.from(\"patches\")")
-        write("patches/checks.patch", "first\n")
-        build("check")
-        write("patches/checks.patch", "second\n")
-        val patched = build("check")
-        listOf("docsInstall", "docsLint", "docsFormatCheck").forEach { patched.assertOutcome(it, TaskOutcome.SUCCESS) }
-        listOf("toolsInstall", "toolsTest").forEach { patched.assertOutcome(it, TaskOutcome.UP_TO_DATE) }
+        listOf("docs/.gitignore", ".editorconfig", "site/.editorconfig").forEach {
+            write(it, "\n")
+            build("docsLint").assertOutcome("site:docsLint", TaskOutcome.SUCCESS)
+        }
     }
 
     @Test
@@ -142,15 +130,11 @@ class NpmChecksPluginTest : FrontendFixture() {
     }
 
     @Test
-    fun passesInstallArguments() {
+    fun passesInstallArgumentsAndRequiresACurrentLockfile() {
         writeNpmProject("docs", "\"lint\": \"checks lint\", \"format:check\": \"checks format\", \"postinstall\": \"exit 1\"")
         assertFailure("Execution failed for task ':docsInstall'")
         writeNpmChecks(docs = "installArgs = listOf(\"--ignore-scripts\")")
         build("docsInstall").assertOutcome("docsInstall", TaskOutcome.SUCCESS)
-    }
-
-    @Test
-    fun failsWhenALockfileIsMissingOrOutdated() {
         write("docs/package-lock.json", "{ \"name\": \"fixture\", \"lockfileVersion\": 3, \"packages\": { \"\": { \"name\": \"fixture\" } } }\n")
         assertFailure("Execution failed for task ':docsInstall'")
         projectDir.resolve("docs/package-lock.json").deleteExisting()
@@ -216,17 +200,17 @@ class NpmChecksPluginTest : FrontendFixture() {
         assertFailure("Apply the com.github.node-gradle.node plugin next to conventions.npm-checks")
     }
 
-    private fun writeNpmChecks(docs: String = "", tools: String = "", plugins: String = "") = write(
-        "build.gradle.kts",
+    private fun writeNpmChecks(docs: String = "", tools: String = "", plugins: String = "", module: String = "") = write(
+        "${module}build.gradle.kts",
         buildScript(
             """
             register("docs") {
-                directory = file("docs")
+                directory = rootProject.file("docs")
                 scripts = listOf("lint", "format:check")
                 $docs
             }
             register("tools") {
-                directory = file("packages/tools")
+                directory = rootProject.file("packages/tools")
                 scripts = listOf("test")
                 $tools
             }
