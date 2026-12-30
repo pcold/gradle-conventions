@@ -1,0 +1,163 @@
+package conventions
+
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Test
+
+class KotlinLintFrameworkRulesTest : KotlinLintFixture() {
+    @Test
+    fun enforcesFrameworkRulesWithFixtureTypes() {
+        writeFrameworkModule()
+        write("src/main/kotlin/sample/Api.kt", api("get(\"/items\") { call.respondText(\"\") }", "call.respondText(\"\")", "String"))
+        write("src/main/kotlin/sample/Work.kt", work("withContext(dispatcher) { transactor.run { 1 } }", "?.toIntOrNull()"))
+        build("detekt")
+
+        write("detekt.yml", frameworkRules)
+        val failed = buildAndFail("[RouteDispatcherShape]", "check")
+        val findings = Regex("""(\w+)\.kt:\d+:\d+ (.*) \[(\w+)]""").findAll(failed.output).map { it.groupValues.drop(1) }.toSet()
+        val expected = setOf(
+            listOf("Api", "`routing` holds only calls to route functions; move this into a `Route.xxxModule()` function", "RouteDispatcherShape"),
+            listOf("Api", "the body of `get` must be one call to a private `RoutingContext` function in this file", "RouteDispatcherShape"),
+            listOf("Api", "`String` is not a sealed error hierarchy; use one, so that a `when` over the error is exhaustive", "SealedResultError"),
+            listOf("Api", "kotlin.Result has no typed error; return fixture.Reply or fixture.Outcome", "SealedResultError"),
+            listOf(
+                "Work",
+                "a fixture.Transactor call inside `withContext`; drop the `withContext`, because fixture.Transactor picks its own dispatcher",
+                "TransactorInWithContext",
+            ),
+            listOf(
+                "Work",
+                "a malformed query parameter can read as an absent one here; use fixture.intParam or fixture.longParam",
+                "SilentQueryParam",
+            ),
+        )
+        assertEquals(expected, findings, failed.output)
+
+        write("src/main/kotlin/sample/Api.kt", api("itemModule()", "list()", "Refusal", ": Long = System.nanoTime()"))
+        write("src/main/kotlin/sample/Work.kt", work("transactor.run { withContext(dispatcher) { 1 } }", ""))
+        build("check")
+    }
+
+    @Test
+    fun failsWhenAnEnabledFrameworkRuleLacksItsRequiredName() {
+        writeFrameworkModule()
+        val required = mapOf(
+            "SealedResultError" to "resultType",
+            "SilentQueryParam" to "queryParserFunction",
+            "TransactorInWithContext" to "transactionType",
+        )
+        required.forEach { (rule, option) ->
+            write("detekt.yml", "conventions:\n  $rule:\n    active: true\n    ${option}s: ['fixture.Name']\n")
+            buildAndFail("$rule is active, but its required option `$option` is not set.", "check")
+        }
+    }
+
+    private fun writeFrameworkModule() {
+        writeModule(
+            """
+            dependencies {
+                implementation(conventions.ktor.server.core)
+                implementation(conventions.kotlinx.coroutines.core)
+            }
+
+            kotlinLint { detektConfig.from("detekt.yml") }
+            """,
+        )
+        write("detekt.yml", "conventions:\n  active: true\n")
+        write(
+            "src/main/kotlin/fixture/Fixture.kt",
+            """
+            package fixture
+
+            import io.ktor.server.application.ApplicationCall
+
+            class Reply<out T, out E>
+
+            class Outcome<out T, out E>
+
+            sealed interface Refusal
+
+            class Transactor {
+                suspend fun <T> run(block: suspend () -> T): T = block()
+            }
+
+            fun ApplicationCall.intParam(name: String): Int? = request.queryParameters[name]?.toInt()
+            """.trimIndent() + "\n",
+        )
+    }
+
+    private fun api(mount: String, handler: String, error: String, attempt: String = ": Result<Int> = runCatching { 1 }"): String =
+        """
+        package sample
+
+        import fixture.Outcome
+        import fixture.Refusal
+        import fixture.Reply
+        import io.ktor.server.application.Application
+        import io.ktor.server.response.respondText
+        import io.ktor.server.routing.Route
+        import io.ktor.server.routing.RoutingContext
+        import io.ktor.server.routing.get
+        import io.ktor.server.routing.post
+        import io.ktor.server.routing.routing
+
+        fun Application.api() {
+            routing {
+                $mount
+            }
+        }
+
+        fun Route.itemModule() {
+            get("/items") { $handler }
+            post("/items") { list() }
+        }
+
+        private suspend fun RoutingContext.list() {
+            call.respondText("")
+        }
+
+        fun outcome(): Outcome<Int, $error> = Outcome()
+
+        fun reply(): Reply<Int, Refusal> = Reply()
+
+        fun attempt()$attempt
+        """.trimIndent() + "\n"
+
+    private fun work(transaction: String, parse: String): String =
+        """
+        package sample
+
+        import fixture.Transactor
+        import io.ktor.server.application.ApplicationCall
+        import kotlinx.coroutines.CoroutineDispatcher
+        import kotlinx.coroutines.withContext
+
+        suspend fun work(
+            transactor: Transactor,
+            dispatcher: CoroutineDispatcher,
+        ): Int = $transaction
+
+        fun limit(call: ApplicationCall): Any? = call.request.queryParameters["limit"]$parse
+        """.trimIndent() + "\n"
+
+    private companion object {
+        val frameworkRules =
+            """
+            conventions:
+              RouteDispatcherShape:
+                active: true
+                routeFunctionSuffix: 'Module'
+              SealedResultError:
+                active: true
+                resultType: 'fixture.Reply'
+                resultTypes: ['fixture.Outcome']
+              SilentQueryParam:
+                active: true
+                excludes: ['**/Fixture.kt']
+                queryParserFunction: 'fixture.intParam'
+                queryParserFunctions: ['fixture.longParam']
+              TransactorInWithContext:
+                active: true
+                transactionType: 'fixture.Transactor'
+            """.trimIndent() + "\n"
+    }
+}

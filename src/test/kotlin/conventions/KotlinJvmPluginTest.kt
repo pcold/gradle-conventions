@@ -1,21 +1,26 @@
 package conventions
 
 import conventions.harness.ConsumerBuild
+import conventions.harness.PinnedCheckout
+import conventions.harness.TestKitHomes
+import conventions.harness.WarmTestKit
 import conventions.harness.catalogVersion
-import conventions.harness.pinned
 import org.gradle.testkit.runner.BuildResult
 import org.gradle.testkit.runner.TaskOutcome
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
 import org.junit.jupiter.api.io.TempDir
 import java.io.DataInputStream
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
+import kotlin.io.path.deleteExisting
 import kotlin.io.path.writeText
 
+@ExtendWith(WarmTestKit::class)
 class KotlinJvmPluginTest {
     @TempDir
     lateinit var tempDir: Path
@@ -26,7 +31,7 @@ class KotlinJvmPluginTest {
     fun compilesApplicationAndExplicitApiLibrary() {
         writeApplicationAndLibrary()
         val alwaysRuns = ALWAYS_RUNS + ("describe" to "It prints compiler settings and has no outputs.")
-        val result = consumer(alwaysRuns, injectPlugins = false).succeeds("check", "describe")
+        val result = pinned(alwaysRuns).succeeds("check", "describe")
 
         val app = "25 JVM_25 KOTLIN_2_3 KOTLIN_2_3 [-Xjsr305=strict, -Xconsistent-data-class-copy-visibility, -Xcontext-parameters]"
         assertTrue(result.output.contains(":app sample 1.2.3 $app"), result.output)
@@ -56,25 +61,26 @@ class KotlinJvmPluginTest {
     fun libraryRejectsImplicitVisibilityAndContextParameters() {
         writeApplicationAndLibrary()
         write("library/src/main/kotlin/Library.kt", "package sample\nclass Library\n")
-        consumer(injectPlugins = false).fails("isibility must be specified in explicit API mode", ":library:compileKotlin")
+        pinned().failsOnce("isibility must be specified in explicit API mode", ":library:compileKotlin")
 
         write("library/build.gradle.kts", "plugins { id(\"conventions.kotlin-jvm\") }\n")
         write("library/src/main/kotlin/Library.kt", "package sample\ncontext(value: String)\nfun greeting(): String = value\n")
-        consumer(injectPlugins = false).fails("The feature \"context parameters\"", ":library:compileKotlin")
+        pinned().failsOnce("The feature \"context parameters\"", ":library:compileKotlin")
     }
 
     @Test
     fun addsMavenCentralOnlyWithoutSettingsRepositories() {
         write("build.gradle.kts", kotlinModule("println(\"repositories \" + repositories.names)"))
+        fun repositories() = consumer(alwaysRuns = emptyMap()).configurationOutput("help")
         write("settings.gradle.kts", pluginRepositories)
-        assertTrue(build("help").output.contains("repositories [MavenRepo]"))
+        assertTrue(repositories().contains("repositories [MavenRepo]"))
 
         write("settings.gradle.kts", "$pluginRepositories\ndependencyResolutionManagement { repositories { mavenCentral() } }\n")
-        assertTrue(build("help").output.contains("repositories []"))
+        assertTrue(repositories().contains("repositories []"))
 
         val strict = "dependencyResolutionManagement { repositoriesMode = RepositoriesMode.FAIL_ON_PROJECT_REPOS }\n"
         write("settings.gradle.kts", "$pluginRepositories\n$strict")
-        assertTrue(build("help").output.contains("repositories []"))
+        assertTrue(repositories().contains("repositories []"))
     }
 
     @Test
@@ -120,26 +126,29 @@ class KotlinJvmPluginTest {
 
     @Test
     fun honorsUserHomeOverrides() {
-        val userHome = Path.of("build/kotlin-jvm-user-home").toAbsolutePath().createDirectories()
         writeHeapFixture("org.gradle.jvmargs=-Xmx1g\ndaemonHeapFloor=1g\n")
-        userHome.resolve("gradle.properties").writeText("org.gradle.jvmargs=-Xmx640m\n")
-        val lowered = consumer(testKitDir = userHome)
-            .fails("The running Gradle daemon has a maximum heap of 640 MiB, below the floor of 1024 MiB.", "check").output
-        assertFalse(lowered.contains("The root gradle.properties"), lowered)
+        val userProperties = TestKitHomes.current().resolve("gradle.properties")
+        try {
+            userProperties.writeText("org.gradle.jvmargs=${ConsumerBuild.DAEMON_ARGUMENTS}\n")
+            val lowered = consumer(daemonArguments = null)
+                .fails("The running Gradle daemon has a maximum heap of 640 MiB, below the floor of 1024 MiB.", "check").output
+            assertFalse(lowered.contains("The root gradle.properties"), lowered)
 
-        userHome.resolve("gradle.properties").writeText("org.gradle.jvmargs=-Xmx640m\ndaemonHeapFloor=640m\n")
-        val accepted = consumer(testKitDir = userHome).succeeds("check")
-        assertEquals(TaskOutcome.SUCCESS, accepted.task(":checkDaemonHeap")!!.outcome)
+            userProperties.writeText("org.gradle.jvmargs=${ConsumerBuild.DAEMON_ARGUMENTS}\ndaemonHeapFloor=640m\n")
+            val accepted = consumer(daemonArguments = null).succeeds("check")
+            assertEquals(TaskOutcome.SUCCESS, accepted.task(":checkDaemonHeap")!!.outcome)
+        } finally {
+            userProperties.deleteExisting()
+        }
     }
 
     private fun writeApplicationAndLibrary() {
-        val checkout = ProducerCheckout(tempDir).pinned(tempDir)
-        write("gradle.properties", "conventions.version=0.1.0\norg.gradle.jvmargs=-Xmx1g\ndaemonHeapFloor=1g\n")
+        write("gradle.properties", "conventions.version=0.1.0\norg.gradle.jvmargs=-Xmx640m\ndaemonHeapFloor=640m\n")
         write(
             "settings.gradle.kts",
             """
             pluginManagement {
-                includeBuild("$checkout")
+                includeBuild("${PinnedCheckout.path}")
                 repositories { gradlePluginPortal() }
             }
             plugins {
@@ -240,19 +249,14 @@ class KotlinJvmPluginTest {
         consumer(if ("check" in arguments) ALWAYS_RUNS else emptyMap()).succeeds(*arguments)
 
     private fun buildAndFail(message: String, vararg arguments: String): BuildResult =
-        consumer().fails(message, *arguments)
+        consumer().failsOnce(message, *arguments)
 
     private fun consumer(
         alwaysRuns: Map<String, String> = ALWAYS_RUNS,
-        testKitDir: Path? = null,
-        injectPlugins: Boolean = true,
-    ) = ConsumerBuild(
-        projectDir,
-        injectPlugins = injectPlugins,
-        alwaysRuns = alwaysRuns,
-        daemonArguments = null,
-        testKitDir = testKitDir,
-    )
+        daemonArguments: String? = ConsumerBuild.DAEMON_ARGUMENTS,
+    ) = ConsumerBuild(projectDir, injectPlugins = true, alwaysRuns = alwaysRuns, daemonArguments = daemonArguments)
+
+    private fun pinned(alwaysRuns: Map<String, String> = emptyMap()) = ConsumerBuild(projectDir, alwaysRuns = alwaysRuns)
 
     companion object {
         val ALWAYS_RUNS = mapOf(
