@@ -43,8 +43,8 @@ conventions:
     active: true
     excludes: ['**/src/test/**', '**/src/*Test/**', '**/src/testFixtures/**']
   TransactorInWithContext:
-    active: false
-    transactionType: ''
+    active: true
+    transactionType: 'dev.pmcb.jooq.Transactor'
     transactionTypes: []
   TypeEncodedName:
     active: true

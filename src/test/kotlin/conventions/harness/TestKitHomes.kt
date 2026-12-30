@@ -41,7 +41,7 @@ object TestKitHomes {
     }
 
     private fun warmUpInputs(): List<Path> =
-        listOf("build.gradle.kts", "settings.gradle.kts", "gradle", "src/main").map(PinnedCheckout.producer::resolve) +
+        listOf("build.gradle.kts", "settings.gradle.kts", "gradle", "src/main", "jooq-transactor").map(PinnedCheckout.producer::resolve) +
             RunnerUses.compiledClassDirs().flatMap { listOf(it.resolve("conventions/harness"), it.resolve("conventions/matrix")) }
                 .filter { it.isDirectory() }
 

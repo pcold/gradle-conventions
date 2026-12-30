@@ -71,6 +71,7 @@ class JooqPlugin : ConventionPlugin() {
             .forEach { it.finalizeValueOnRead() }
         GeneratedPackages.of(project).add(settings.packageName)
         val generate = registerGenerator(project, settings)
+        project.dependencies.add("api", "dev.pmcb:jooq-transactor:${SharedCatalog.pluginVersion}")
         project.afterEvaluate {
             val missing = required.filterValues { !it.isPresent }.keys
             if (missing.isNotEmpty()) {

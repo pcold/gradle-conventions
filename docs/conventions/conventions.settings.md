@@ -1,1 +1,1 @@
-The settings plugin imports the shared version catalog as `conventions`. To use another name, set `conventions.catalog` in `gradle.properties`.
+The settings plugin imports the shared version catalog as `conventions`. To use another name, set `conventions.catalog` in `gradle.properties`. It also declares the repository of the `dev.pmcb` libraries in the plugin checkout, in the settings file or in each project, wherever Gradle reads your own repositories from.

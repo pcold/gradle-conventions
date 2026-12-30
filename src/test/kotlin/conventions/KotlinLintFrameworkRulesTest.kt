@@ -43,7 +43,6 @@ class KotlinLintFrameworkRulesTest : KotlinLintFixture() {
         val required = mapOf(
             "SealedResultError" to "resultType",
             "SilentQueryParam" to "queryParserFunction",
-            "TransactorInWithContext" to "transactionType",
         )
         required.forEach { (rule, option) ->
             write("detekt.yml", "conventions:\n  $rule:\n    active: true\n    ${option}s: ['fixture.Name']\n")
