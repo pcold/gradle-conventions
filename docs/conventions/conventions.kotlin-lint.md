@@ -67,6 +67,7 @@ The shared detekt configuration also turns on these rules in the `conventions` r
 | `PositionalBoolean` | a Boolean argument without its name, unless the parameter is a `vararg`, is declared with a generic type, has no stable name or belongs to `require` or `check` | |
 | `RouteDispatcherShape` | except in test sources: in `routing { }`, anything but a call to a route function, directly or inside `route(...) { }` or an `if` without `else`; in a `Route.xxxRoutes()` or `Routing.xxxRoutes()` function, a verb such as `get`, called without a receiver or on `this`, whose lambda is not one call to a private `RoutingContext` function in the same file | `routeFunctionSuffix`: `"Routes"` |
 | `SealedResultError` | except in test sources: a result type whose last type argument, the error, is a class that is neither sealed nor a final subtype of a sealed type; a function that returns `kotlin.Result` | `resultType`: `conventions.result.Result`, which [`conventions.kotlin-jvm`](conventions.kotlin-jvm.md#result) adds; `resultTypes`: more result types |
+| `SilentQueryParam` | a call chained with `?.` on `queryParameters[...]` | `queryParserFunction`: the function that the message recommends, by default `conventions.ktor.optionalQueryParam`, which [`conventions.ktor`](conventions.ktor.md) adds; `queryParserFunctions`: more functions to recommend |
 | `ThrowingCast` | `as` instead of `as?`, except in test sources | |
 | `TypeEncodedName` | a property, parameter or variable whose name starts with `m_`, or has another word next to one that names its type: `lst` or `str` at the start, or `list`, `map`, `set`, `array`, `str`, `string` or `opt` (nullable or `Optional`) at the end | `additionalPrefixes`, `additionalSuffixes`: more words, as `date=java.time.LocalDate` for values of that type or as `tmp` for any value; a type alias stands for the class it expands to, and a type that the module cannot resolve matches nothing |
 | `VarInProduction` | `var`, except in test sources | |
@@ -87,22 +88,20 @@ conventions:
 
 To read the default money words in tests, add `testRuntimeOnly(kotlinLint.moneyTokenResources)` to `dependencies` and load `/conventions/money-tokens.txt` from the classpath.
 
-These further rules of the `conventions` rule set are off until a `detektConfig` file turns them on:
+This further rule of the `conventions` rule set is off until a `detektConfig` file turns it on:
 
 | Rule | Reports | Options |
 | --- | --- | --- |
-| `SilentQueryParam` | a call chained with `?.` on `queryParameters[...]` | `queryParserFunction`, `queryParserFunctions`: the functions that the message recommends |
 | `TransactorInWithContext` | a call to a member of the transaction type, declared or inherited, in the lambda of `kotlinx.coroutines.withContext`, unless its context is a single element that is not a dispatcher, such as `NonCancellable` | `transactionType`, `transactionTypes` |
 
-Both need the option with the singular name, and detekt fails without it. The plural option of these rules and of `SealedResultError` adds more names, for example from other modules. Every name must be fully qualified. A type must be a class or an interface, because a type alias matches nothing, and neither does a type that a module cannot resolve. `TransactorInWithContext` ignores a smart cast to the transaction type when the original type already has the method. It also accepts a `withContext` in the body of the transaction type or of a subtype, because that is where the type picks its dispatcher. Exclude the file that defines a query parser yourself:
+It needs the option `transactionType`, and detekt fails without it. The plural option of this rule, of `SealedResultError` and of `SilentQueryParam` adds more names, for example from other modules. Every name must be fully qualified. A type must be a class or an interface, because a type alias matches nothing, and neither does a type that a module cannot resolve. `TransactorInWithContext` ignores a smart cast to the transaction type when the original type already has the method. It also accepts a `withContext` in the body of the transaction type or of a subtype, because that is where the type picks its dispatcher. `SilentQueryParam` skips the file `conventions/ktor/QueryParams.kt`, which defines the shared parser. If you write your own parser, exclude its file too:
 
 ```yaml
 conventions:
   SealedResultError:
     resultTypes: ['sample.jobs.JobResult']
   SilentQueryParam:
-    active: true
-    excludes: ['**/QueryParams.kt']
+    excludes: ['**/sample/http/QueryParams.kt']
     queryParserFunction: 'sample.http.optionalQueryParam'
   TransactorInWithContext:
     active: true
