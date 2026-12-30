@@ -57,6 +57,16 @@ class TypeEncodedNameTest {
     }
 
     @Test
+    fun readsVarargParametersAsArrays() {
+        listOf("fun sample(vararg idArray: Int) = Unit", "class Sample(vararg val idArray: String)").forEach {
+            assertEquals(listOf("`idArray` spells its type; name it for what it holds"), messages(it), it)
+        }
+        listOf("fun sample(vararg ids: Int) = Unit", "fun sample(vararg nameStr: String) = Unit").forEach {
+            assertEquals(emptyList<String>(), messages(it), it)
+        }
+    }
+
+    @Test
     fun readsEveryPartOfAnIntersectionType() {
         val code =
             """
