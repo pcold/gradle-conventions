@@ -65,6 +65,9 @@ class ConsumerBuild(
         return first
     }
 
+    fun failsOnce(message: String, vararg arguments: String): BuildResult =
+        runner(arguments).buildAndFail().also { requireOnlyExpectedFailure(it, message) }
+
     fun failsWithAndWithoutCache(message: String, vararg arguments: String) {
         fails(message, *arguments)
         val result = runner(arrayOf(*arguments, "--no-configuration-cache"), strictArguments - "--configuration-cache")

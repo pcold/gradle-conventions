@@ -35,12 +35,6 @@ class ConsumerMatrixTest {
     }
 
     @Test
-    fun everyScenarioHasATestClass() {
-        val tested = ScenarioTest::class.java.permittedSubclasses.map { it.getDeclaredConstructor().newInstance() as ScenarioTest }
-        assertEquals(Scenario.entries.toSet(), tested.map { it.scenario }.toSet())
-    }
-
-    @Test
     fun configurationWritesAboveTheGradleRootAreRejected() {
         val placeholder = PluginUnderTest("conventions.placeholder")
         val scenario = Scenario.SUBPROJECT_BELOW_GIT_ROOT

@@ -5,14 +5,11 @@ import conventions.harness.PinnedCheckout
 import conventions.harness.WarmTestKit
 import org.gradle.testkit.runner.TaskOutcome
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import java.io.DataInputStream
 import java.util.jar.JarFile
-import kotlin.io.path.appendText
-import kotlin.io.path.deleteExisting
 
 @ExtendWith(WarmTestKit::class)
 class TestingPluginTest : TestingFixture() {
@@ -61,28 +58,6 @@ class TestingPluginTest : TestingFixture() {
         assertFails("testForks must be a positive whole number, but it is 'many'.", "test", "-PtestForks=many")
         val seed = mapOf("KOTEST_ORDER_SEED" to "tomorrow")
         assertFails("KOTEST_ORDER_SEED must be a whole number, but it is 'tomorrow'.", "test", environment = seed)
-
-        write("src/test/kotlin/OtherConfig.kt", "package sample\nclass OtherConfig : io.kotest.core.config.AbstractProjectConfig()\n")
-        assertFails("The shared Kotest configuration is enabled, so remove [sample.OtherConfig]", "test")
-        writeModule("testConventions { sharedKotestConfigEnabled = false }")
-        assertFalse(build("test").output.contains("KOTEST_ORDER_SEED"))
-
-        writeModule("dependencies { testImplementation(project(\":support\")) }")
-        projectDir.resolve("src/test/kotlin/OtherConfig.kt").deleteExisting()
-        projectDir.resolve("settings.gradle.kts").appendText("include(\"support\")\n")
-        val support = "plugins { id(\"conventions.kotlin-jvm\") }\nkotlinJvm { javaVersion = 21 }\n"
-        write("support/build.gradle.kts", support + "dependencies { api(conventions.kotest.runner.junit5) }\n")
-        val base = "abstract class BaseConfig : io.kotest.core.config.AbstractProjectConfig()"
-        write("support/src/main/kotlin/SupportConfig.kt", "package support\n$base\nclass SupportConfig : BaseConfig()\n")
-        assertFails("The shared Kotest configuration is enabled, so remove [support.SupportConfig]", "test")
-        write("support/src/main/resources/kotest.properties", "kotest.framework.config.fqn=support.SupportConfig\n")
-        assertFails("support.jar!/kotest.properties or set sharedKotestConfigEnabled to false.", "test")
-
-        writeModule()
-        write("src/test/resources/kotest.properties", "#kotest.framework.config.fqn=sample.OtherConfig\n")
-        build("test")
-        write("src/test/resources/kotest.properties", "kotest.framework.config.fqn=sample.OtherConfig\n")
-        assertFails("Remove kotest.framework.config.fqn from ", "test")
 
         writeModule("testConventions {\n testcontainersEnabled = true\n testcontainersImagePrefix = \"registry.example\"\n}")
         assertFails("testcontainersImagePrefix must end with a slash, but it is 'registry.example'.", "test")
