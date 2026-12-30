@@ -73,7 +73,7 @@ internal class VersionLiterals(
             else -> emptyList()
         }
         val scopes = if (assigned) setOf("dependencies") else setOf("dependencies", "versionCatalogs", "plugins{")
-        val isMap = assigned && scope.none { it in otherCalls } && (before + following).map { it.text }.containsAll(listOf("group", "name"))
+        val isMap = assigned && scope.none(otherCalls::matches) && (before + following).map { it.text }.containsAll(listOf("group", "name"))
         return arguments.lastOrNull()?.takeIf {
             when (name.text) {
                 in setters -> true
@@ -87,10 +87,10 @@ internal class VersionLiterals(
 
     private fun positionalVersion(callee: String, call: Node): List<Node>? {
         val arguments = arguments(call.children)
-        val version = arguments.getOrNull(if (callee == "kotlin(") 1 else 2) ?: return null
+        val version = arguments.getOrNull(if (pairs.matches(callee)) 1 else 2) ?: return null
         val coordinate = arguments.take(3).joinToString(":") { if (it[0].kind == Kind.STRING) it[0].text else "$" }
-        val matches = positional.matches(coordinate) && callee !in otherCalls && !callee.endsWith("Of(", ignoreCase = true)
-        return version.takeIf { !it.getOrNull(1).isSymbol("=:") && (callee == "kotlin(" || matches) }
+        val matches = positional.matches(coordinate) && !otherCalls.matches(callee) && !callee.endsWith("Of(", ignoreCase = true)
+        return version.takeIf { !it.getOrNull(1).isSymbol("=:") && (pairs.matches(callee) || matches) }
     }
 
     private fun inspectCoordinate(string: Node, following: List<Node>, scope: Set<String>) {
@@ -104,13 +104,13 @@ internal class VersionLiterals(
         val module = segments[0].singleOrNull()?.takeIf { it.kind == Kind.BLOCK }
         val hasVersion = module?.children?.lastOrNull().isWord("module") || segments.last().firstOrNull()?.text.orEmpty().any { it.isDigit() }
         if (segments.size == 2 && module != null && hasVersion) segments = listOf(segments[0]) + segments
-        if (segments.size < 3 || scope.any { it in otherCalls }) return
+        if (segments.size < 3 || scope.any(otherCalls::matches)) return
         val version = segments[2].takeWhile { it.text != "@" }
         val (group, name, text) = listOf(segments[0], segments[1], version).map { segment -> segment.joinToString("") { it.text } }
         val pattern = if (scope.any(dependencyScopes::contains)) declared else likely
         val fields = listOf(segments[0], segments[1], version).map { it.singleOrNull()?.children.orEmpty().words() }
-        val owner = fields[0].dropLast(1).filterNot { it == "ext" || it == "extra" }
-        val isRendered = owner.isNotEmpty() && fields == listOf("group", "name", "version").map { owner + it }
+        val owner = fields[0].dropLast(1).takeIf { path -> path.none { it == "ext" || it == "extra" || it in assignments || it.take(1).any(Char::isUpperCase) } }.orEmpty()
+        val isRendered = owner.isNotEmpty() && dependencyScopes.none { "$it{" in scope } && fields == listOf("group", "name", "version").map { owner + it }
         if (pattern.matches("$group:$name:$text") && !isRendered && !isAllowed(listOf(Node(Kind.STRING, text, string.range, version)), scope, shared.matches(group))) {
             found += string.range.first..(operands.lastOrNull()?.last() ?: string).range.last
         }
@@ -175,7 +175,8 @@ internal class VersionLiterals(
     private companion object {
         val setters = setOf("useVersion", "useJUnit", "useJUnitJupiter", "useKotlinTest", "useSpock", "useTestNG")
         val shared = Regex("""(gradle-)?conventions|conventions\..*""")
-        val otherCalls = setOf("project(", "files(", "file(", "uri(", "because(", "requireCapability(", "println(", "lifecycle(", "info(", "expand(")
+        val otherCalls = Regex("""(project|files?|uri|because|println|lifecycle|info|expand|belongsTo|\w*[cC]apabilit(y|ies))\(""")
+        val pairs = Regex("""(kotlin|npm|\w+Npm)\(""")
         val dependencyScopes = setOf("dependencies", "versionCatalogs", "resolutionStrategy", "dependencyManagement")
         val owners = setOf("project", "rootProject", "settings")
         val catalogTypes = setOf("versionCatalogs", "VersionCatalogsExtension", "requested")

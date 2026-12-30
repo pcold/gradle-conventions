@@ -748,3 +748,56 @@ dependencies {
 "com.example:lib:$suffixed"
 "com.example:lib:$trimmed"
 "com.example:lib:$fallback"
+=== kotlin objects that hold a coordinate
+object Lib { val group = "com.example"; val name = "lib"; val version = "1.0" }
+val tool = Module("com.example", "tool", "1.0")
+dependencies {
+    implementation("${Lib.group}:${Lib.name}:${Lib.version}")
+    constraints { implementation("${tool.group}:${tool.name}:${tool.version}") }
+    modules.forEach { implementation("${it.group}:${it.name}:${it.version}") }
+}
+dependencies.add("implementation", "${Lib.group}:${Lib.name}:${Lib.version}")
+subprojects { dependencies.add("implementation", "${tool.group}:${tool.name}:${tool.version}") }
+configurations.all { resolutionStrategy { force("${tool.group}:${tool.name}:${tool.version}") } }
+configurations.all { resolutionStrategy.eachDependency { useTarget("${Lib.group}:${Lib.name}:${Lib.version}") } }
+val listed = configurations.compileClasspath.get().dependencies.map { "${it.group}:${it.name}:${it.version}" }
+val named = configurations.compileClasspath.get().dependencies.map { module -> "${module.group}:${module.name}:${module.version}" }
+---
+"${Lib.group}:${Lib.name}:${Lib.version}"
+"${tool.group}:${tool.name}:${tool.version}"
+"${it.group}:${it.name}:${it.version}"
+"${Lib.group}:${Lib.name}:${Lib.version}"
+"${tool.group}:${tool.name}:${tool.version}"
+"${tool.group}:${tool.name}:${tool.version}"
+"${Lib.group}:${Lib.name}:${Lib.version}"
+=== kotlin capabilities and platforms
+configurations.apiElements { outgoing.capability("com.example:lib-extra:$version") }
+configurations.apiElements { outgoing { capability("com.example:lib-extra:1.0") } }
+dependencies {
+    implementation(libs.lib) { capabilities { requireCapability("com.example:lib-extra:1.0"); requireCapabilities("com.example:lib-a:1.0") } }
+    components {
+        all { belongsTo("com.example:virtual-platform:${id.version}") }
+        withModule("com.example:lib") { allVariants { withCapabilities { addCapability("com.example", "lib-api", id.version) } } }
+        withModule("com.example:lib") { allVariants { withCapabilities { removeCapability("com.example", "lib-api") } } }
+    }
+    implementation("com.example:lib:1.0") { capabilities { requireCapability("com.example:lib-extra") } }
+}
+---
+"com.example:lib:1.0"
+=== groovy capabilities and platforms
+configurations.apiElements { outgoing.capability "com.example:lib-extra:$version" }
+dependencies {
+    components { all { belongsTo "com.example:virtual-platform:${it.id.version}" } }
+    implementation('com.example:lib:1.0') { capabilities { requireCapability 'com.example:lib-extra:1.0' } }
+}
+---
+'com.example:lib:1.0'
+=== kotlin npm dependencies
+kotlin { sourceSets { jsMain.dependencies {
+    implementation(npm("sample", "1.0"))
+    implementation(devNpm("sample", sampleVersion))
+    implementation(npm("sample", libs.versions.sample.get()))
+} } }
+---
+implementation(npm("sample", "1.0"))
+implementation(devNpm("sample", sampleVersion))
