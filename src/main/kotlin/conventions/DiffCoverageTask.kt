@@ -3,17 +3,19 @@ package conventions
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.file.ConfigurableFileCollection
+import org.gradle.api.file.Directory
 import org.gradle.api.file.DirectoryProperty
-import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.file.RegularFile
+import org.gradle.api.provider.MapProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.Internal
-import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import org.gradle.api.tasks.UntrackedTask
+import java.io.File
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.invariantSeparatorsPathString
@@ -23,11 +25,12 @@ import kotlin.io.path.readText
 abstract class DiffCoverageTask : DefaultTask() {
     @get:Input abstract val baseRef: Property<String>
     @get:Input abstract val floor: Property<String>
-    @get:InputFiles @get:Optional @get:PathSensitive(PathSensitivity.RELATIVE) abstract val kotlinReport: RegularFileProperty
-    @get:InputFiles @get:Optional @get:PathSensitive(PathSensitivity.RELATIVE) abstract val lcovReport: RegularFileProperty
+    @get:Internal abstract val kotlinReports: MapProperty<String, RegularFile>
+    @get:Internal abstract val lcovReports: MapProperty<String, RegularFile>
+    @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) abstract val reportFiles: ConfigurableFileCollection
+    @get:Internal abstract val moduleDirectories: MapProperty<String, Directory>
     @get:Internal abstract val kotlinSources: ConfigurableFileCollection
     @get:Internal abstract val frontendSources: ConfigurableFileCollection
-    @get:Internal abstract val frontendDirectory: DirectoryProperty
     @get:Internal abstract val projectDirectory: DirectoryProperty
 
     @TaskAction
@@ -37,22 +40,29 @@ abstract class DiffCoverageTask : DefaultTask() {
         )
         val root = generateSequence(projectDirectory.get().asFile) { it.parentFile }.firstOrNull { it.resolve(".git").exists() }
             ?.toPath()?.toRealPath() ?: throw GradleException("diff-coverage requires a git repository.")
-        if (!kotlinReport.isPresent && !lcovReport.isPresent) {
-            throw GradleException("diff-coverage has no report. Set kotlinReport or lcovReport.")
+        if (kotlinReports.get().isEmpty() && lcovReports.get().isEmpty()) {
+            throw GradleException("diff-coverage has no report. Set kotlinReports or lcovReports.")
         }
-        val kotlin = kotlinReport.orNull?.let { CoverageReports.kover(it.asFile) }
-        val frontend = lcovReport.orNull?.let { report -> CoverageReports.lcov(report.asFile) { frontendPath(root, it) } }
+        val modules = moduleDirectories.get().mapValues { (_, directory) -> directory.asFile.toPath().toRealPath() }
+        (kotlinReports.get().keys - modules.keys).firstOrNull()?.let {
+            throw GradleException("kotlinReports names '$it', which is not the path of a module in this build.")
+        }
+        val kotlin = kotlinReports.get().mapValues { (_, report) -> CoverageReports.kover(report.asFile) }
+        val frontend = lcovReports.get().map { (directory, report) -> frontendCoverage(root, directory, report.asFile) }
         val kotlinPaths = paths(root, kotlinSources)
-        val frontendPaths = if (frontend == null) emptySet() else paths(root, frontendSources)
+        val frontendPaths = paths(root, frontendSources)
 
         val results = ChangedLines.since(root.toFile(), baseRef.get(), kotlinPaths + frontendPaths).mapValues { (path, lines) ->
             val measured = if (path in kotlinPaths) {
-                kotlin ?: throw GradleException("diff-coverage has no Kotlin report, but $path changed. Set kotlinReport.")
-                kotlin[packagePath(root.resolve(path))]
+                val module = owner(modules, root.resolve(path))
+                val report = kotlin[module] ?: throw GradleException(
+                    "diff-coverage has no Kotlin report for module '$module', but $path changed. Set kotlinReports.",
+                )
+                listOfNotNull(report[packagePath(root.resolve(path))])
             } else {
-                frontend?.get(path)
+                frontend.mapNotNull { it[path] }
             }
-            lines.mapNotNull { line -> measured?.get(line)?.let { line to it } }
+            lines.mapNotNull { line -> measured.mapNotNull { it[line] }.reduceOrNull(Boolean::or)?.let { line to it } }
         }
         report(results, minimum)
     }
@@ -78,9 +88,21 @@ abstract class DiffCoverageTask : DefaultTask() {
 
     private fun relativePath(root: Path, file: Path): String = root.relativize(file.toRealPath()).invariantSeparatorsPathString
 
-    private fun frontendPath(root: Path, source: String): String? =
-        listOf(frontendDirectory.get().asFile.toPath(), root).map { it.resolve(source) }.firstOrNull(Files::isRegularFile)
-            ?.let { relativePath(root, it) }
+    private fun owner(modules: Map<String, Path>, file: Path): String =
+        modules.filterValues(file::startsWith).maxByOrNull { it.value.nameCount }?.key
+            ?: throw GradleException("diff-coverage cannot measure $file, because no module of this build contains it.")
+
+    private fun frontendCoverage(root: Path, directory: String, report: File): LineCoverage {
+        val home = projectDirectory.get().dir(directory).asFile.canonicalFile.toPath()
+        val coverage = CoverageReports.lcov(report) { source ->
+            listOf(home, root).map { it.resolve(source) }.firstOrNull(Files::isRegularFile)
+                ?.toRealPath()?.takeIf { it.startsWith(root) }?.let { relativePath(root, it) }
+        }
+        if (coverage.keys.none { root.resolve(it).startsWith(home) }) {
+            throw GradleException("diff-coverage report $report measures no file of front-end directory '$directory' in this checkout.")
+        }
+        return coverage
+    }
 
     private fun packagePath(file: Path): String =
         (KotlinHeader.packageSegments(file.readText()) + file.fileName.toString()).joinToString("/")
