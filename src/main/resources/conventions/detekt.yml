@@ -15,14 +15,26 @@ conventions:
   ForbiddenSuppress/Waiver:
     active: true
     additionalRuleSetIds: []
+  FullyQualifiedReference:
+    active: true
+    allowedReferences: []
   ListIndexing:
     active: true
     excludes: ['**/src/test/**', '**/src/*Test/**', '**/src/testFixtures/**']
   MoneyAsBinaryFloat:
     active: true
     additionalMoneyTokens: []
+  NonLocalReturn:
+    active: true
   PositionalBoolean:
     active: true
+  ThrowingCast:
+    active: true
+    excludes: ['**/src/test/**', '**/src/*Test/**', '**/src/testFixtures/**']
+  TypeEncodedName:
+    active: true
+    additionalPrefixes: []
+    additionalSuffixes: []
   VarInProduction:
     active: true
     excludes: ['**/src/test/**', '**/src/*Test/**', '**/src/testFixtures/**']

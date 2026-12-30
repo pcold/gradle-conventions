@@ -42,8 +42,9 @@ class KotlinLintExceptionRulesTest : KotlinLintFixture() {
                 "    @Suppress(\"conventions:MoneyAsBinaryFloat\") // because a chart plots it\n    val price: Double = 1.0\n}\n",
         )
         val swallowing = "val count: Int =\n        try {\n            1\n        } catch (_: IllegalStateException) {\n            0\n        }"
+        val casting = "internal var number: Int = 0\n\n    fun cast(id: Any): Int = id as Int"
         listOf("test", "integrationTest", "testFixtures").forEach {
-            write("src/$it/kotlin/sample/Fake.kt", kotlinClass("Fake", "internal var number: Int = 0\n    $swallowing"))
+            write("src/$it/kotlin/sample/Fake.kt", kotlinClass("Fake", "$casting\n\n    $swallowing"))
         }
         val arguments = arrayOf("check", "-x", "test")
         build(*arguments)
