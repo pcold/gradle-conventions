@@ -54,6 +54,7 @@ testConventions {
 - [`conventions.claude-setup`](docs/conventions/conventions.claude-setup.md)
 - [`conventions.coverage`](docs/conventions/conventions.coverage.md)
 <!-- conventions:d -->
+- [`conventions.diff-coverage`](docs/conventions/conventions.diff-coverage.md)
 - [`conventions.diff-size`](docs/conventions/conventions.diff-size.md)
 <!-- conventions:e -->
 <!-- conventions:f -->

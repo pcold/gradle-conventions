@@ -99,7 +99,7 @@ abstract class CoverageFixture {
             "koverVerify" to "Kover never marks it up to date.",
             "check" to "It depends on koverVerify.",
         )
-        private val CONFIGURATION_DEPRECATION = mapOf(
+        val CONFIGURATION_DEPRECATION = mapOf(
             "The Configuration.setVisible(boolean) method has been deprecated. " +
                 "This is scheduled to be removed in Gradle 11." to "SCA-349",
         )
