@@ -68,10 +68,11 @@ class SharedDetektRulesTest {
         write("src/main/kotlin/sample/Relaxed.kt", relaxedInTests)
         write("src/test/kotlin/sample/NotNull.kt", "package sample\n\nclass NotNull {\n    fun size(value: String?): Int = value!!.length\n}\n")
         val expected = setOf(
-            "CanBeNonNullable", "CouldBeSequence", "DataClassShouldBeImmutable", "ElseCaseInsteadOfExhaustiveWhen",
-            "ForbiddenAnnotation/java", "ForbiddenAnnotation/throws", "GlobalCoroutineUsage", "InjectDispatcher", "LateinitUsage",
-            "LibraryCodeMustSpecifyReturnType", "LongMethod", "LongParameterList", "MultilineLambdaItParameter",
-            "SuspendFunSwallowedCancellation", "TooGenericExceptionCaught", "UnnecessaryLet", "UnsafeCallOnNullableType",
+            "CanBeNonNullable", "CouldBeSequence", "DataClassShouldBeImmutable", "ElseCaseInsteadOfExhaustiveWhen", "ForEachOnRange",
+            "ForbiddenAnnotation/java", "ForbiddenAnnotation/throws", "FunctionNaming", "GlobalCoroutineUsage", "InjectDispatcher",
+            "InstanceOfCheckForException", "LateinitUsage", "LibraryCodeMustSpecifyReturnType", "LongMethod", "LongParameterList",
+            "MultilineLambdaItParameter", "SpreadOperator", "SuspendFunSwallowedCancellation",
+            "ThrowingExceptionsWithoutMessageOrCause", "TooGenericExceptionCaught", "UnnecessaryLet", "UnsafeCallOnNullableType",
             "UseDataClass", "VarInProduction",
         )
         val output = failingDetekt()
@@ -353,7 +354,26 @@ class SharedDetektRulesTest {
             class Holder(val value: Int)
 
             class Relaxed {
+                lateinit var label: String
+
                 fun inferred() = System.nanoTime()
+
+                fun `spaced name`(values: Array<String>): List<String> = listOf(*values)
+
+                fun each() {
+                    (1..3).forEach { println(it) }
+                }
+
+                fun reject(): Int = throw IndexOutOfBoundsException()
+
+                fun attempt(action: () -> Unit) {
+                    try {
+                        action()
+                    } catch (failure: Exception) {
+                        if (failure is IllegalStateException) println(failure)
+                        throw IllegalArgumentException("failed", failure)
+                    }
+                }
 
                 fun chain(values: List<Int>): List<Int> = values.map { -it }.filter { it > 1 }.map { -it }.filter { it < 9 }
 

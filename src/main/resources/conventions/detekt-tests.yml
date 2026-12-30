@@ -16,8 +16,30 @@ complexity:
   LongParameterList:
     excludes: ['**']
 
+exceptions:
+  InstanceOfCheckForException:
+    excludes: ['**']
+  ThrowingExceptionsWithoutMessageOrCause:
+    excludes: ['**']
+  TooGenericExceptionCaught:
+    excludes: ['**']
+
+naming:
+  FunctionNaming:
+    excludes: ['**']
+
+performance:
+  SpreadOperator:
+    excludes: ['**']
+
+potential-bugs:
+  LateinitUsage:
+    excludes: ['**']
+
 standard-library:
   CouldBeSequence:
+    excludes: ['**']
+  ForEachOnRange:
     excludes: ['**']
   UnnecessaryLet:
     excludes: ['**']

@@ -70,6 +70,22 @@ coroutines:
   SuspendFunSwallowedCancellation:
     active: true
 
+exceptions:
+  InstanceOfCheckForException:
+    excludes: *tests
+  ThrowingExceptionsWithoutMessageOrCause:
+    excludes: *tests
+  TooGenericExceptionCaught:
+    excludes: *tests
+
+naming:
+  FunctionNaming:
+    excludes: *tests
+
+performance:
+  SpreadOperator:
+    excludes: *tests
+
 potential-bugs:
   ElseCaseInsteadOfExhaustiveWhen:
     active: true
@@ -77,6 +93,7 @@ potential-bugs:
     ignoreFunctionCall: [io.kotest.matchers.nulls.shouldNotBeNull]
   LateinitUsage:
     active: true
+    excludes: *tests
   UnsafeCallOnNullableType:
     excludes: []
 
@@ -85,6 +102,8 @@ standard-library:
     active: true
     excludes: *tests
     allowedOperations: 3
+  ForEachOnRange:
+    excludes: *tests
   UnnecessaryLet:
     active: true
     excludes: *tests
