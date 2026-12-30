@@ -1,7 +1,12 @@
 package conventions
 
+import conventions.rules.ApplyOnDataClass
 import conventions.rules.CaughtExceptionLogging
+import conventions.rules.ChainDepth
+import conventions.rules.ElseIfChain
+import conventions.rules.ListIndexing
 import conventions.rules.MoneyAsBinaryFloat
+import conventions.rules.PositionalBoolean
 import conventions.rules.RouteDispatcherShape
 import conventions.rules.SealedResultError
 import conventions.rules.SilentQueryParam
@@ -19,8 +24,13 @@ class SharedRuleSetProvider : RuleSetProvider {
         RuleSet(
             ruleSetId,
             listOf(
+                ::ApplyOnDataClass,
                 ::CaughtExceptionLogging,
+                ::ChainDepth,
+                ::ElseIfChain,
+                ::ListIndexing,
                 ::MoneyAsBinaryFloat,
+                ::PositionalBoolean,
                 ::RouteDispatcherShape,
                 ::SealedResultError,
                 ::SilentQueryParam,
