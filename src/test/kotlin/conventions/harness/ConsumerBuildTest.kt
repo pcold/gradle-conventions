@@ -167,6 +167,17 @@ class ConsumerBuildTest {
     )
 
     @Test
+    fun rejectsDependencyThatNoMatrixEntryDeclares() {
+        projectDir.resolve("settings.gradle.kts").writeText("rootProject.name = \"fixture\"\n")
+        projectDir.resolve("build.gradle.kts").writeText(
+            "buildscript {\n    repositories { mavenCentral() }\n    dependencies { classpath(\"org.slf4j:slf4j-api:1.7.0\") }\n}\n",
+        )
+        val error = assertThrows(Throwable::class.java) { ConsumerBuild(projectDir).succeeds("help") }
+        val message = "No cached version of org.slf4j:slf4j-api:1.7.0 available for offline mode."
+        assertTrue(error.message.orEmpty().contains(message), error.message)
+    }
+
+    @Test
     fun rejectsDeprecationThatOnlyOccursWithoutTheCache() {
         val features = "(this as org.gradle.api.internal.project.ProjectInternal).services" +
             ".get(org.gradle.api.configuration.BuildFeatures::class.java)"

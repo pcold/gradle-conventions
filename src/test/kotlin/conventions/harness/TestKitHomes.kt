@@ -1,44 +1,67 @@
 package conventions.harness
 
 import java.nio.file.Files
-import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption.COPY_ATTRIBUTES
 import java.util.concurrent.atomic.AtomicInteger
-import kotlin.io.path.copyTo
+import kotlin.io.path.appendText
 import kotlin.io.path.createDirectories
-import kotlin.io.path.createParentDirectories
-import kotlin.io.path.deleteIfExists
-import kotlin.io.path.extension
-import kotlin.io.path.isRegularFile
-import kotlin.io.path.isSymbolicLink
-import kotlin.io.path.moveTo
+import kotlin.io.path.isDirectory
+import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.name
-import kotlin.io.path.notExists
-import kotlin.io.path.relativeTo
+import kotlin.io.path.writeText
 
 object TestKitHomes {
-    private const val PARALLELISM = "junit.jupiter.execution.parallel.config.fixed.parallelism"
-    private val root = Path.of("build/testkit").toAbsolutePath()
+    private val root by lazy { runDirectory(Path.of("build/testkit").toAbsolutePath()) }
     private val next = AtomicInteger()
-    private val warmed by lazy { runCatching(::warmFirstAndCopy) }
+    private val resolveAll = """
+        tasks.register("resolveAll") {
+            val resolvable = configurations.filter { it.isCanBeResolved }.map { it.incoming.files }
+            doLast { resolvable.forEach { it.files } }
+        }
+    """.trimIndent() + "\n"
+    private val snapshot by lazy {
+        runCatching {
+            HomeSnapshot(Path.of(System.getProperty("testkit.snapshots")), warmUpInputs(), ::warm)
+                .also { it.prepare(root.resolve("warm")) }
+        }
+    }
     private val current = ThreadLocal.withInitial {
-        val home = warmed.getOrThrow().resolve("${next.getAndIncrement()}").createDirectories()
-        home.also { it.resolve("gradle.properties").deleteIfExists() }
+        val ready = snapshot.getOrThrow()
+        root.resolve("${next.getAndIncrement()}").createDirectories().also(ready::copyTo)
     }
 
     fun current(): Path = current.get()
 
-    private fun warmFirstAndCopy(): Path {
-        val first = root.resolve("0").createDirectories()
-        val project = Files.createTempDirectory("warm")
+    fun runDirectory(runs: Path): Path {
+        val own = ProcessHandle.current().pid()
+        val found = runs.createDirectories().listDirectoryEntries()
+        val others = ProcessHandle.allProcesses().map { "run-${it.pid()}" }.toList() - "run-$own"
+        found.filter { it.name !in others }.forEach { it.toFile().deleteRecursively() }
+        return runs.resolve("run-$own").createDirectories()
+    }
+
+    private fun warmUpInputs(): List<Path> =
+        listOf("build.gradle.kts", "settings.gradle.kts", "gradle", "src/main").map(PinnedCheckout.producer::resolve) +
+            RunnerUses.compiledClassDirs().flatMap { listOf(it.resolve("conventions/harness"), it.resolve("conventions/matrix")) }
+                .filter { it.isDirectory() }
+
+    private fun warm(home: Path) {
+        val directory = Files.createTempDirectory("warm")
         try {
-            Consumer(project.resolve("consumer"), commonTools(), testKitDir = { first }).build.succeeds("check")
+            Consumer(directory.resolve("consumer"), commonTools(), testKitDir = { home }, offline = false).build.succeeds("check")
+            resolveDependencyScripts(directory.resolve("scripts").createDirectories(), home)
         } finally {
-            project.toFile().deleteRecursively()
+            directory.toFile().deleteRecursively()
         }
-        (1 until Integer.getInteger(PARALLELISM)).map { root.resolve("$it") }.filter { it.notExists() }.forEach { copy(first, it) }
-        return root
+    }
+
+    private fun resolveDependencyScripts(project: Path, home: Path) {
+        Consumer.writeSettings(project)
+        MatrixEntry.all().flatMap { it.dependencyScripts }.forEachIndexed { index, script ->
+            project.resolve("settings.gradle.kts").appendText("include(\"script$index\")\n")
+            project.resolve("script$index").createDirectories().resolve("build.gradle.kts").writeText("$script\n$resolveAll")
+        }
+        ConsumerBuild(project, testKitDir = { home }, offline = false).succeedsOnce("resolveAll")
     }
 
     private fun commonTools(): PluginUnderTest {
@@ -54,15 +77,5 @@ object TestKitHomes {
             requiredPlugins = plugins.values.fold(emptyMap()) { all, plugin -> all + plugin.requiredPlugins },
             toleratedDeprecations = applied.fold(lint.toleratedDeprecations) { all, plugin -> all + plugin.toleratedDeprecations },
         )
-    }
-
-    private fun copy(from: Path, to: Path) {
-        val partial = to.resolveSibling("${to.name}.partial")
-        partial.toFile().deleteRecursively()
-        from.toFile().walk().onEnter { it.name != "daemon" && it.name != ".tmp" && !it.toPath().isSymbolicLink() }
-            .map { it.toPath() }
-            .filter { it.extension != "lock" && (it.isSymbolicLink() || it.isRegularFile()) }
-            .forEach { it.copyTo(partial.resolve(it.relativeTo(from)).createParentDirectories(), COPY_ATTRIBUTES, NOFOLLOW_LINKS) }
-        partial.moveTo(to)
     }
 }
