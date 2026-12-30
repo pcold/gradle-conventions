@@ -6,17 +6,15 @@ import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.TaskAction
+import org.gradle.api.tasks.UntrackedTask
 import java.io.File
 import java.nio.file.Files
 
+@UntrackedTask(because = "It reads and writes git configuration that Gradle does not track.")
 abstract class InstallGitHooksTask : DefaultTask() {
     @get:Internal abstract val rootDirectory: DirectoryProperty
     @get:Input abstract val projectPath: Property<String>
     @get:Input abstract val hooksDirectory: Property<String>
-
-    init {
-        outputs.upToDateWhen { false }
-    }
 
     @TaskAction
     fun install() {

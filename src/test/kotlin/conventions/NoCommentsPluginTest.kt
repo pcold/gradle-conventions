@@ -1,118 +1,45 @@
 package conventions
 
-import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.io.TempDir
-import java.nio.file.Files
-import java.nio.file.Path
-import kotlin.io.path.createDirectories
+import kotlin.io.path.exists
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
-class NoCommentsPluginTest {
-    @TempDir
-    lateinit var projectDir: Path
-
+class NoCommentsPluginTest : NoCommentsFixture() {
     @Test
     fun checkFailsWhenSourceHasCommentThenPassesWithBaseline() {
-        writeFixture("// hidden\nfun answer(): Int = 42\n")
-        projectDir.resolve("detekt-baseline.xml").writeText("<SmellBaseline/>\n")
-        val failed = runner("check", "--configuration-cache").buildAndFail()
-        assertTrue(failed.output.contains("NoComments: comment is not allowed."), failed.output)
+        val consumer = consumer()
+        val detektBaseline = consumer.projectDir.resolve("detekt-baseline.xml")
+        detektBaseline.writeText("<SmellBaseline/>\n")
+        consumer.append("// hidden")
+        consumer.build.fails("NoComments: comment is not allowed.", "check")
 
-        runner("noCommentsBaseline", "--configuration-cache").build()
-        assertTrue(projectDir.resolve("no-comments-baseline.xml").toFile().exists())
-        assertEquals("<SmellBaseline/>\n", projectDir.resolve("detekt-baseline.xml").toFile().readText())
-        val passed = runner("check", "--configuration-cache").build()
-        assertEquals(TaskOutcome.SUCCESS, passed.task(":check")!!.outcome)
+        consumer.build.succeeds("noCommentsBaseline")
+        assertTrue(consumer.projectDir.resolve("no-comments-baseline.xml").exists())
+        assertEquals("<SmellBaseline/>\n", detektBaseline.readText())
+        val passed = consumer.build.succeeds("check")
+        assertEquals(TaskOutcome.SUCCESS, passed.task(":noComments")!!.outcome)
 
-        val cleaned = runner("clean", "check", "--configuration-cache").build()
-        assertEquals(TaskOutcome.SUCCESS, cleaned.task(":check")!!.outcome)
+        val cleaned = consumer.build.succeedsFromClean("check")
+        assertEquals(TaskOutcome.SUCCESS, cleaned.task(":generateNoCommentsConfig")!!.outcome)
     }
 
-    private fun writeFixture(source: String) {
-        val producer = taggedProducer()
-        projectDir.resolve("gradle.properties").writeText("conventions.version=0.1.0\n")
-        projectDir.resolve("settings.gradle.kts").writeText(
-            """
-            pluginManagement {
-                includeBuild("$producer")
-                repositories {
-                    gradlePluginPortal()
-                    mavenCentral()
-                }
-            }
-            rootProject.name = "sample"
-            """.trimIndent() + "\n",
-        )
-        projectDir.resolve("build.gradle.kts").writeText(
-            """
-            plugins {
-                kotlin("jvm") version "2.4.21"
-                id("conventions.no-comments") version "0.1.0"
-            }
-            repositories { mavenCentral() }
-            """.trimIndent() + "\n",
-        )
-        val src = projectDir.resolve("src/main/kotlin").createDirectories()
-        src.resolve("Sample.kt").writeText(source)
+    @Test
+    fun checkUsesABaselineCreatedInTheSameBuild() {
+        val consumer = consumer()
+        consumer.append("// hidden")
+        consumer.build.succeeds("check", "noCommentsBaseline")
     }
 
-    private fun runner(vararg args: String) =
-        GradleRunner.create()
-            .withProjectDir(projectDir.toFile())
-            .withArguments(*args, "--stacktrace")
-
-    private fun taggedProducer(): Path {
-        val producer = projectDir.resolve("gradle-conventions")
-        copyProducer(Path.of(System.getProperty("user.dir")), producer)
-        git(producer, "init")
-        git(producer, "config", "user.name", "dev")
-        git(producer, "config", "user.email", "dev@example.com")
-        git(producer, "add", "-A")
-        git(producer, "commit", "-m", "producer")
-        git(producer, "tag", "0.1.0")
-        return producer
-    }
-
-    private fun copyProducer(from: Path, to: Path) {
-        Files.walk(from).use { paths ->
-            paths.forEach { path ->
-                val relative = from.relativize(path)
-                val first = relative.firstOrNull()?.toString().orEmpty()
-                if (first == ".git" || first == ".gradle" || first == ".kotlin" || first == "build") {
-                    return@forEach
-                }
-                val target = to.resolve(relative)
-                if (Files.isDirectory(path)) {
-                    target.createDirectories()
-                } else {
-                    target.parent.createDirectories()
-                    Files.copy(path, target)
-                }
-            }
-        }
-    }
-
-    private fun git(dir: Path, vararg args: String) {
-        val emptyConfig = projectDir.resolve("empty-gitconfig")
-        if (!Files.exists(emptyConfig)) {
-            Files.createFile(emptyConfig)
-        }
-        val process = ProcessBuilder(
-            listOf("git", "-c", "commit.gpgsign=false", "-c", "tag.gpgSign=false") + args,
-        )
-            .directory(dir.toFile())
-            .apply {
-                environment()["GIT_CONFIG_GLOBAL"] = emptyConfig.toAbsolutePath().toString()
-                environment()["GIT_CONFIG_NOSYSTEM"] = "1"
-            }
-            .start()
-        val output = process.inputStream.bufferedReader().readText()
-        val error = process.errorStream.bufferedReader().readText()
-        check(process.waitFor() == 0) { output + error }
+    @Test
+    fun checkFailsAfterTheBaselineIsRemoved() {
+        val consumer = consumer()
+        consumer.append("// hidden")
+        consumer.build.succeeds("check", "noCommentsBaseline")
+        consumer.projectDir.resolve("no-comments-baseline.xml").toFile().delete()
+        consumer.build.failsOnce("NoComments: comment is not allowed.", "check")
     }
 }

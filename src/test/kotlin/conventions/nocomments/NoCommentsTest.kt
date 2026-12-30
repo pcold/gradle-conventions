@@ -1,6 +1,5 @@
 package conventions.nocomments
 
-import dev.detekt.api.Config
 import dev.detekt.test.TestConfig
 import dev.detekt.test.lint
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -8,7 +7,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class NoCommentsTest {
-    private val rule = NoComments(Config.empty)
+    private val rule = NoComments(TestConfig("autoCorrect" to false))
 
     @Test
     fun reportsLineComment() {
@@ -179,6 +178,12 @@ class NoCommentsTest {
     }
 
     @Test
+    fun allowsSuppressReasonOnNextLine() {
+        val code = "@Suppress(\"UNUSED\")\n// -- kept for the adapter\nval n = 1\n"
+        assertTrue(rule.lint(code).isEmpty())
+    }
+
+    @Test
     fun reportsTodoAfterSuppressOnNextLine() {
         val code = "@Suppress(\"UNUSED\")\n// TODO: remove hack\nval n = 1\n"
         assertEquals(1, rule.lint(code).size)
@@ -204,13 +209,55 @@ class NoCommentsTest {
 
     @Test
     fun skipsGeneratedPathWhenGlobMatches() {
-        val generated = NoComments(TestConfig("generated" to listOf("*.kt")))
+        val generated = NoComments(TestConfig("autoCorrect" to false, "generated" to listOf("*.kt")))
         assertTrue(generated.lint("// hidden\nval n = 1\n").isEmpty())
     }
 
     @Test
     fun reportsCommentWhenGeneratedGlobDoesNotMatch() {
-        val generated = NoComments(TestConfig("generated" to listOf("**/generated/**")))
+        val generated = NoComments(TestConfig("autoCorrect" to false, "generated" to listOf("**/generated/**")))
         assertEquals(1, generated.lint("// hidden\nval n = 1\n").size)
+    }
+
+    @Test
+    fun ignoresShebangAndAllowsTheLicenseBelowIt() {
+        val code = "#!/usr/bin/env kotlin\n\n// SPDX-License-Identifier: MIT\nval n = 1\n"
+        assertTrue(rule.lint(code, compile = false).isEmpty())
+    }
+
+    @Test
+    fun allowsHeaderLineThatNamesTheProjectBeforeTheCopyright() {
+        val code = "// Example, Copyright 2026 Example\n// Licensed under the MIT license\nval n = 1\n"
+        assertTrue(rule.lint(code).isEmpty())
+    }
+
+    @Test
+    fun reportsHeaderLinesWhenOnlyATodoHasTheMarker() {
+        val code = "// TODO: Copyright 2026 Example\n// All rights reserved\nval n = 1\n"
+        assertEquals(2, rule.lint(code).size)
+    }
+
+    @Test
+    fun markerReportsTheTextOfMatchingCommentsEvenWhenAllowed() {
+        val marked = NoComments(TestConfig("autoCorrect" to true, "marker" to "TODO|HACK"))
+        val code = "// TODO: first\n// more detail\n// HACK: second\nval n = 1 // plain\n" +
+            "// ktlint-disable standard:filename -- TODO rename\n"
+        assertEquals(
+            listOf("// TODO: first\n// more detail\n// HACK: second", "// ktlint-disable standard:filename -- TODO rename"),
+            marked.lint(code).map { it.message },
+        )
+    }
+
+    @Test
+    fun markerReportsTheWholeRunFromItsFirstLine() {
+        val marked = NoComments(TestConfig("autoCorrect" to true, "marker" to "TODO|workaround"))
+        val code = "val a = 1 // plain\n// The first call is dropped, so retry\n// as a workaround.\n\n// apart\n" +
+            "val b = 2 // TODO: trailing\n// and its detail\n"
+        val findings = marked.lint(code)
+        assertEquals(
+            listOf("// The first call is dropped, so retry\n// as a workaround.", "// TODO: trailing\n// and its detail"),
+            findings.map { it.message },
+        )
+        assertEquals(listOf(2, 6), findings.map { it.entity.location.source.line })
     }
 }

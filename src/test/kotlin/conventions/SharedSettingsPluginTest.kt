@@ -1,16 +1,20 @@
 package conventions
 
+import conventions.harness.ConsumerBuild
+import conventions.harness.PinnedCheckout
+import conventions.harness.WarmTestKit
+import conventions.harness.catalogVersion
 import org.gradle.testkit.runner.BuildResult
-import org.gradle.testkit.runner.GradleRunner
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
-import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
+@ExtendWith(WarmTestKit::class)
 class SharedSettingsPluginTest {
     @TempDir
     lateinit var tempDir: Path
@@ -19,9 +23,7 @@ class SharedSettingsPluginTest {
 
     @Test
     fun importsCatalogBesideLocalCatalogAndConstrainsEveryProject() {
-        val checkouts = ProducerCheckout(tempDir)
-        val checkout = checkouts.clone(checkouts.tagged("0.1.0"), "0.1.0", tempDir.resolve("gradle-conventions"))
-        writeSettings("include(\"app\", \"nested:library\")", "includeBuild(\"$checkout\")")
+        writeSettings("include(\"app\", \"nested:library\")", "includeBuild(\"${PinnedCheckout.path}\")")
         write("gradle.properties", "conventions.version=0.1.0\n")
         write("gradle/libs.versions.toml", "[libraries]\nlocal = \"org.slf4j:slf4j-api:2.0.17\"\n")
         write(
@@ -44,7 +46,10 @@ class SharedSettingsPluginTest {
                 implementation(conventions.kotlinx.coroutines.debug)
                 implementation(libs.local)
             }
-            println("ktlint " + ktlint.version.get())
+            tasks.dependencies {
+                val version = "ktlint " + ktlint.version.get()
+                doLast { println(version) }
+            }
         """.trimIndent()
         write("app/build.gradle.kts", module)
         write("nested/library/build.gradle.kts", module)
@@ -54,21 +59,22 @@ class SharedSettingsPluginTest {
             ":app:buildEnvironment",
             ":app:dependencies",
             ":nested:library:dependencies",
-            "--configuration-cache",
         )
-        val runner = GradleRunner.create().withProjectDir(projectDir.toFile()).withArguments(*arguments)
-        val result = runner.build()
-        val environment = result.output.substringBefore("Task :app:dependencies")
-        val app = result.output.substringAfter("Task :app:dependencies").substringBefore("Task :nested:library:dependencies")
-        val library = result.output.substringAfter("Task :nested:library:dependencies")
+        val result = ConsumerBuild(
+            projectDir,
+            toleratedDeprecations = mapOf(
+                "The Configuration.setVisible(boolean) method has been deprecated. " +
+                    "This is scheduled to be removed in Gradle 11." to "SCA-349",
+            ),
+        ).succeeds(*arguments)
+        val environment = outputOf(result, ":buildEnvironment")
         assertEquals(2, "ktlint ${catalogVersion("ktlint-cli")}".toRegex(RegexOption.LITERAL).findAll(result.output).count())
         assertTrue(environment.contains("org.freemarker:freemarker:2.3.32 -> ${catalogVersion("freemarker")}"), environment)
-        listOf(app, library).forEach { report ->
+        listOf(":app:dependencies", ":nested:library:dependencies").map { outputOf(result, it) }.forEach { report ->
             assertTrue(report.contains("kotlinx-coroutines-debug:${catalogVersion("kotlinx-coroutines")}"), report)
             assertTrue(report.contains("org.slf4j:slf4j-api:2.0.17"), report)
             assertTrue(report.contains(Regex("""logback-classic:1\.3\.\d+ -> ${Regex.escape(catalogVersion("logback"))}""")), report)
         }
-        assertTrue(runner.build().output.contains("Configuration cache entry reused."))
     }
 
     @Test
@@ -97,12 +103,10 @@ class SharedSettingsPluginTest {
         ).forEach { (module, version) ->
             val force = "configurations.classpath { resolutionStrategy.force(\"$module:$version\") }"
             write("build.gradle.kts", buildscriptDependency("$module:$version", force))
-            val output = buildAndFail("help").output
-            assertTrue(output.contains("$module:$version is below the security floor"), output)
+            buildAndFail("$module:$version is below the security floor", "help")
         }
         write("build.gradle.kts", buildscriptDependency("org.freemarker:freemarker:2.3.32!!"))
-        val output = buildAndFail("help").output
-        assertTrue(output.contains("org.freemarker:freemarker:{strictly 2.3.32}"), output)
+        buildAndFail("org.freemarker:freemarker:{strictly 2.3.32}", "help")
     }
 
     @Test
@@ -136,8 +140,7 @@ class SharedSettingsPluginTest {
             val module = "com.fasterxml.jackson.core:$forced"
             val force = "configurations.classpath { resolutionStrategy.force(\"$module\") }"
             write("build.gradle.kts", buildscriptDependency(module, force))
-            val output = buildAndFail("help").output
-            assertTrue(output.contains("$module is below the security floor"), output)
+            buildAndFail("$module is below the security floor", "help")
         }
     }
 
@@ -161,10 +164,8 @@ class SharedSettingsPluginTest {
                 }
                 """.trimIndent(),
             )
-            listOf("--no-configuration-cache", "--configuration-cache").forEach { mode ->
-                val output = buildAndFail(":nested:library:resolveKtlint", mode).output
-                assertTrue(output.contains("$forced is below the security floor ${catalogVersion("logback")}."), output)
-            }
+            val message = "$forced is below the security floor ${catalogVersion("logback")}."
+            consumer().failsWithAndWithoutCache(message, ":nested:library:resolveKtlint")
         }
     }
 
@@ -173,7 +174,7 @@ class SharedSettingsPluginTest {
         writeSettings()
         write("gradle.properties", "conventions.catalog=shared\n")
         write("build.gradle.kts", "println(\"module \" + shared.jooq.kotlin.coroutines.get())\n")
-        val output = build("help").output
+        val output = consumer().configurationOutput("help")
         assertTrue(output.contains("module org.jooq:jooq-kotlin-coroutines:"), output)
     }
 
@@ -185,20 +186,18 @@ class SharedSettingsPluginTest {
 
         writeSettings(otherCatalog)
         write("build.gradle.kts", "")
-        val settingsOutput = buildAndFail("help").output
-        assertTrue(settingsOutput.contains(message), settingsOutput)
+        buildAndFail(message, "help")
 
         write("settings.gradle.kts", otherCatalog)
         write("build.gradle.kts", "plugins { id(\"conventions.placeholder\") }\n")
-        val projectOutput = buildAndFail("help").output
-        assertTrue(projectOutput.contains(message), projectOutput)
+        buildAndFail(message, "help")
     }
 
     @Test
     fun appliesNodeVersionFromCatalog() {
         writeSettings()
         write("build.gradle.kts", frontend(""))
-        val output = build("help").output
+        val output = consumer().configurationOutput("help")
         assertTrue(output.contains("node ${catalogVersion("node-runtime")} download true"), output)
     }
 
@@ -207,7 +206,7 @@ class SharedSettingsPluginTest {
         writeSettings()
         val floor = catalogVersion("node-v22-floor")
         write("build.gradle.kts", frontend("frontend { nodeVersion = \"$floor\" }"))
-        val output = build("help").output
+        val output = consumer().configurationOutput("help")
         assertTrue(output.contains("node $floor"), output)
     }
 
@@ -216,8 +215,7 @@ class SharedSettingsPluginTest {
         writeSettings()
         listOf("22.9.0", "23.11.1").forEach { version ->
             write("build.gradle.kts", frontend("frontend { nodeVersion = \"$version\" }"))
-            val output = buildAndFail("help").output
-            assertTrue(output.contains("Node $version does not meet a security floor."), output)
+            buildAndFail("Node $version does not meet a security floor.", "help")
         }
     }
 
@@ -228,38 +226,32 @@ class SharedSettingsPluginTest {
         write("build.gradle.kts", plugin)
         build("help")
         write("build.gradle.kts", plugin + "frontend { nodeVersion = \"22.9.0\" }\n")
-        val output = buildAndFail("help").output
-        assertTrue(output.contains("Node 22.9.0 does not meet a security floor."), output)
+        buildAndFail("Node 22.9.0 does not meet a security floor.", "help")
     }
 
     @Test
     fun rejectsNodeVersionSetAroundTheConvention() {
         writeSettings()
         write("build.gradle.kts", frontend("node { version = \"22.9.0\" }"))
-        val output = buildAndFail("help").output
-        assertTrue(output.contains("cannot be changed any further"), output)
+        buildAndFail("cannot be changed any further", "help")
     }
 
     @Test
     fun requiresSettingsPluginForToolVersions() {
         write("settings.gradle.kts", "")
         write("build.gradle.kts", "plugins { id(\"conventions.frontend\") }\n")
-        val output = buildAndFail("help").output
-        assertTrue(output.contains("Apply the conventions.settings plugin in the settings file."), output)
+        buildAndFail("Apply the conventions.settings plugin in the settings file.", "help")
     }
 
     @Test
     fun failsOnJdkBelowFloor() {
         writeSettings()
         write("gradle.properties", "org.gradle.java.home=${System.getProperty("jdk17.home")}\n")
-        val output = buildAndFail("help").output
-        assertTrue(output.contains("Gradle must run on JDK 21 or later (found JDK 17)."), output)
+        buildAndFail("Gradle must run on JDK 21 or later (found JDK 17).", "help")
     }
 
-    private fun catalogVersion(alias: String): String {
-        val catalog = Path.of("gradle/conventions.versions.toml").readText()
-        return Regex("""(?m)^$alias = "([^"]+)"$""").find(catalog)!!.groupValues[1]
-    }
+    private fun outputOf(result: BuildResult, task: String): String =
+        result.output.split("\n> Task ").filter { it.lineSequence().first() == task }.joinToString("\n")
 
     private fun frontend(configuration: String): String =
         """
@@ -299,12 +291,10 @@ class SharedSettingsPluginTest {
         file.writeText(text)
     }
 
-    private fun build(vararg arguments: String): BuildResult = runner(*arguments).build()
+    private fun build(vararg arguments: String): BuildResult = consumer().succeeds(*arguments)
 
-    private fun buildAndFail(vararg arguments: String): BuildResult = runner(*arguments).buildAndFail()
+    private fun buildAndFail(message: String, vararg arguments: String): BuildResult =
+        consumer().fails(message, *arguments)
 
-    private fun runner(vararg arguments: String): GradleRunner = GradleRunner.create()
-        .withProjectDir(projectDir.toFile())
-        .withPluginClasspath()
-        .withArguments(*arguments)
+    private fun consumer() = ConsumerBuild(projectDir, injectPlugins = true)
 }

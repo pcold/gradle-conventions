@@ -1,24 +1,24 @@
 package conventions
 
-import org.gradle.testkit.runner.BuildResult
-import org.gradle.testkit.runner.GradleRunner
+import conventions.harness.ConsumerBuild
+import conventions.harness.WarmTestKit
 import org.gradle.testkit.runner.TaskOutcome
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
-import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
-import kotlin.io.path.createSymbolicLinkPointingTo
 import kotlin.io.path.deleteExisting
 import kotlin.io.path.exists
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
+@ExtendWith(WarmTestKit::class)
 class UiNoCommentsPluginTest {
     @TempDir
     lateinit var projectDir: Path
@@ -27,10 +27,7 @@ class UiNoCommentsPluginTest {
     fun writeProject() {
         projectDir.resolve("settings.gradle.kts").writeText("rootProject.name = \"sample\"\n")
         configure("")
-        projectDir.resolve("ui").createDirectories()
-        listOf("package.json", "node_modules").forEach {
-            projectDir.resolve("ui/$it").createSymbolicLinkPointingTo(installed.resolve(it))
-        }
+        EslintInstall.linkInto(projectDir.resolve("ui"))
     }
 
     @Test
@@ -42,6 +39,14 @@ class UiNoCommentsPluginTest {
             "copyright-block.tsx" to "/*\n * Sample\n * Copyright (c) Example\n */\nexport const a = <p />;\n",
             "copyright-unstarred.ts" to "/*\nCopyright 2026 Example\nMore terms\n*/\nexport {};\n",
             "copyright-indented.ts" to "/*\n  Sample\n  Copyright 2026 Example\n*/\nexport {};\n",
+            "apache-lines.ts" to
+                "// Copyright 2026 Example\n// Licensed under the Example License;\n// you may not use this file\nexport {};\n",
+            "licensed-block.ts" to "/* Licensed to Example under one license */\nexport {};\n",
+            "two-headers.ts" to "// SPDX-License-Identifier: MIT\n\n/* Copyright 2026 Example */\nexport {};\n",
+            "line-below-second-header.ts" to
+                "// SPDX-License-Identifier: MIT\n\n/* Copyright 2026 Example */\n// see the license file\nexport {};\n",
+            "license-text-block.ts" to
+                "// Copyright (c) 2026 Example\n/*\n * Example License\n *\n * Permission is hereby granted\n */\nexport {};\n",
             "shebang.ts" to "#!/usr/bin/env node\n// SPDX-License-Identifier: MIT\nexport {};\n",
             "disable-next-line.ts" to "// eslint-disable-next-line no-console -- startup banner\nconsole.log(1);\n",
             "disable-line.ts" to "console.log(1); // eslint-disable-line -- startup banner\n",
@@ -74,10 +79,9 @@ class UiNoCommentsPluginTest {
             "after-regex.ts" to "export const r = /\\/\\//; // hidden\n",
             "reference.ts" to "/// <reference types=\"node\" />\nexport {};\n",
             "copyright-prose.ts" to "// Copyright Example\nexport {};\n",
-            "copyright-block-prose.ts" to "/* retry because of the copyright 2026 server */\nexport {};\n",
             "license-below-code.ts" to "export {};\n// Copyright 2026 Example\n",
             "license-then-gap.ts" to "// SPDX-License-Identifier: MIT\n\n// Licensed code below\nexport {};\n",
-            "license-then-prose.ts" to "// SPDX-License-Identifier: MIT\n/**\n * hidden\n */\nexport {};\n",
+            "license-then-prose.ts" to "// SPDX-License-Identifier: MIT\n/** hidden */\nexport {};\n",
             "license-with-todo.ts" to "// Copyright 2026 Example TODO: hidden\nexport {};\n",
             "disable-bare.ts" to "// eslint-disable-next-line no-console\nconsole.log(1);\n",
             "disable-empty-reason.ts" to "// eslint-disable-next-line no-console -- .\nconsole.log(1);\n",
@@ -94,41 +98,40 @@ class UiNoCommentsPluginTest {
             "self-disable.ts",
             "/* eslint-disable conventions/no-comments -- fixture */\n// hidden\nexport {};\n// hidden\n",
         )
+        write("todo-marker.ts", "// TODO: Copyright 2026 Example\n// All rights reserved\nexport {};\n")
 
-        runner("uiNoCommentsBaseline").build()
+        build().succeedsOnce("uiNoCommentsBaseline")
 
-        assertEquals((reported.mapValues { 1 } + ("self-disable.ts" to 2)).toSortedMap(), baselineCounts())
+        val expected = reported.mapValues { 1 } + mapOf("self-disable.ts" to 2, "todo-marker.ts" to 2)
+        assertEquals(expected.toSortedMap(), baselineCounts())
     }
 
     @Test
     fun checkFailsOnNewCommentsAndOnAStaleBaseline() {
         write("src/App.ts", "// first\nexport {};\n")
-        val failed = runner("check").buildAndFail()
+        val failed = build().fails(NOT_ALLOWED, "check")
         assertEquals(TaskOutcome.FAILED, failed.task(":uiNoComments")!!.outcome)
-        assertTrue(failed.output.contains("Comment is not allowed."), failed.output)
 
-        runner("uiNoCommentsBaseline").build()
-        assertPasses(runner("check").build())
-        val reused = runner("check").build()
-        assertPasses(reused)
-        assertTrue(reused.output.contains("Reusing configuration cache."), reused.output)
+        build().succeedsOnce("uiNoCommentsBaseline")
+        val passed = build().succeeds("check")
+        assertEquals(TaskOutcome.SUCCESS, passed.task(":uiNoComments")!!.outcome)
 
         write("src/App.ts", "// first\n// second\nexport {};\n")
-        assertTrue(runner("check").buildAndFail().output.contains("Comment is not allowed."))
+        build().failsOnce(NOT_ALLOWED, "check")
 
         write("src/App.ts", "export {};\n")
-        val stale = runner("check").buildAndFail()
-        assertTrue(stale.output.contains("run uiNoCommentsBaseline"), stale.output)
-        assertPasses(runner("check", "uiNoCommentsBaseline").build())
+        val stale = build().failsOnce("run uiNoCommentsBaseline", "check")
+        assertFalse(NOT_ALLOWED in stale.output, stale.output)
+        build().succeedsOnce("check", "uiNoCommentsBaseline")
         assertEquals(emptyMap<String, Int>(), baselineCounts())
     }
 
     @Test
     fun aParseErrorFailsAndKeepsTheBaseline() {
         write("src/App.ts", "// hidden\nexport {};\n")
-        runner("uiNoCommentsBaseline").build()
+        build().succeedsOnce("uiNoCommentsBaseline")
         write("src/Broken.ts", "export const = ;\n")
-        assertTrue(runner("uiNoCommentsBaseline").buildAndFail().output.contains("Parsing error"))
+        build().failsOnce("Parsing error", "uiNoCommentsBaseline")
         assertEquals(mapOf("src/App.ts" to 1), baselineCounts())
     }
 
@@ -138,7 +141,7 @@ class UiNoCommentsPluginTest {
         write("eslint-suppressions.json", "{\"src/App.ts\":{\"no-console\":{\"count\":1}}}\n")
         write("src/App.ts", "export {};\n")
         write("dist/bundle.d.ts", "// hidden\nexport {};\n")
-        assertPasses(runner("check").build())
+        build().succeedsOnce("check")
         assertFalse(projectDir.resolve("ui-no-comments-baseline.json").exists())
     }
 
@@ -150,17 +153,17 @@ class UiNoCommentsPluginTest {
             write(it, "// hidden\nexport {};\n", "web")
         }
         write("src/App.ts", "export {};\n", "web")
-        assertPasses(runner("check").build())
+        build().succeedsOnce("check")
         write("src/App.ts", "// hidden\nexport {};\n", "web")
-        val failed = runner("check").buildAndFail()
-        assertTrue(failed.output.contains("App.ts"), failed.output)
-        assertFalse(failed.output.contains("routes.gen.ts"), failed.output)
+        val failed = build().failsOnce(NOT_ALLOWED, "check")
+        assertTrue("App.ts" in failed.output, failed.output)
+        assertFalse("routes.gen.ts" in failed.output, failed.output)
     }
 
     @Test
     fun passesWhenEveryTypeScriptFileIsGenerated() {
         write("src/generated/client.ts", "// hidden\nexport {};\n")
-        assertPasses(runner("check", "uiNoCommentsBaseline").build())
+        build().succeedsOnce("check", "uiNoCommentsBaseline")
         assertEquals(emptyMap<String, Int>(), baselineCounts())
     }
 
@@ -168,8 +171,7 @@ class UiNoCommentsPluginTest {
     fun failsWhenEslintIsNotInstalled() {
         projectDir.resolve("ui/node_modules").deleteExisting()
         write("src/App.ts", "export {};\n")
-        val failed = runner("check").buildAndFail()
-        assertTrue(failed.output.contains("ESLint is not installed in"), failed.output)
+        build().failsOnce("ESLint is not installed in", "check")
     }
 
     private fun configure(extra: String) {
@@ -188,32 +190,13 @@ class UiNoCommentsPluginTest {
             .associate { it.groupValues[1] to it.groupValues[2].toInt() }
             .toSortedMap()
 
-    private fun assertPasses(result: BuildResult) =
-        assertEquals(TaskOutcome.SUCCESS, result.task(":uiNoComments")!!.outcome)
-
-    private fun runner(vararg args: String): GradleRunner =
-        GradleRunner.create()
-            .withProjectDir(projectDir.toFile())
-            .withPluginClasspath()
-            .withArguments(*args, "--configuration-cache")
+    private fun build() = ConsumerBuild(projectDir, injectPlugins = true, alwaysRuns = ALWAYS_RUNS)
 
     companion object {
-        @TempDir
-        @JvmStatic
-        lateinit var installed: Path
-
-        @BeforeAll
-        @JvmStatic
-        fun installEslint() {
-            listOf("package.json", "package-lock.json").forEach { name ->
-                Files.copy(Path.of(System.getProperty("user.dir"), "src/test/resources/ui", name), installed.resolve(name))
-            }
-            val process = ProcessBuilder("npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund")
-                .directory(installed.toFile())
-                .redirectErrorStream(true)
-                .start()
-            val output = process.inputStream.bufferedReader().readText()
-            check(process.waitFor() == 0) { output }
-        }
+        const val NOT_ALLOWED = "Comment is not allowed."
+        val ALWAYS_RUNS = mapOf(
+            "uiNoComments" to "Its ESLint comes from front-end dependencies that Gradle does not track.",
+            "check" to "It depends on uiNoComments.",
+        )
     }
 }

@@ -1,12 +1,14 @@
 package conventions
 
-import org.gradle.testkit.runner.GradleRunner
+import conventions.harness.ConsumerBuild
+import conventions.harness.WarmTestKit
 import org.gradle.testkit.runner.TaskOutcome
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
 import java.nio.file.Path
@@ -15,6 +17,7 @@ import kotlin.io.path.readBytes
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
+@ExtendWith(WarmTestKit::class)
 class DiffSizePluginTest {
     @TempDir
     lateinit var projectDir: Path
@@ -46,8 +49,7 @@ class DiffSizePluginTest {
     @Test
     fun overTheCapFails() {
         writeLines("src/main/App.kt", 401)
-        val result = runner("check").buildAndFail()
-        assertTrue(result.output.contains("over the cap of 400"))
+        build().fails("over the cap of 400", "check")
     }
 
     @Test
@@ -56,21 +58,19 @@ class DiffSizePluginTest {
         writeLines("src/main/App.kt", 401)
         git("add", "src/main/App.kt")
         git("commit", "-m", "big")
-        val result = runner("check").buildAndFail()
-        assertTrue(result.output.contains("401 non-test lines changed"))
-        assertTrue(result.output.contains("over the cap of 400"))
+        build().fails("401 non-test lines changed, over the cap of 400", "check")
     }
 
     @Test
     fun exactlyTheCapPasses() {
         writeLines("src/main/App.kt", 400)
-        val untracked = runner("check").build()
+        val untracked = build().succeeds("check")
         assertEquals(TaskOutcome.SUCCESS, untracked.task(":diffSize")!!.outcome)
         assertTrue(untracked.output.contains("400 non-test lines changed"))
         git("checkout", "-b", "work")
         git("add", "src/main/App.kt")
         git("commit", "-m", "cap")
-        val committed = runner("check").build()
+        val committed = build().succeeds("check")
         assertEquals(TaskOutcome.SUCCESS, committed.task(":diffSize")!!.outcome)
         assertTrue(committed.output.contains("400 non-test lines changed"))
     }
@@ -78,7 +78,7 @@ class DiffSizePluginTest {
     @Test
     fun betweenPlanSizeAndCapWarns() {
         writeLines("src/main/App.kt", 251)
-        val result = runner("check").build()
+        val result = build().succeeds("check")
         assertEquals(TaskOutcome.SUCCESS, result.task(":diffSize")!!.outcome)
         assertTrue(result.output.contains("over the plan size of 250"))
     }
@@ -86,17 +86,15 @@ class DiffSizePluginTest {
     @Test
     fun underThePlanSizePasses() {
         writeLines("src/main/App.kt", 10)
-        val result = runner("check", "--configuration-cache").build()
+        val result = build().succeeds("check")
         assertEquals(TaskOutcome.SUCCESS, result.task(":diffSize")!!.outcome)
         assertFalse(result.output.contains("over the plan size"))
-        val cached = runner("check", "--configuration-cache").build()
-        assertTrue(cached.output.contains("Reusing configuration cache") || cached.output.contains("Configuration cache entry reused"))
     }
 
     @Test
     fun testOnlyChangesDoNotCount() {
         writeLines("src/test/AppTest.kt", 500)
-        val result = runner("check").build()
+        val result = build().succeeds("check")
         assertEquals(TaskOutcome.SUCCESS, result.task(":diffSize")!!.outcome)
         assertTrue(result.output.contains("0 non-test lines changed"))
     }
@@ -116,7 +114,7 @@ class DiffSizePluginTest {
             }
             """.trimIndent() + "\n",
         )
-        val result = runner("check").build()
+        val result = build().succeeds("check")
         assertEquals(TaskOutcome.SUCCESS, result.task(":diffSize")!!.outcome)
     }
 
@@ -134,18 +132,14 @@ class DiffSizePluginTest {
             }
             """.trimIndent() + "\n",
         )
-        val environment = isolatedEnvironment()
-        environment["SIZE_EXCEPTION"] = "1"
-        val result = runner("check").withEnvironment(environment).build()
+        val result = build(environment = mapOf("SIZE_EXCEPTION" to "1")).succeeds("check")
         assertEquals(TaskOutcome.SUCCESS, result.task(":diffSize")!!.outcome)
     }
 
     @Test
     fun productionCodeInATestPackageCounts() {
         writeLines("src/main/kotlin/com/example/test/Runner.kt", 401)
-        val result = runner("check").buildAndFail()
-        assertTrue(result.output.contains("401 non-test lines changed"))
-        assertTrue(result.output.contains("over the cap of 400"))
+        build().fails("401 non-test lines changed, over the cap of 400", "check")
     }
 
     @Test
@@ -156,7 +150,7 @@ class DiffSizePluginTest {
         git("checkout", "-b", "work")
         git("mv", "src/main/App.kt", "src/main/Renamed.kt")
         git("commit", "-m", "rename")
-        val result = runner("check").build()
+        val result = build().succeeds("check")
         assertEquals(TaskOutcome.SUCCESS, result.task(":diffSize")!!.outcome)
         assertTrue(result.output.contains("0 non-test lines changed"))
     }
@@ -169,7 +163,7 @@ class DiffSizePluginTest {
         git("checkout", "-b", "work")
         git("config", "core.autocrlf", "true")
         writeLines("src/main/App.kt", 3)
-        val result = runner("check").build()
+        val result = build().succeeds("check")
         assertEquals(TaskOutcome.SUCCESS, result.task(":diffSize")!!.outcome)
         assertTrue(result.output.contains("1 non-test lines changed"))
     }
@@ -188,7 +182,7 @@ class DiffSizePluginTest {
             }
             """.trimIndent() + "\n",
         )
-        val result = runner(":app:installGitHooks").build()
+        val result = build(alwaysRuns = hooksOnly).succeeds(":app:installGitHooks")
         assertEquals(TaskOutcome.SUCCESS, result.task(":app:installGitHooks")!!.outcome)
         val hook = projectDir.resolve(".githooks/pre-push").readText()
         assertTrue(hook.contains("./gradlew -p app check"))
@@ -200,7 +194,7 @@ class DiffSizePluginTest {
         val custom = projectDir.resolve(".git/hooks/pre-commit")
         custom.writeText("#!/bin/sh\nexit 0\n")
         custom.toFile().setExecutable(true, false)
-        val result = runner("installGitHooks").build()
+        val result = build(alwaysRuns = hooksOnly).succeeds("installGitHooks")
         assertEquals(TaskOutcome.SUCCESS, result.task(":installGitHooks")!!.outcome)
         val hooksPath = gitOutputAllowFailure("config", "--local", "--get", "core.hooksPath")
         assertEquals("", hooksPath.trim())
@@ -210,7 +204,7 @@ class DiffSizePluginTest {
     @Test
     fun existingHooksPathIsLeftAlone() {
         git("config", "--local", "core.hooksPath", "custom-hooks")
-        val result = runner("installGitHooks").build()
+        val result = build(alwaysRuns = hooksOnly).succeeds("installGitHooks")
         assertEquals(TaskOutcome.SUCCESS, result.task(":installGitHooks")!!.outcome)
         assertEquals("custom-hooks", gitOutput("config", "--local", "--get", "core.hooksPath").trim())
     }
@@ -222,7 +216,7 @@ class DiffSizePluginTest {
         hook.writeText("#!/bin/sh\necho custom\n")
         hook.toFile().setExecutable(true, false)
         val before = hook.readBytes()
-        val result = runner("installGitHooks").build()
+        val result = build(alwaysRuns = hooksOnly).succeeds("installGitHooks")
         assertEquals(TaskOutcome.SUCCESS, result.task(":installGitHooks")!!.outcome)
         assertTrue(before.contentEquals(hook.readBytes()))
         assertTrue(hook.readText().contains("echo custom"))
@@ -234,14 +228,14 @@ class DiffSizePluginTest {
         writeLines("src/test/CaféTest.kt", 500)
         git("add", "src/test/CaféTest.kt")
         git("commit", "-m", "test")
-        val result = runner("check").build()
+        val result = build().succeeds("check")
         assertEquals(TaskOutcome.SUCCESS, result.task(":diffSize")!!.outcome)
         assertTrue(result.output.contains("0 non-test lines changed"))
     }
 
     @Test
     fun secondInstallChangesNothing() {
-        val first = runner("installGitHooks").build()
+        val first = build(alwaysRuns = hooksOnly).succeeds("installGitHooks")
         assertEquals(TaskOutcome.SUCCESS, first.task(":installGitHooks")!!.outcome)
         val hook = projectDir.resolve(".githooks/pre-push")
         val beforeBytes = hook.readBytes()
@@ -249,7 +243,7 @@ class DiffSizePluginTest {
         val beforeConfig = gitOutput("config", "--local", "--get", "core.hooksPath")
         val beforeList = gitOutput("config", "--local", "--list")
         Thread.sleep(20)
-        val second = runner("installGitHooks").build()
+        val second = build(alwaysRuns = hooksOnly).succeeds("installGitHooks")
         assertEquals(TaskOutcome.SUCCESS, second.task(":installGitHooks")!!.outcome)
         assertTrue(beforeBytes.contentEquals(hook.readBytes()))
         assertEquals(beforeTime, Files.getLastModifiedTime(hook))
@@ -264,13 +258,7 @@ class DiffSizePluginTest {
     fun missingGitRepositoryFails() {
         nongitDir.resolve("settings.gradle.kts").writeText("rootProject.name = \"nongit\"\n")
         nongitDir.resolve("build.gradle.kts").writeText("plugins { id(\"conventions.diff-size\") }\n")
-        val result = GradleRunner.create()
-            .withProjectDir(nongitDir.toFile())
-            .withPluginClasspath()
-            .withEnvironment(isolatedEnvironment())
-            .withArguments("diffSize")
-            .buildAndFail()
-        assertTrue(result.output.contains("diff-size requires a git repository."))
+        build(nongitDir).fails("diff-size requires a git repository.", "diffSize")
     }
 
     @Test
@@ -292,15 +280,7 @@ class DiffSizePluginTest {
             }
             """.trimIndent() + "\n",
         )
-        val result = GradleRunner.create()
-            .withProjectDir(shallow.toFile())
-            .withPluginClasspath()
-            .withEnvironment(isolatedEnvironment())
-            .withArguments("diffSize")
-            .buildAndFail()
-        assertTrue(
-            result.output.contains("shallow clone") || result.output.contains("cannot resolve base ref"),
-        )
+        build(shallow).fails("diff-size cannot resolve base ref 'origin/main'.", "diffSize")
     }
 
     private fun writeLines(relative: String, count: Int) {
@@ -309,23 +289,13 @@ class DiffSizePluginTest {
         file.writeText((1..count).joinToString("\n") { "line $it" } + "\n")
     }
 
-    private fun runner(vararg args: String): GradleRunner =
-        GradleRunner.create()
-            .withProjectDir(projectDir.toFile())
-            .withPluginClasspath()
-            .withEnvironment(isolatedEnvironment())
-            .withArguments(*args)
+    private val hooksOnly = ALWAYS_RUNS.filterKeys { it == "installGitHooks" }
 
-    private fun isolatedEnvironment(): HashMap<String, String> {
-        val emptyConfig = projectDir.resolve("empty-gitconfig")
-        if (!Files.exists(emptyConfig)) {
-            Files.createFile(emptyConfig)
-        }
-        val environment = HashMap(System.getenv())
-        environment["GIT_CONFIG_GLOBAL"] = emptyConfig.toAbsolutePath().toString()
-        environment["GIT_CONFIG_NOSYSTEM"] = "1"
-        return environment
-    }
+    private fun build(
+        directory: Path = projectDir,
+        environment: Map<String, String> = emptyMap(),
+        alwaysRuns: Map<String, String> = ALWAYS_RUNS,
+    ) = ConsumerBuild(directory, injectPlugins = true, environment, alwaysRuns)
 
     private fun git(vararg args: String) {
         gitOutput(*args)
@@ -337,7 +307,7 @@ class DiffSizePluginTest {
             Files.createFile(emptyConfig)
         }
         val process = ProcessBuilder(
-            listOf("git", "-c", "commit.gpgsign=false", "-c", "tag.gpgSign=false") + args,
+            listOf("git", "-c", "commit.gpgsign=false", "-c", "tag.gpgSign=false", "-c", "maintenance.auto=false") + args,
         )
             .directory(projectDir.toFile())
             .apply {
@@ -357,7 +327,7 @@ class DiffSizePluginTest {
             Files.createFile(emptyConfig)
         }
         val process = ProcessBuilder(
-            listOf("git", "-c", "commit.gpgsign=false", "-c", "tag.gpgSign=false") + args,
+            listOf("git", "-c", "commit.gpgsign=false", "-c", "tag.gpgSign=false", "-c", "maintenance.auto=false") + args,
         )
             .directory(projectDir.toFile())
             .apply {
@@ -369,5 +339,13 @@ class DiffSizePluginTest {
         val error = process.errorStream.bufferedReader().readText()
         check(process.waitFor() == 0) { output + error }
         return output
+    }
+
+    companion object {
+        val ALWAYS_RUNS = mapOf(
+            "diffSize" to "It reads git state that Gradle does not track.",
+            "installGitHooks" to "It reads and writes git configuration that Gradle does not track.",
+            "check" to "It depends on diffSize and installGitHooks.",
+        )
     }
 }

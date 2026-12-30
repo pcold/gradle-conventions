@@ -8,6 +8,8 @@ git clone --branch 0.1.0 https://github.com/pcold/gradle-conventions.git ../grad
 
 ```properties
 conventions.version=0.1.0
+daemonHeapFloor=2g
+org.gradle.jvmargs=-Xmx2g
 ```
 
 `settings.gradle.kts`:
@@ -19,6 +21,7 @@ pluginManagement {
 
 plugins {
     id("conventions.settings")
+    id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
 }
 ```
 
@@ -26,11 +29,63 @@ plugins {
 
 ```kotlin
 plugins {
-    id("conventions.placeholder")
     alias(conventions.plugins.kotlin.jvm)
+    id("conventions.kotlin-jvm")
+    id("conventions.testing")
+}
+
+kotlinJvm {
+    contextParameters = true
+}
+
+testConventions {
+    defaultTestForks = 4
 }
 ```
 
-The settings plugin imports the shared version catalog as `conventions`. To use another name, set `conventions.catalog` in `gradle.properties`.
+## Conventions
 
-`conventions.ui-no-comments` fails `check` on comments in the TypeScript under `ui/`. It runs the ESLint (9.24 or later) and `typescript-eslint` installed there, so make both `uiNoComments` and `uiNoCommentsBaseline` depend on the task that installs them. `uiNoCommentsBaseline` records the number of existing comments per file in `ui-no-comments-baseline.json`. Add globs for generated files to `uiNoComments.generated`.
+<!-- conventions:begin -->
+<!-- conventions:a -->
+- [`conventions.application`](docs/conventions/conventions.application.md)
+<!-- conventions:b -->
+- [`conventions.build-id`](docs/conventions/conventions.build-id.md)
+<!-- conventions:c -->
+- [`conventions.claude-setup`](docs/conventions/conventions.claude-setup.md)
+- [`conventions.coverage`](docs/conventions/conventions.coverage.md)
+<!-- conventions:d -->
+- [`conventions.diff-coverage`](docs/conventions/conventions.diff-coverage.md)
+- [`conventions.diff-size`](docs/conventions/conventions.diff-size.md)
+<!-- conventions:e -->
+<!-- conventions:f -->
+- [`conventions.frontend`](docs/conventions/conventions.frontend.md)
+<!-- conventions:g -->
+<!-- conventions:h -->
+<!-- conventions:i -->
+<!-- conventions:j -->
+- [`conventions.jooq`](docs/conventions/conventions.jooq.md)
+<!-- conventions:k -->
+- [`conventions.kotlin-jvm`](docs/conventions/conventions.kotlin-jvm.md)
+- [`conventions.kotlin-lint`](docs/conventions/conventions.kotlin-lint.md)
+<!-- conventions:l -->
+<!-- conventions:m -->
+- [`conventions.migrations`](docs/conventions/conventions.migrations.md)
+<!-- conventions:n -->
+- [`conventions.no-comments`](docs/conventions/conventions.no-comments.md)
+<!-- conventions:o -->
+<!-- conventions:p -->
+- [`conventions.placeholder`](docs/conventions/conventions.placeholder.md)
+<!-- conventions:q -->
+<!-- conventions:r -->
+<!-- conventions:s -->
+- [`conventions.settings`](docs/conventions/conventions.settings.md)
+<!-- conventions:t -->
+- [`conventions.testing`](docs/conventions/conventions.testing.md)
+<!-- conventions:u -->
+- [`conventions.ui-no-comments`](docs/conventions/conventions.ui-no-comments.md)
+<!-- conventions:v -->
+<!-- conventions:w -->
+<!-- conventions:x -->
+<!-- conventions:y -->
+<!-- conventions:z -->
+<!-- conventions:end -->
