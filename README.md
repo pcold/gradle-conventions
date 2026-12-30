@@ -67,11 +67,13 @@ testConventions {
 <!-- conventions:k -->
 - [`conventions.kotlin-jvm`](docs/conventions/conventions.kotlin-jvm.md)
 - [`conventions.kotlin-lint`](docs/conventions/conventions.kotlin-lint.md)
+- [`conventions.ktor`](docs/conventions/conventions.ktor.md)
 <!-- conventions:l -->
 <!-- conventions:m -->
 - [`conventions.migrations`](docs/conventions/conventions.migrations.md)
 <!-- conventions:n -->
 - [`conventions.no-comments`](docs/conventions/conventions.no-comments.md)
+- [`conventions.npm-checks`](docs/conventions/conventions.npm-checks.md)
 <!-- conventions:o -->
 <!-- conventions:p -->
 - [`conventions.placeholder`](docs/conventions/conventions.placeholder.md)

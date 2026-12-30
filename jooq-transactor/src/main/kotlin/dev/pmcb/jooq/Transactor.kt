@@ -30,8 +30,8 @@ private class JooqTransactor(
     lockTimeout: Duration,
 ) : Transactor {
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(maxPoolSize)
-    private val boundedReads = setLocal("statement_timeout", readTimeout)
-    private val boundedLockWaits = setLocal("lock_timeout", lockTimeout)
+    private val boundedReads = setLocal("statement_timeout", "readTimeout", readTimeout)
+    private val boundedLockWaits = setLocal("lock_timeout", "lockTimeout", lockTimeout)
 
     override suspend fun <T> get(block: (DSLContext) -> T): T =
         inTransaction("SET TRANSACTION READ ONLY; $boundedReads", block)
@@ -50,8 +50,8 @@ private class JooqTransactor(
             }
         }
 
-    private fun setLocal(name: String, timeout: Duration): String {
-        require(timeout in 1.milliseconds..Int.MAX_VALUE.milliseconds) { "$name must be from 1 ms to ${Int.MAX_VALUE} ms, but it is $timeout." }
-        return "SET LOCAL $name = ${timeout.inWholeMilliseconds}"
+    private fun setLocal(setting: String, parameter: String, timeout: Duration): String {
+        require(timeout in 1.milliseconds..Int.MAX_VALUE.milliseconds) { "$parameter must be from 1 ms to ${Int.MAX_VALUE} ms, but it is $timeout." }
+        return "SET LOCAL $setting = ${timeout.inWholeMilliseconds}"
     }
 }

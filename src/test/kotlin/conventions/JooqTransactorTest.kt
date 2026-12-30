@@ -49,7 +49,7 @@ class JooqTransactorTest {
         writeModule(listOf("id(\"conventions.testing\")"), dependencies)
         write("src/test/kotlin/sample/TransactorSpec.kt", spec)
         val tested = ConsumerBuild(projectDir, injectPlugins = true).succeeds("test")
-        assertEquals(6, Regex("""TransactorSpec > .* PASSED""").findAll(tested.output).count(), tested.output)
+        assertEquals(7, Regex("""TransactorSpec > .* PASSED""").findAll(tested.output).count(), tested.output)
     }
 
     @Test
@@ -145,6 +145,7 @@ class JooqTransactorTest {
             import io.kotest.assertions.throwables.shouldThrow
             import io.kotest.core.spec.style.FunSpec
             import io.kotest.matchers.shouldBe
+            import io.kotest.matchers.string.shouldContain
             import kotlinx.coroutines.async
             import kotlinx.coroutines.awaitAll
             import org.jooq.DSLContext
@@ -192,6 +193,16 @@ class JooqTransactorTest {
                     } shouldBe failure
                     dsl.fetchCount(WIDGET) shouldBe 1
                 }
+                test("update wraps an exception that is not a RuntimeException") {
+                    val failure = Exception("refused")
+                    shouldThrow<DataAccessException> {
+                        transactor.update {
+                            it.add()
+                            throw failure
+                        }
+                    }.cause shouldBe failure
+                    dsl.fetchCount(WIDGET) shouldBe 0
+                }
                 test("get and read reject writes") {
                     state { transactor.get { it.add() } } shouldBe "25006"
                     state { transactor.read { it.add() } } shouldBe "25006"
@@ -230,7 +241,9 @@ class JooqTransactorTest {
                 }
                 test("a timeout that Postgres would ignore is rejected") {
                     shouldThrow<IllegalArgumentException> { Transactor(dsl, 1, readTimeout = Duration.ZERO) }
+                        .message shouldContain "readTimeout"
                     shouldThrow<IllegalArgumentException> { Transactor(dsl, 1, lockTimeout = Duration.INFINITE) }
+                        .message shouldContain "lockTimeout"
                 }
             })
         """.trimIndent() + "\n"

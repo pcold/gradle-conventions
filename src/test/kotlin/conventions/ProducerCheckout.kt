@@ -47,7 +47,7 @@ class ProducerCheckout(private val tempDir: Path) {
 
     private fun copyProducer(from: Path, to: Path) {
         val skipped = setOf(".git", ".gradle", ".kotlin", "build")
-        from.toFile().walk().onEnter { it.name !in skipped }.filter { it.isFile && it.name !in skipped }.forEach {
+        from.toFile().walk().onEnter { it == from.toFile() || it.name !in skipped }.filter { it.isFile && it.name !in skipped }.forEach {
             it.copyTo(to.resolve(from.relativize(it.toPath())).toFile())
         }
     }
