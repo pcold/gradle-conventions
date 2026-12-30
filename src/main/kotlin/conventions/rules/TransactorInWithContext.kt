@@ -13,6 +13,7 @@ import org.jetbrains.kotlin.analysis.api.resolution.symbol
 import org.jetbrains.kotlin.analysis.api.types.KaClassType
 import org.jetbrains.kotlin.analysis.api.types.KaType
 import org.jetbrains.kotlin.psi.KtCallExpression
+import org.jetbrains.kotlin.psi.KtClassOrObject
 import org.jetbrains.kotlin.psi.KtFile
 import org.jetbrains.kotlin.psi.KtLambdaExpression
 import org.jetbrains.kotlin.psi.psiUtil.getStrictParentOfType
@@ -35,8 +36,8 @@ class TransactorInWithContext(config: Config) :
         val type = analyze(expression) { owners(expression) }.firstOrNull { it in names } ?: return
         val enclosing = expression.parents.filterIsInstance<KtLambdaExpression>()
             .mapNotNull { it.getStrictParentOfType<KtCallExpression>() }
-        if (enclosing.none { analyze(it) { mayChangeDispatcher(it) } }) return
-        val message = "a $type call inside `withContext`; drop the `withContext`, because $type picks its own dispatcher"
+        if (enclosing.none { analyze(it) { mayChangeDispatcher(it) && !isInTransactionType(it) } }) return
+        val message = "a call on `$type` inside `withContext`; drop the `withContext`, because `$type` picks its own dispatcher"
         report(Finding(Entity.from(expression), message))
     }
 
@@ -47,6 +48,10 @@ class TransactorInWithContext(config: Config) :
         val supertypes = type.allSupertypes.mapNotNull { className(it) }.toSet()
         return CONTEXT_ELEMENT !in supertypes || DISPATCHER_ELEMENT in supertypes + className(type)
     }
+
+    private fun KaSession.isInTransactionType(call: KtCallExpression): Boolean =
+        call.parents.filterIsInstance<KtClassOrObject>().mapNotNull { it.classSymbol?.defaultType }
+            .any { type -> selfAndSupertypes(type).any { className(it) in names } }
 
     private fun KaSession.owners(expression: KtCallExpression): List<String> {
         val call = expression.resolveToCall()?.singleFunctionCallOrNull() ?: return emptyList()

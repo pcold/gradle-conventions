@@ -54,7 +54,7 @@ class SealedResultError(config: Config) :
         val error = normalized(result.typeArguments.lastOrNull()?.type ?: return null)
         val symbol = (error as? KaClassType)?.symbol as? KaNamedClassSymbol ?: return null
         if (error.isNothingType || symbol.modality == KaSymbolModality.SEALED || isSealedLeaf(symbol, error)) return null
-        return "`${symbol.name.asString()}` is not a sealed error hierarchy; use one, so that a `when` over the error is exhaustive"
+        return "`${symbol.name.asString()}` is not a sealed error hierarchy; declare the errors as a sealed type"
     }
 
     private fun KaSession.isSealedLeaf(symbol: KaNamedClassSymbol, type: KaType): Boolean =

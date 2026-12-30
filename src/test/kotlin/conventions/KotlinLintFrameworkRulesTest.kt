@@ -17,11 +17,11 @@ class KotlinLintFrameworkRulesTest : KotlinLintFixture() {
         val expected = setOf(
             listOf("Api", "`routing` holds only calls to route functions; move this into a `Route.xxxModule()` function", "RouteDispatcherShape"),
             listOf("Api", "the body of `get` must be one call to a private `RoutingContext` function in this file", "RouteDispatcherShape"),
-            listOf("Api", "`String` is not a sealed error hierarchy; use one, so that a `when` over the error is exhaustive", "SealedResultError"),
+            listOf("Api", "`String` is not a sealed error hierarchy; declare the errors as a sealed type", "SealedResultError"),
             listOf("Api", "kotlin.Result has no typed error; return fixture.Reply or fixture.Outcome", "SealedResultError"),
             listOf(
                 "Work",
-                "a fixture.Transactor call inside `withContext`; drop the `withContext`, because fixture.Transactor picks its own dispatcher",
+                "a call on `fixture.Transactor` inside `withContext`; drop the `withContext`, because `fixture.Transactor` picks its own dispatcher",
                 "TransactorInWithContext",
             ),
             listOf(

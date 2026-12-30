@@ -60,6 +60,30 @@ class TransactorInWithContextTest {
     }
 
     @Test
+    fun acceptsTheDispatcherSwitchOfATransactionType() {
+        val switch = "suspend fun <T> run(block: suspend () -> T): T = withContext(Dispatchers.IO) { inTransaction(block) }"
+        listOf(
+            "abstract class Switching : Transactor { $switch }",
+            "object Switching : BaseTransactor() { $switch }",
+            "class Switching(val db: Transactor) : Transactor by db {\n" +
+                "override suspend fun <T> inTransaction(block: suspend () -> T): T = withContext(Dispatchers.IO) { db.inTransaction(block) }\n}",
+        ).forEach { assertEquals(emptyList<String>(), messages("", "transactionTypes" to listOf("fixture.BaseTransactor"), code = it), it) }
+        listOf(
+            "class Service(val db: Transactor) { suspend fun work(): Int = withContext(Dispatchers.IO) { db.inTransaction { 1 } } }",
+            "suspend fun Transactor.work(): Int = withContext(Dispatchers.IO) { inTransaction { 1 } }",
+        ).forEach { assertEquals(listOf(message("fixture.Transactor")), messages("", code = it), it) }
+    }
+
+    @Test
+    fun acceptsTheDispatcherSwitchInTheConfiguredType() {
+        val declared = "class Pool { suspend fun <T> run(block: suspend () -> T): T = withContext(Dispatchers.IO) { execute(block) }\n" +
+            "private suspend fun <T> execute(block: suspend () -> T): T = block() }"
+        assertEquals(emptyList<String>(), messages("", "transactionTypes" to listOf("probe.Pool"), code = declared))
+        val used = "$declared\nsuspend fun use(pool: Pool): Int = withContext(Dispatchers.IO) { pool.run { 1 } }"
+        assertEquals(listOf(message("probe.Pool")), messages("", "transactionTypes" to listOf("probe.Pool"), code = used))
+    }
+
+    @Test
     fun readsAdditionalTransactionTypes() {
         val qualified = "transactionTypes" to listOf("other.Session")
         assertEquals(listOf(message("other.Session")), messages("withContext(Dispatchers.IO) { session.inTransaction { } }", qualified))
@@ -79,11 +103,13 @@ class TransactorInWithContextTest {
     }
 
     private fun message(type: String): String =
-        "a $type call inside `withContext`; drop the `withContext`, because $type picks its own dispatcher"
+        "a call on `$type` inside `withContext`; drop the `withContext`, because `$type` picks its own dispatcher"
 
-    private fun messages(body: String, vararg options: Pair<String, Any>): List<String> {
-        val code =
+    private fun messages(body: String, vararg options: Pair<String, Any>, code: String = ""): List<String> {
+        val file =
             """
+            package probe
+
             import fixture.BaseTransactor
             import fixture.Database
             import fixture.PooledTransactor
@@ -105,9 +131,11 @@ class TransactorInWithContextTest {
             ) {
                 $body
             }
+
+            $code
             """.trimIndent()
         return TransactorInWithContext(TestConfig("transactionType" to "fixture.Transactor", *options))
-            .lintWithContext(createEnvironment(), code, TRANSACTORS, SESSION).map { it.message }
+            .lintWithContext(createEnvironment(), file, TRANSACTORS, SESSION).map { it.message }
     }
 
     private companion object {

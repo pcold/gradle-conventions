@@ -71,7 +71,7 @@ class SealedResultErrorTest {
     }
 
     private fun unsealed(error: String): String =
-        "`$error` is not a sealed error hierarchy; use one, so that a `when` over the error is exhaustive"
+        "`$error` is not a sealed error hierarchy; declare the errors as a sealed type"
 
     private fun messages(code: String, vararg options: Pair<String, Any>): List<String> =
         SealedResultError(TestConfig("resultType" to "fixture.Result", *options))

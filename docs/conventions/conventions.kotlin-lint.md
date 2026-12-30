@@ -85,7 +85,7 @@ These further rules of the `conventions` rule set are off until a `detektConfig`
 | `SilentQueryParam` | a call chained with `?.` on `queryParameters[...]` | `queryParserFunction`, `queryParserFunctions`: the functions that the message recommends |
 | `TransactorInWithContext` | a call to a member of the transaction type, declared or inherited, in the lambda of `kotlinx.coroutines.withContext`, unless its context is a single element that is not a dispatcher, such as `NonCancellable` | `transactionType`, `transactionTypes` |
 
-The last three need the option with the singular name, and detekt fails without it. The plural option adds more names, for example from other modules. Every name must be fully qualified. A type must be a class or an interface, because a type alias matches nothing, and neither does a type that a module cannot resolve. `TransactorInWithContext` ignores a smart cast to the transaction type when the original type already has the method. Exclude the file that defines a query parser yourself:
+The last three need the option with the singular name, and detekt fails without it. The plural option adds more names, for example from other modules. Every name must be fully qualified. A type must be a class or an interface, because a type alias matches nothing, and neither does a type that a module cannot resolve. `TransactorInWithContext` ignores a smart cast to the transaction type when the original type already has the method. It also accepts a `withContext` in the body of the transaction type or of a subtype, because that is where the type picks its dispatcher. Exclude the file that defines a query parser yourself:
 
 ```yaml
 conventions:
