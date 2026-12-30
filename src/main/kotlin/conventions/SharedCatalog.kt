@@ -17,6 +17,7 @@ object SharedCatalog {
     val kotestConfig: String = release.getProperty("kotestConfig")
     val jooqGenerator: String = release.getProperty("jooqGenerator")
     val jooqTransactorRepository: String = release.getProperty("jooqTransactorRepository")
+    val result: String = release.getProperty("result")
     val pluginVersion: String = release.getProperty("version")
 
     fun requireMatchingVersion(project: Project) {
