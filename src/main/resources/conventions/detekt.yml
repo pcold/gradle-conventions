@@ -29,11 +29,13 @@ conventions:
   PositionalBoolean:
     active: true
   RouteDispatcherShape:
-    active: false
+    active: true
+    excludes: *tests
     routeFunctionSuffix: 'Routes'
   SealedResultError:
-    active: false
-    resultType: ''
+    active: true
+    excludes: *tests
+    resultType: 'conventions.result.Result'
     resultTypes: []
   SilentQueryParam:
     active: false

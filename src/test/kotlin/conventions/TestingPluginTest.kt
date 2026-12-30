@@ -64,17 +64,19 @@ class TestingPluginTest : TestingFixture() {
     }
 
     @Test
-    fun sharedConfigRunsOnOldTestJvms() {
-        JarFile(SharedCatalog.kotestConfig).use { jar ->
-            val classes = jar.entries().toList().filter { it.name.endsWith(".class") }
-            assertTrue(classes.isNotEmpty())
-            classes.forEach { entry ->
-                val version = DataInputStream(jar.getInputStream(entry)).use {
-                    it.readInt()
-                    it.readUnsignedShort()
-                    it.readUnsignedShort()
+    fun shippedLibrariesRunOnOldJvms() {
+        listOf(SharedCatalog.kotestConfig, SharedCatalog.result).forEach { library ->
+            JarFile(library).use { jar ->
+                val classes = jar.entries().toList().filter { it.name.endsWith(".class") }
+                assertTrue(classes.isNotEmpty(), library)
+                classes.forEach { entry ->
+                    val version = DataInputStream(jar.getInputStream(entry)).use {
+                        it.readInt()
+                        it.readUnsignedShort()
+                        it.readUnsignedShort()
+                    }
+                    assertEquals(JAVA_8_CLASS_FILE, version, entry.name)
                 }
-                assertEquals(JAVA_8_CLASS_FILE, version, entry.name)
             }
         }
     }

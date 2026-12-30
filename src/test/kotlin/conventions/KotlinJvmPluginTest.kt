@@ -31,7 +31,7 @@ class KotlinJvmPluginTest {
     fun compilesApplicationAndExplicitApiLibrary() {
         writeApplicationAndLibrary()
         val alwaysRuns = ALWAYS_RUNS + ("describe" to "It prints compiler settings and has no outputs.")
-        val result = pinned(alwaysRuns).succeeds("check", "describe")
+        val result = pinned(alwaysRuns).succeeds("check", "describe", ":library:testFixturesClasses")
 
         val app = "25 JVM_25 KOTLIN_2_3 KOTLIN_2_3 [-Xjsr305=strict, -Xconsistent-data-class-copy-visibility, -Xcontext-parameters]"
         assertTrue(result.output.contains(":app sample 1.2.3 $app"), result.output)
@@ -194,6 +194,7 @@ class KotlinJvmPluginTest {
             plugins {
                 id("conventions.kotlin-jvm")
                 `java-library`
+                `java-test-fixtures`
             }
             kotlinJvm {
                 javaVersion = 21
@@ -218,7 +219,25 @@ class KotlinJvmPluginTest {
             fun greeting(): String = application.name
             """.trimIndent() + "\n",
         )
-        write("library/src/main/kotlin/Library.kt", "package sample\npublic class Library\n")
+        write(
+            "library/src/main/kotlin/Library.kt",
+            """
+            package sample
+            import conventions.result.Result
+            public class Library {
+                public fun name(): Result<String, Nothing> = Result.Ok("library")
+            }
+            """.trimIndent() + "\n",
+        )
+        write(
+            "library/src/testFixtures/kotlin/Fixture.kt",
+            """
+            package sample
+            import conventions.result.Result
+            import conventions.result.map
+            public fun nameLength(): Result<Int, Nothing> = Library().name().map { it.length }
+            """.trimIndent() + "\n",
+        )
     }
 
     private fun writeHeapFixture(properties: String, configuration: String = "") {
