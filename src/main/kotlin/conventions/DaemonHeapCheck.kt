@@ -11,6 +11,7 @@ import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.TaskAction
+import org.gradle.api.tasks.UntrackedTask
 import java.lang.management.ManagementFactory
 import java.util.Properties
 
@@ -45,14 +46,11 @@ object DaemonHeapCheck {
     }
 }
 
+@UntrackedTask(because = "It reads the heap of the running Gradle daemon, which Gradle does not track.")
 abstract class DaemonHeapTask : DefaultTask() {
     @get:Internal abstract val propertiesFile: RegularFileProperty
     @get:Input abstract val moduleFloors: ListProperty<String>
     @get:Input @get:Optional abstract val effectiveFloor: Property<String>
-
-    init {
-        outputs.upToDateWhen { false }
-    }
 
     @TaskAction
     fun checkHeap() {

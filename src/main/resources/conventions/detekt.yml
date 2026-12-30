@@ -1,5 +1,58 @@
 conventions:
   active: true
+  ApplyOnDataClass:
+    active: true
+  CaughtExceptionLogging:
+    active: true
+    excludes: &tests ['**/src/test/**', '**/src/*Test/**', '**/src/testFixtures/**']
+    loggerTypes: ['io.github.oshai.kotlinlogging.KLogger', 'org.slf4j.Logger']
+  ChainDepth:
+    active: true
+    maxLinks: 3
+  ElseIfChain:
+    active: true
+    maxBranches: 2
+  ForbiddenSuppress/Waiver:
+    active: true
+    additionalRuleSetIds: []
+  FullyQualifiedReference:
+    active: true
+    allowedReferences: []
+  ListIndexing:
+    active: true
+    excludes: ['**/src/test/**', '**/src/*Test/**', '**/src/testFixtures/**']
+  MoneyAsBinaryFloat:
+    active: true
+    additionalMoneyTokens: []
+  NonLocalReturn:
+    active: true
+  PositionalBoolean:
+    active: true
+  RouteDispatcherShape:
+    active: false
+    routeFunctionSuffix: 'Routes'
+  SealedResultError:
+    active: false
+    resultType: ''
+    resultTypes: []
+  SilentQueryParam:
+    active: false
+    queryParserFunction: ''
+    queryParserFunctions: []
+  ThrowingCast:
+    active: true
+    excludes: ['**/src/test/**', '**/src/*Test/**', '**/src/testFixtures/**']
+  TransactorInWithContext:
+    active: false
+    transactionType: ''
+    transactionTypes: []
+  TypeEncodedName:
+    active: true
+    additionalPrefixes: []
+    additionalSuffixes: []
+  VarInProduction:
+    active: true
+    excludes: *tests
 
 NoComments:
   active: false
@@ -10,6 +63,196 @@ libraries:
     active: false
   LibraryCodeMustSpecifyReturnType:
     active: true
-    excludes: ['**/test/**', '**/*Test/**']
+    excludes: *tests
   LibraryEntitiesShouldNotBePublic:
     active: false
+
+complexity:
+  LongMethod:
+    allowedLines: 50
+  LongParameterList:
+    excludes: *tests
+    allowedFunctionParameters: 11
+    allowedConstructorParameters: 9
+  TooManyFunctions:
+    active: false
+
+coroutines:
+  GlobalCoroutineUsage:
+    active: true
+  InjectDispatcher:
+    dispatcherNames: [Default, Main, Unconfined]
+  SuspendFunSwallowedCancellation:
+    active: true
+
+exceptions:
+  InstanceOfCheckForException:
+    excludes: *tests
+  ThrowingExceptionsWithoutMessageOrCause:
+    excludes: *tests
+  TooGenericExceptionCaught:
+    excludes: *tests
+
+naming:
+  FunctionNaming:
+    excludes: *tests
+
+performance:
+  SpreadOperator:
+    excludes: *tests
+
+potential-bugs:
+  ElseCaseInsteadOfExhaustiveWhen:
+    active: true
+  IgnoredReturnValue:
+    ignoreFunctionCall: [io.kotest.matchers.nulls.shouldNotBeNull]
+  LateinitUsage:
+    active: true
+    excludes: *tests
+  UnsafeCallOnNullableType:
+    excludes: []
+
+standard-library:
+  CouldBeSequence:
+    active: true
+    excludes: *tests
+    allowedOperations: 3
+  ForEachOnRange:
+    excludes: *tests
+  UnnecessaryLet:
+    active: true
+    excludes: *tests
+
+style:
+  CanBeNonNullable:
+    active: true
+  DataClassShouldBeImmutable:
+    active: true
+  MagicNumber:
+    active: false
+  MultilineLambdaItParameter:
+    active: true
+    excludes: *tests
+  ReturnCount:
+    active: false
+  StringShouldBeRawString:
+    active: false
+  UseDataClass:
+    active: true
+    excludes: *tests
+
+  ForbiddenAnnotation/java:
+    active: true
+  ForbiddenAnnotation/throws:
+    active: true
+    annotations:
+      - { value: kotlin.jvm.Throws, reason: Kotlin does not enforce checked exceptions. }
+
+  ForbiddenImport/spring:
+    active: true
+    forbiddenImports:
+      - { value: org.springframework.**, reason: Use Ktor and constructor parameters. }
+  ForbiddenImport/jackson:
+    active: true
+    forbiddenImports:
+      - { value: com.fasterxml.jackson.**, reason: &json Use kotlinx.serialization. }
+      - { value: tools.jackson.**, reason: *json }
+  ForbiddenImport/arrow:
+    active: true
+    forbiddenImports:
+      - { value: arrow.**, reason: Use the Kotlin standard library. }
+  ForbiddenImport/jpa:
+    active: true
+    forbiddenImports:
+      - { value: javax.persistence.**, reason: &sql Use jOOQ. }
+      - { value: jakarta.persistence.**, reason: *sql }
+  ForbiddenImport/koin:
+    active: true
+    forbiddenImports:
+      - { value: org.koin.**, reason: &wiring Pass dependencies as constructor parameters. }
+  ForbiddenImport/kodein:
+    active: true
+    forbiddenImports:
+      - { value: org.kodein.**, reason: *wiring }
+  ForbiddenImport/dagger:
+    active: true
+    forbiddenImports:
+      - { value: dagger.**, reason: *wiring }
+      - { value: com.google.dagger.**, reason: *wiring }
+  ForbiddenImport/inject:
+    active: true
+    forbiddenImports:
+      - { value: com.google.inject.**, reason: *wiring }
+      - { value: javax.inject.**, reason: *wiring }
+      - { value: jakarta.inject.**, reason: *wiring }
+  ForbiddenImport/assertions:
+    active: true
+    forbiddenImports:
+      - { value: org.junit.jupiter.api.Assertions*, reason: &kotest Use Kotest assertions. }
+      - { value: org.junit.jupiter.api.assert*, reason: *kotest }
+      - { value: org.junit.jupiter.api.fail*, reason: *kotest }
+      - { value: org.junit.Assert*, reason: *kotest }
+      - { value: junit.framework.**, reason: *kotest }
+      - { value: kotlin.test.assert*, reason: *kotest }
+      - { value: kotlin.test.Asserter*, reason: *kotest }
+      - { value: kotlin.test.expect, reason: *kotest }
+      - { value: kotlin.test.fail, reason: *kotest }
+      - { value: org.assertj.**, reason: *kotest }
+      - { value: org.hamcrest.**, reason: *kotest }
+  ForbiddenImport/reflection:
+    active: true
+    excludes: *tests
+    allowedImports: [java.lang.reflect.Type]
+    forbiddenImports:
+      - { value: kotlin.reflect.full.**, reason: &reflection Do not use reflection in production code. }
+      - { value: kotlin.reflect.jvm.**, reason: *reflection }
+      - { value: java.lang.reflect.**, reason: *reflection }
+  ForbiddenImport/concurrency:
+    active: true
+    excludes: *tests
+    forbiddenImports:
+      - { value: java.util.concurrent.CompletableFuture, reason: &suspend Write asynchronous work as a suspend function. }
+      - { value: java.util.concurrent.Executors, reason: *suspend }
+  ForbiddenImport/ktor:
+    active: enableKtorRules
+    forbiddenImports:
+      - { value: io.ktor.serialization.gson.**, reason: *json }
+      - { value: io.ktor.serialization.jackson*.**, reason: *json }
+      - { value: io.ktor.server.plugins.di.**, reason: *wiring }
+
+  ForbiddenMethodCall/runBlocking:
+    active: true
+    excludes: *tests
+    methods:
+      - { value: kotlinx.coroutines.runBlocking, reason: Use a suspend function. Suppress this rule in a main function. }
+  ForbiddenMethodCall/runCatching:
+    active: true
+    excludes: *tests
+    methods:
+      - { value: kotlin.runCatching, reason: It also catches cancellation. Catch the specific exception type. }
+  ForbiddenMethodCall/concurrency:
+    active: true
+    excludes: *tests
+    methods:
+      - { value: kotlin.concurrent.thread, reason: *suspend }
+      - { value: kotlinx.coroutines.CoroutineScope, reason: 'Nothing cancels a scope without a parent. Use coroutineScope { }.' }
+  ForbiddenMethodCall/elements:
+    active: true
+    excludes: *tests
+    methods:
+      - { value: kotlin.collections.first, reason: &first Use firstOrNull unless the code proves that there is an element. }
+      - { value: kotlin.sequences.first, reason: *first }
+      - { value: kotlin.collections.single, reason: &single Use singleOrNull unless the code proves that there is exactly one element. }
+      - { value: kotlin.sequences.single, reason: *single }
+  ForbiddenMethodCall/jooq:
+    active: enableJooqRules
+    excludes: *tests
+    methods:
+      - { value: org.jooq.DSLContext.transaction, reason: &transaction Open transactions only in one helper that suppresses this rule. }
+      - { value: org.jooq.DSLContext.transactionResult, reason: *transaction }
+      - { value: org.jooq.DSLContext.transactionAsync, reason: *transaction }
+      - { value: org.jooq.DSLContext.transactionResultAsync, reason: *transaction }
+      - { value: org.jooq.DSLContext.transactionPublisher, reason: *transaction }
+      - { value: org.jooq.DSLContext.startTransaction, reason: *transaction }
+      - { value: org.jooq.impl.DSL.startTransaction, reason: *transaction }
+      - { value: org.jooq.kotlin.coroutines.transactionCoroutine, reason: *transaction }

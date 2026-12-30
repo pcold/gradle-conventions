@@ -1,16 +1,18 @@
 package conventions
 
-import org.gradle.testkit.runner.GradleRunner
+import conventions.harness.ConsumerBuild
+import conventions.harness.WarmTestKit
 import org.gradle.testkit.runner.TaskOutcome
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
+@ExtendWith(WarmTestKit::class)
 class VersionPinTest {
     @TempDir
     lateinit var tempDir: Path
@@ -44,10 +46,7 @@ class VersionPinTest {
             }
             """.trimIndent() + "\n",
         )
-        val result = GradleRunner.create()
-            .withProjectDir(consumer.toFile())
-            .withArguments(":app:help")
-            .build()
+        val result = ConsumerBuild(consumer, buildCache = true).succeeds(":app:help")
         assertEquals(TaskOutcome.SUCCESS, result.task(":app:help")!!.outcome)
     }
 
@@ -71,7 +70,7 @@ class VersionPinTest {
             }
             """.trimIndent() + "\n",
         )
-        val result = runner(consumer).build()
+        val result = ConsumerBuild(consumer, buildCache = true).succeeds("help")
         assertEquals(TaskOutcome.SUCCESS, result.task(":help")!!.outcome)
     }
 
@@ -81,7 +80,7 @@ class VersionPinTest {
         checkouts.git(producer, "tag", "0.2.0")
         val checkout = clone(producer, "0.1.0")
         val consumer = consumerFor(checkout, "0.2.0")
-        val result = runner(consumer).build()
+        val result = ConsumerBuild(consumer, buildCache = true).succeeds("help")
         assertEquals(TaskOutcome.SUCCESS, result.task(":help")!!.outcome)
     }
 
@@ -92,8 +91,7 @@ class VersionPinTest {
             checkout.resolve("src/main/kotlin/conventions/PlaceholderPlugin.kt").toFile().readText() + "\n",
         )
         val consumer = consumerFor(checkout, "0.1.0")
-        val result = runner(consumer).buildAndFail()
-        assertTrue(result.output.contains("gradle-conventions checkout has uncommitted changes."))
+        ConsumerBuild(consumer, buildCache = true).fails("gradle-conventions checkout has uncommitted changes.", "help")
     }
 
     @Test
@@ -102,8 +100,8 @@ class VersionPinTest {
         val settings = consumer.resolve("settings.gradle.kts")
         settings.writeText(settings.readText() + "plugins { id(\"conventions.settings\") }\n")
         consumer.resolve("build.gradle.kts").writeText("")
-        val result = runner(consumer).buildAndFail()
-        assertTrue(result.output.contains("gradle-conventions checkout is at tag 0.1.0 but the build requests 0.2.0."))
+        ConsumerBuild(consumer, buildCache = true)
+            .fails("gradle-conventions checkout is at tag 0.1.0 but the build requests 0.2.0.", "help")
     }
 
     private fun consumerFor(checkout: Path, version: String): Path {
@@ -132,8 +130,4 @@ class VersionPinTest {
 
     private fun clone(producer: Path, tag: String): Path =
         checkouts.clone(producer, tag, tempDir.resolve("gradle-conventions"))
-
-    private fun runner(consumer: Path) = GradleRunner.create()
-        .withProjectDir(consumer.toFile())
-        .withArguments("help")
 }

@@ -12,6 +12,8 @@ class MigrationsPlugin : ConventionPlugin() {
         project.pluginManager.apply("base")
         val names = project.provider { chains.names.toList() }
         val checkMigrations = project.tasks.register("checkMigrations") {
+            inputs.property("chains", names)
+            outputs.upToDateWhen { true }
             doLast {
                 if (names.get().isEmpty()) {
                     throw GradleException("migrations has no configured directory. Register one in the migrations block.")

@@ -1,0 +1,65 @@
+conventions:
+  CaughtExceptionLogging:
+    excludes: ['**']
+  ListIndexing:
+    excludes: ['**']
+  ThrowingCast:
+    excludes: ['**']
+  VarInProduction:
+    excludes: ['**']
+
+libraries:
+  LibraryCodeMustSpecifyReturnType:
+    excludes: ['**']
+
+complexity:
+  LongParameterList:
+    excludes: ['**']
+
+exceptions:
+  InstanceOfCheckForException:
+    excludes: ['**']
+  ThrowingExceptionsWithoutMessageOrCause:
+    excludes: ['**']
+  TooGenericExceptionCaught:
+    excludes: ['**']
+
+naming:
+  FunctionNaming:
+    excludes: ['**']
+
+performance:
+  SpreadOperator:
+    excludes: ['**']
+
+potential-bugs:
+  LateinitUsage:
+    excludes: ['**']
+
+standard-library:
+  CouldBeSequence:
+    excludes: ['**']
+  ForEachOnRange:
+    excludes: ['**']
+  UnnecessaryLet:
+    excludes: ['**']
+
+style:
+  MultilineLambdaItParameter:
+    excludes: ['**']
+  UseDataClass:
+    excludes: ['**']
+  ForbiddenImport/reflection:
+    excludes: ['**']
+  ForbiddenImport/concurrency:
+    excludes: ['**']
+  ForbiddenMethodCall/runBlocking:
+    excludes: ['**']
+  ForbiddenMethodCall/runCatching:
+    excludes: ['**']
+  ForbiddenMethodCall/concurrency:
+    excludes: ['**']
+  ForbiddenMethodCall/elements:
+    excludes: ['**']
+  ForbiddenMethodCall/jooq:
+    excludes: ['**']

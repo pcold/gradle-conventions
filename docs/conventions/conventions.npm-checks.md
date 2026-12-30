@@ -1,0 +1,15 @@
+Apply `conventions.npm-checks` next to `alias(conventions.plugins.node.gradle)` to check npm projects other than the front end. Register each one by name in the `npmChecks` block, for example `register("docs") { directory = file("docs"); scripts = listOf("lint", "format:check") }`:
+
+| Setting | Default |
+| --- | --- |
+| `directory` | required; holds `package.json` and the lockfile |
+| `scripts` | required; the npm scripts that `check` runs |
+| `taskPrefix` | the registered name |
+| `installArgs` | empty; added after `npm ci` |
+| `sourcePatterns` | `**`; files in `directory` that the scripts read |
+| `excludePatterns` | empty; files that `sourcePatterns` matches but the scripts do not read |
+| `nodeVersion` | the shared catalog's version; must meet the security floor of its major version |
+
+The example adds `docsInstall`, `docsLint` and `docsFormatCheck`. A script runs again when the manifest, the lockfile, `.npmrc`, `.gitignore`, the root `.editorconfig` or a source file changes. Installed dependencies and the module's build directory are never source files. Exclude other generated files, such as coverage reports, with `excludePatterns`. Environment variables and files outside `directory` are not tracked, so declare those a script reads with `tasks.named { it == "docsLint" }.configureEach { inputs.file("shared.json") }`. Do the same on `docsInstall` for other files that the installation reads, such as patches.
+
+The build fails when two tasks would get the same name, when two registrations share a directory, and when `package.json` does not define a script. Projects with the front end's Node version use the front end's installation, and every other version is installed once per module with the npm it bundles, not `node.npmVersion`. The Node plugin adds a repository to the module. By default, Gradle then ignores the repositories in the settings file for that module, so declare the ones it needs in the module too.
