@@ -35,9 +35,10 @@ tasks.withType<GenerateModuleMetadata>().configureEach { enabled = false }
 
 tasks.register<Sync>("writeRepository") {
     val pom = tasks.named<GenerateMavenPom>("generatePomFileForLibraryPublication")
+    val pomName = "${library.artifactId}-${library.version}.pom"
     into(layout.buildDirectory.dir("repository"))
     into("${library.groupId.replace('.', '/')}/${library.artifactId}/${library.version}") {
         from(tasks.jar)
-        from(pom) { rename { "${library.artifactId}-${library.version}.pom" } }
+        from(pom) { rename { pomName } }
     }
 }
