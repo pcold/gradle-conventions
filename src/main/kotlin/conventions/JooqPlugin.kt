@@ -5,6 +5,8 @@ import org.gradle.api.Project
 import org.gradle.api.file.Directory
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.FileCollection
+import org.gradle.api.file.FileSystemLocation
+import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.file.SourceDirectorySet
 import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.MapProperty
@@ -14,7 +16,6 @@ import org.gradle.api.provider.SetProperty
 import org.gradle.api.tasks.JavaExec
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.SourceSetContainer
-import org.gradle.api.tasks.TaskProvider
 import org.gradle.api.tasks.WriteProperties
 import java.io.Serializable
 
@@ -46,6 +47,12 @@ interface JooqConventionsExtension {
     val flywayPlaceholders: MapProperty<String, String>
     val forcedTypes: ListProperty<JooqForcedType>
     val deprecationOnUnknownTypes: Property<Boolean>
+    val schemaDumpFile: RegularFileProperty
+    val schemaDumpEnabled: Property<Boolean>
+    val schemaDumpHeader: Property<String>
+    val schemaDumpRestrictKey: Property<String>
+    val excludeFlywayHistory: Property<Boolean>
+    val schemaDumpDiffLimit: Property<Int>
 }
 
 class JooqPlugin : ConventionPlugin() {
@@ -55,6 +62,11 @@ class JooqPlugin : ConventionPlugin() {
         settings.flywaySchema.convention(settings.schemaName)
         settings.postgresImage.convention("library/postgres:18-alpine")
         settings.deprecationOnUnknownTypes.convention(true)
+        settings.schemaDumpEnabled.convention(settings.schemaDumpFile.map { true }.orElse(false))
+        settings.schemaDumpHeader.convention("Generated from the migrations by the updateSchemaDump task. Do not edit.")
+        settings.schemaDumpRestrictKey.convention("schemadump")
+        settings.excludeFlywayHistory.convention(true)
+        settings.schemaDumpDiffLimit.convention(100)
         val required = mapOf(
             "migrationsDirectory" to settings.migrationsDirectory,
             "schemaName" to settings.schemaName,
@@ -66,17 +78,35 @@ class JooqPlugin : ConventionPlugin() {
             settings.flywayPlaceholders,
             settings.forcedTypes,
             settings.deprecationOnUnknownTypes,
+            settings.schemaDumpFile,
+            settings.schemaDumpEnabled,
+            settings.schemaDumpHeader,
+            settings.schemaDumpRestrictKey,
+            settings.excludeFlywayHistory,
+            settings.schemaDumpDiffLimit,
         )
         (required.values + settings.flywaySchema + settings.postgresImage + settings.postgresPortRange + customizations)
             .forEach { it.finalizeValueOnRead() }
         GeneratedPackages.of(project).add(settings.packageName)
-        val generate = registerGenerator(project, settings)
+        createGeneratorClasspath(project)
+        val containers = containerSettings(project)
+        val generate = project.tasks.register("generateJooq", JavaExec::class.java) {
+            description = "Generates jOOQ classes from the migrations in a temporary Postgres container."
+            mainClass.set("conventions.jooq.JooqGeneratorKt")
+            outputs.dir(generatedClasses(project)).withPropertyName("generatedClasses")
+            configureGenerator(this, settings, containers)
+        }
         project.afterEvaluate {
-            val missing = required.filterValues { !it.isPresent }.keys
+            val dump = if (settings.schemaDumpEnabled.get()) mapOf("schemaDumpFile" to settings.schemaDumpFile) else emptyMap()
+            val missing = (required + dump).filterValues { !it.isPresent }.keys
             if (missing.isNotEmpty()) {
                 throw GradleException("Set ${missing.joinToString()} in the jooqConventions block of $displayName.")
             }
-            generate.configure { configureArguments(this, settings) }
+            generate.configure {
+                val names = listOf(settings.schemaName, settings.packageName).map { it.get() }
+                configureArguments(this, settings, generatedClasses(project).get(), names + customizations(settings))
+            }
+            if (settings.schemaDumpEnabled.get()) registerSchemaDump(project, settings, containers)
             project.pluginManager.withPlugin("conventions.kotlin-lint") {
                 project.extensions.getByType(KotlinLintExtension::class.java).generatedDirectories.from(generatedClasses(project))
             }
@@ -86,47 +116,71 @@ class JooqPlugin : ConventionPlugin() {
         sourceSets.getByName("test").resources.srcDir(sharedPostgresSettings(project, settings))
     }
 
-    private fun registerGenerator(project: Project, settings: JooqConventionsExtension): TaskProvider<JavaExec> {
+    private fun createGeneratorClasspath(project: Project) {
         val catalog = SharedCatalog.of(project)
-        val generator = project.configurations.create("jooqGenerator") { isCanBeConsumed = false }
+        val generator = project.configurations.create(GENERATOR) { isCanBeConsumed = false }
         val libraries = listOf("jooq-codegen", "flyway-core", "flyway-postgres", "postgres", "testcontainers-postgres", "logback-classic")
         libraries.forEach { project.dependencies.addProvider(generator.name, catalog.findLibrary(it).get()) }
         project.dependencies.add(generator.name, "org.jetbrains.kotlin:kotlin-stdlib:${SharedCatalog.version(catalog, "kotlin")}")
         project.dependencies.add(generator.name, project.files(SharedCatalog.jooqGenerator))
-        val containers = containerSettings(project)
-        return project.tasks.register("generateJooq", JavaExec::class.java) {
-            group = "build"
-            description = "Generates jOOQ classes from the migrations in a temporary Postgres container."
-            classpath = generator
-            mainClass.set("conventions.jooq.JooqGeneratorKt")
-            inputs.dir(settings.migrationsDirectory).withPropertyName("migrations").withPathSensitivity(PathSensitivity.RELATIVE)
-            outputs.dir(generatedClasses(project)).withPropertyName("generatedClasses")
-            outputs.cacheIf { true }
-            Testcontainers.configure(project, this, containers)
-        }
     }
 
-    private fun configureArguments(task: JavaExec, settings: JooqConventionsExtension) {
-        val paths = listOf(settings.migrationsDirectory.get(), generatedClasses(task.project).get())
-        val names = listOf(settings.schemaName, settings.flywaySchema, settings.packageName, settings.postgresImage)
+    private fun configureGenerator(task: JavaExec, settings: JooqConventionsExtension, containers: TestcontainersSettings) {
+        task.group = "build"
+        task.classpath = task.project.configurations.getByName(GENERATOR)
+        task.inputs.dir(settings.migrationsDirectory).withPropertyName("migrations").withPathSensitivity(PathSensitivity.RELATIVE)
+        task.outputs.cacheIf { true }
+        Testcontainers.configure(task.project, task, containers)
+    }
+
+    private fun configureArguments(task: JavaExec, settings: JooqConventionsExtension, output: FileSystemLocation, options: List<String>) {
+        val (migrations, destination) = listOf(settings.migrationsDirectory.get(), output)
+            .map { it.asFile.relativeTo(task.project.projectDir).path }
+        val placeholders = settings.flywayPlaceholders.get()
         task.setArgs(
-            paths.map { it.asFile.relativeTo(task.project.projectDir).path } +
-                names.map { it.get() } +
-                customizations(settings),
+            listOf(migrations, settings.flywaySchema.get(), settings.postgresImage.get(), placeholders.size.toString()) +
+                placeholders.flatMap { it.toPair().toList() } + destination + options,
         )
         settings.postgresPortRange.orNull?.let { task.environment(PORT_RANGE_VARIABLE, it) }
         task.systemProperties[DOCKER_API_PROPERTY]?.let { task.environment(DOCKER_API_PROPERTY, it) }
         task.systemProperties = task.systemProperties - DOCKER_API_PROPERTY
     }
 
+    private fun registerSchemaDump(project: Project, settings: JooqConventionsExtension, containers: TestcontainersSettings) {
+        val dump = project.layout.buildDirectory.file("generated/schema-dump/schema.sql")
+        val generate = project.tasks.register("generateSchemaDump", JavaExec::class.java) {
+            description = "Dumps the schema that the migrations create in a temporary Postgres container."
+            mainClass.set("conventions.jooq.SchemaDumpKt")
+            outputs.file(dump).withPropertyName("schemaDump")
+            configureGenerator(this, settings, containers)
+            val options = listOf(settings.schemaDumpHeader, settings.schemaDumpRestrictKey, settings.excludeFlywayHistory)
+            configureArguments(this, settings, dump.get(), options.map { it.get().toString() })
+        }
+        val update = project.tasks.register("updateSchemaDump", UpdateSchemaDumpTask::class.java) {
+            group = "build"
+            description = "Writes the schema dump to the tracked file."
+            generatedDump.set(generate.map { dump.get() })
+            trackedDump.set(settings.schemaDumpFile)
+        }
+        val check = project.tasks.register("checkSchemaDump", CheckSchemaDumpTask::class.java) {
+            group = "verification"
+            description = "Fails when the tracked schema dump does not match the migrations."
+            mustRunAfter(update)
+            generatedDump.set(generate.map { dump.get() })
+            trackedDump.set(settings.schemaDumpFile)
+            diffLimit.set(settings.schemaDumpDiffLimit)
+            updateCommand.set("./gradlew ${project.absoluteProjectPath("updateSchemaDump")}")
+            outputs.upToDateWhen { true }
+        }
+        project.tasks.named("check").configure { dependsOn(check) }
+    }
+
     private fun customizations(settings: JooqConventionsExtension): List<String> {
-        val placeholders = settings.flywayPlaceholders.get()
         val tables = listOf(settings.includedTables, settings.excludedTables).map { it.get().joinToString("\n|") }
         val forcedTypes = settings.forcedTypes.get().flatMap {
             listOf(it.userType, it.includeTypes, it.includeExpression, it.converter, it.binding).map(String?::orEmpty)
         }
-        return tables + settings.deprecationOnUnknownTypes.get().toString() +
-            placeholders.size.toString() + placeholders.flatMap { it.toPair().toList() } + forcedTypes
+        return tables + settings.deprecationOnUnknownTypes.get().toString() + forcedTypes
     }
 
     private fun generatedClasses(project: Project): Provider<Directory> = project.layout.buildDirectory.dir("generated/jooq")
@@ -154,6 +208,7 @@ class JooqPlugin : ConventionPlugin() {
     }
 
     private companion object {
+        const val GENERATOR = "jooqGenerator"
         const val DOCKER_API_PROPERTY = "api.version"
         const val PORT_RANGE_VARIABLE = "CONVENTIONS_POSTGRES_PORT_RANGE"
     }

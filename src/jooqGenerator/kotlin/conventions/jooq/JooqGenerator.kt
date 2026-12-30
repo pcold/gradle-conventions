@@ -25,25 +25,33 @@ private const val CONNECTION_RETRIES = 3
 private const val FORCED_TYPE_FIELDS = 5
 private val startupTimeout = Duration.ofSeconds(60)
 
-private class Settings(arguments: Iterator<String>) {
+internal class MigratedDatabase(arguments: Iterator<String>) {
     val migrations = arguments.next()
+    val flywaySchema = arguments.next()
+    val image = arguments.next()
+    val placeholders = List(arguments.next().toInt()) { arguments.next() to arguments.next() }.toMap()
+
+    fun use(block: (PostgreSQLContainer) -> Unit) = withPostgres(image, System.getenv("CONVENTIONS_POSTGRES_PORT_RANGE")) {
+        migrate(it, this)
+        block(it)
+    }
+}
+
+private class Settings(arguments: Iterator<String>) {
     val output = arguments.next()
     val schema = arguments.next()
-    val flywaySchema = arguments.next()
     val packageName = arguments.next()
-    val image = arguments.next()
     val includedTables = arguments.next()
     val excludedTables = arguments.next()
     val deprecationOnUnknownTypes = arguments.next().toBoolean()
-    val placeholders = List(arguments.next().toInt()) { arguments.next() to arguments.next() }.toMap()
     val forcedTypes = arguments.asSequence().chunked(FORCED_TYPE_FIELDS).map(::forcedType).toList()
 }
 
 fun main(args: Array<String>) {
-    val settings = Settings(args.iterator())
-    val portRange = System.getenv("CONVENTIONS_POSTGRES_PORT_RANGE")
-    withPostgres(settings.image, portRange) { postgres ->
-        migrate(postgres, settings)
+    val arguments = args.iterator()
+    val database = MigratedDatabase(arguments)
+    val settings = Settings(arguments)
+    database.use { postgres ->
         File(settings.output).deleteRecursively()
         GenerationTool.generate(configuration(postgres, settings))
         check(File(settings.output).walk().any { it.isFile }) {
@@ -77,18 +85,18 @@ private fun withPostgres(image: String, portRange: String?, block: (PostgreSQLCo
     }
 }
 
-private fun migrate(postgres: PostgreSQLContainer, settings: Settings) {
+private fun migrate(postgres: PostgreSQLContainer, database: MigratedDatabase) {
     val result = Flyway.configure()
         .dataSource(postgres.jdbcUrl, postgres.username, postgres.password)
         .connectRetries(CONNECTION_RETRIES)
-        .schemas(settings.flywaySchema)
+        .schemas(database.flywaySchema)
         .createSchemas(true)
         .validateMigrationNaming(true)
-        .locations("filesystem:${settings.migrations}")
-        .placeholders(settings.placeholders)
+        .locations("filesystem:${database.migrations}")
+        .placeholders(database.placeholders)
         .load()
         .migrate()
-    check(result.migrationsExecuted > 0) { "The migrations directory ${settings.migrations} has no migrations." }
+    check(result.migrationsExecuted > 0) { "The migrations directory ${database.migrations} has no migrations." }
 }
 
 private fun configuration(postgres: PostgreSQLContainer, settings: Settings): Configuration =

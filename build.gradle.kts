@@ -217,6 +217,7 @@ tasks.check { dependsOn(checkTestTime) }
 
 dependencies {
     implementation("com.google.code.gson:gson:2.14.0")
+    implementation("io.github.java-diff-utils:java-diff-utils:4.18")
     implementation("org.ec4j.core:ec4j-core:1.1.1")
     "kotestConfigCompileOnly"(conventions.kotest.runner.junit5)
     "jooqGeneratorCompileOnly"(conventions.jooq.codegen)
