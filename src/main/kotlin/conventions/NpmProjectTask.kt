@@ -29,7 +29,7 @@ abstract class NpmProjectTask @Inject constructor(private val processes: ExecOpe
     @get:Input abstract val npmScript: Property<String>
     @get:Internal abstract val nodeExecutable: Property<String>
     @get:Internal abstract val searchPath: ListProperty<String>
-    @get:InputFiles @get:PathSensitive(PathSensitivity.ABSOLUTE) abstract val manifests: ConfigurableFileCollection
+    @get:InputFiles @get:PathSensitive(PathSensitivity.ABSOLUTE) abstract val trackedFiles: ConfigurableFileCollection
 
     protected fun npm(arguments: List<String>) {
         processes.exec {

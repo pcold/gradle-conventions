@@ -10,12 +10,8 @@ internal class NpmProjectTasks(private val project: Project) {
 
     fun register(npmProjects: List<NpmProject>) {
         npmProjects.forEach(::requireComplete)
-        npmProjects.groupBy { it.directory.get().asFile.canonicalFile }.forEach { (directory, sharing) ->
-            if (sharing.size > 1) {
-                val names = sharing.joinToString { it.name }
-                throw GradleException("npmChecks projects $names share $directory. Register it once with all scripts.")
-            }
-        }
+        project.extensions.findByType(FrontendExtension::class.java)?.let { NpmDirectories.claim(project, it) }
+        npmProjects.forEach { NpmDirectories.claim(project, it) }
         npmProjects.forEach(::registerTasks)
     }
 
@@ -45,7 +41,7 @@ internal class NpmProjectTasks(private val project: Project) {
                 configure(this, npmProject, node)
                 script.set(scriptName)
                 sources.from(sources(npmProject))
-                manifests.from(npmProject.directory.file(".gitignore"), project.rootDir.resolve(".editorconfig"))
+                trackedFiles.from(npmProject.directory.file(".gitignore"), project.rootDir.resolve(".editorconfig"))
                 successStamp.set(project.layout.buildDirectory.file("npm-checks/$taskName/passed"))
             }
             project.tasks.named("check") { dependsOn(check) }
@@ -61,8 +57,9 @@ internal class NpmProjectTasks(private val project: Project) {
         task.nodeExecutable.set(node.executable)
         task.npmScript.set(node.npmScript)
         node.searchPath.forEach(task.searchPath::add)
-        task.manifests.from(
+        task.trackedFiles.from(
             listOf("package.json", "package-lock.json", "npm-shrinkwrap.json", ".npmrc").map { npmProject.directory.file(it) },
+            npmProject.installInputs,
         )
     }
 

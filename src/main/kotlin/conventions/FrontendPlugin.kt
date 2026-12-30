@@ -36,6 +36,7 @@ class FrontendPlugin @Inject constructor(private val fileOperations: FileSystemO
             }
             frontend.nodeVersion.finalizeValue()
             NodeFloor.require(project, frontend.nodeVersion.get())
+            NpmDirectories.claim(project, frontend)
         }
     }
 

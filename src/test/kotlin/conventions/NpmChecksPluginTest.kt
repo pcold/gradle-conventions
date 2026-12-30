@@ -122,6 +122,17 @@ class NpmChecksPluginTest : FrontendFixture() {
     }
 
     @Test
+    fun rerunsScriptsWhenAnInstallInputChanges() {
+        writeNpmChecks(docs = "sourcePatterns = listOf(\"src/**\")\ninstallInputs.from(\"patches\")")
+        write("patches/checks.patch", "first\n")
+        build("check")
+        write("patches/checks.patch", "second\n")
+        val patched = build("check")
+        listOf("docsInstall", "docsLint", "docsFormatCheck").forEach { patched.assertOutcome(it, TaskOutcome.SUCCESS) }
+        listOf("toolsInstall", "toolsTest").forEach { patched.assertOutcome(it, TaskOutcome.UP_TO_DATE) }
+    }
+
+    @Test
     fun ignoresTheBuildDirectoryOfAnNpmProjectInTheModuleRoot() {
         writeNpmProject(".", "\"lint\": \"checks lint\"")
         writeNpmChecks(docs = "}\nregister(\"root\") {\ndirectory = layout.projectDirectory\nscripts = listOf(\"lint\")")
@@ -165,12 +176,33 @@ class NpmChecksPluginTest : FrontendFixture() {
     }
 
     @Test
+    fun rejectsTheDirectoryOfTheFrontEnd() {
+        val frontend = "id(\"conventions.frontend\")"
+        val script = buildScript("register(\"ui\") { directory = file(\"ui\"); scripts = listOf(\"lint\") }", frontend)
+        val reversed = script.replace("\n$frontend", "").replace("plugins {", "plugins {\n$frontend")
+        listOf(script, reversed).forEach {
+            write("build.gradle.kts", it)
+            assertFailure("Both the front end and npmChecks project ui of root project 'consumer' install the dependencies in")
+        }
+    }
+
+    @Test
+    fun rejectsDirectoriesOfOtherModules() {
+        write("settings.gradle.kts", read("settings.gradle.kts") + "\ninclude(\"site\")\n")
+        write("site/build.gradle.kts", buildScript("register(\"site\") { directory = file(\"../docs\"); scripts = listOf(\"lint\") }"))
+        assertFailure("Both npmChecks project docs of root project 'consumer' and npmChecks project site of project ':site' install")
+        val frontend = "plugins {\nalias(conventions.plugins.node.gradle)\nid(\"conventions.frontend\")\n}\n"
+        write("site/build.gradle.kts", frontend + "frontend { directory = file(\"../docs\") }\n")
+        assertFailure("Both npmChecks project docs of root project 'consumer' and the front end install")
+    }
+
+    @Test
     fun rejectsUnusableConfiguration() {
         mapOf(
             "register(\"docs\") { scripts = listOf(\"lint\") }" to "npmChecks project docs needs a directory and at least one script.",
             "register(\"docs\") { directory = file(\"docs\") }" to "npmChecks project docs needs a directory and at least one script.",
             "listOf(\"a\", \"b\").forEach { register(it) { directory = file(\"docs\"); scripts = listOf(\"lint\") } }" to
-                "npmChecks projects a, b share",
+                "Both npmChecks project a of root project 'consumer' and npmChecks project b of root project 'consumer' install",
             "register(\"docs\") { directory = file(\"docs\"); scripts = listOf(\"lint\"); nodeVersion = \"22.9.0\" }" to
                 "Node 22.9.0 does not meet a security floor.",
         ).forEach { (configuration, message) ->
