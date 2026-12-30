@@ -1,3 +1,11 @@
+## Why
+
+- A minimum for the whole module lets an untested change pass while older tests keep the total above it. This task measures only the changed lines.
+- A project otherwise writes a script that matches `git diff` with the Kover and LCOV reports. When two modules have a file with the same package and name, such a script can read the wrong report and miss uncovered lines.
+- A script that treats a missing or empty report as nothing to measure passes when the tests did not run. This task fails instead.
+
+## Usage
+
 Apply `conventions.diff-coverage` in a module, such as the root project, to fail `diffCoverage` when the tests cover too few of the changed lines in that module and the modules nested in it. The task compares the working tree, including untracked files, with the merge base of `HEAD` and `baseRef`, so fetch that history in CI. Lines that no report lists, such as blank lines, and files marked `linguist-generated` do not count. The `diffCoverage` extension belongs to that module only:
 
 | Setting | Default |

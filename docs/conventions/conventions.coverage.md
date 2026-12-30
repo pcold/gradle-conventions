@@ -1,3 +1,11 @@
+## Why
+
+- Kover without a verification rule accepts any coverage, so each module otherwise needs its own rule. A module with code but no tests is easy to miss.
+- Kover measures extra test source sets, such as `integrationTest`, as if they were production code, which distorts the percentage.
+- Generated code that no test calls lowers the percentage until someone excludes its package by hand. Here the plugin that generates the code registers the package.
+
+## Usage
+
 Apply `conventions.coverage` in each Kotlin module, next to the Kotlin plugin and `alias(conventions.plugins.kover)`. In a multi-module build, the root project can declare those two with `apply false`. `check` writes the Kover XML report to `build/reports/kover/report.xml` and fails when the line coverage of the module is below its minimum, also when the module has code but no tests. Run `koverXmlReport` to write only the report. The `coverage` extension belongs to that module only:
 
 | Setting | Default |

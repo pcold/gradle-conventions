@@ -1,3 +1,12 @@
+## Why
+
+- Each project otherwise maintains its own detekt and ktlint configuration, and a rule that one project adds after a bug does not reach the others.
+- detekt without a classpath skips the rules that need types and still passes. Here the build fails.
+- The rules reject code that compiles and then fails or misleads at run time, such as money in a `Double`, a cast that throws, or a `catch` that drops the exception.
+- A `@Suppress` without a reason leaves the next reader unable to tell whether it is still needed. The build rejects one on a rule of the `conventions` rule set.
+
+## Usage
+
 Apply `conventions.kotlin-lint` in each Kotlin module, next to the Kotlin plugin, `alias(conventions.plugins.detekt)` and `alias(conventions.plugins.ktlint)`. In a multi-module build, the root project can declare those three with `apply false`. `check` fails on every detekt or ktlint violation, and also when detekt has no classpath or meets code that does not resolve. The `kotlinLint` extension belongs to that module only:
 
 | Setting | Default |

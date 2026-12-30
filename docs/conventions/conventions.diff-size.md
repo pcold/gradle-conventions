@@ -1,3 +1,11 @@
+## Why
+
+- Without a limit in the build, an author learns that a change is too large to review after opening the pull request, when splitting it means redoing finished work.
+- A size script in CI has to leave out tests, follow renames and find the merge base. If it compares with the tip of the base branch instead, it also counts the changes of other people.
+- Git does not install hooks from a clone, so each contributor has to set `core.hooksPath` by hand. Those who forget find a failed `check` in CI instead of before the push.
+
+## Usage
+
 Apply `conventions.diff-size` to add `diffSize` and `installGitHooks` to `check`. `diffSize` counts the added and deleted non-test lines since the merge base with `baseRef`, and fails above `cap`. `installGitHooks` writes a `pre-push` hook that runs `check`, and leaves existing hooks alone. The `diffSize` extension has these settings:
 
 | Setting | Default |

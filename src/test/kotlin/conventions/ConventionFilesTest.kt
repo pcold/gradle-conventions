@@ -86,8 +86,27 @@ class ConventionFilesTest {
 
     @Test
     fun failsForDocWithoutDescriptor() {
-        doc("removed").writeText("Apply `conventions.removed`.\n")
+        doc("removed").writeText("## Why\n\n- It prevented a failure.\n")
         failsCheck("docs/conventions/conventions.removed.md has no descriptor in src/main/plugins.")
+    }
+
+    @Test
+    fun failsForDocThatDoesNotOpenWithWhy() {
+        val message = "docs/conventions/conventions.placeholder.md must open with a '## Why' section that has at least one bullet."
+        val why = "## Why\n\n- It prevents a failure.\n"
+        listOf(
+            "",
+            "Apply `conventions.placeholder`.\n",
+            "## Usage\n\nApply it.\n\n$why",
+            "Apply it.\n\n$why",
+            "## Why\n",
+            "## Why\n\n-\n\n## Usage\n\n- Apply it.\n",
+        ).forEach {
+            doc("placeholder").writeText(it)
+            failsCheck(message)
+        }
+        doc("placeholder").writeText(why)
+        gradle(alwaysCompiles).succeeds("checkConventionFiles")
     }
 
     @Test
@@ -127,7 +146,7 @@ class ConventionFilesTest {
 
     private fun addConvention(name: String, type: String) {
         descriptor(name).writeText("implementationClass=conventions.$type\n")
-        doc(name).writeText("Apply `conventions.$name`.\n")
+        doc(name).writeText("## Why\n\n- It prevents a failure.\n\n## Usage\n\nApply `conventions.$name`.\n")
         producer.resolve("src/main/kotlin/conventions/$type.kt").writeText(
             """
             package conventions

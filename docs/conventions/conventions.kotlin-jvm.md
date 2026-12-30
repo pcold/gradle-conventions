@@ -1,3 +1,12 @@
+## Why
+
+- Each module otherwise repeats the Java toolchain, the JVM target, and the Kotlin language and API versions. A module that misses an update compiles for another version than the rest.
+- Without `-Xjsr305=strict`, a wrong use of a Java API with JSR-305 null annotations is only a warning, and the null fails at run time. The plugin sets the flag.
+- Without `-Xconsistent-data-class-copy-visibility`, `copy` stays public on a data class with a private constructor, so callers can skip the checks in its factory. The plugin sets the flag.
+- Without `-Xmx`, the Gradle daemon gets 512 MiB, and a larger build runs out of memory. A setting in a user's Gradle home can also lower the heap on one machine. `checkDaemonHeap` reports both.
+
+## Usage
+
 Apply `conventions.kotlin-jvm` in each Kotlin module, next to the Kotlin plugin. The `kotlinJvm` extension belongs to that module only:
 
 | Setting | Default |
