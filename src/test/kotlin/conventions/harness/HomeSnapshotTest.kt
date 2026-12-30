@@ -89,6 +89,14 @@ class HomeSnapshotTest {
     }
 
     @Test
+    fun keepsAnOldSnapshotThatARunUsesAgain() {
+        modules("a")
+        snapshots().single().setLastModifiedTime(FileTime.from(Instant.now() - Duration.ofDays(8)))
+        assertEquals("first", modules("b"))
+        assertEquals(listOf("first"), warmed)
+    }
+
+    @Test
     fun keepsNoSnapshotOfAFailedWarmUp() {
         assertThrows(IllegalStateException::class.java) { HomeSnapshot(store, listOf(input)) { error("offline") }.prepare(tempDir.resolve("failed")) }
         assertTrue(snapshots().isEmpty())

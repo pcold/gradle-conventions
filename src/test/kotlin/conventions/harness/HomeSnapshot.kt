@@ -62,9 +62,12 @@ class HomeSnapshot(private val store: Path, private val inputs: List<Path>, priv
 
     private fun key(): String {
         val digest = MessageDigest.getInstance("SHA-256")
-        inputs.flatMap { input -> Files.walk(input).use { paths -> paths.filter { it.isRegularFile() }.sorted().toList() } }.forEach {
-            digest.update("${it.invariantSeparatorsPathString}\u0000".toByteArray())
-            digest.update(MessageDigest.getInstance("SHA-256").digest(it.readBytes()))
+        inputs.forEach { input ->
+            val files = Files.walk(input).use { paths -> paths.filter { it.isRegularFile() }.sorted().toList() }
+            files.forEach {
+                digest.update("${input.name}/${it.relativeTo(input).invariantSeparatorsPathString}\u0000".toByteArray())
+                digest.update(MessageDigest.getInstance("SHA-256").digest(it.readBytes()))
+            }
         }
         return HexFormat.of().formatHex(digest.digest())
     }

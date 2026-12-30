@@ -1,24 +1,17 @@
 package conventions.harness
 
-import java.nio.channels.FileChannel
-import java.nio.channels.FileLock
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.StandardOpenOption.CREATE
-import java.nio.file.StandardOpenOption.WRITE
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.io.path.appendText
 import kotlin.io.path.createDirectories
+import kotlin.io.path.isDirectory
 import kotlin.io.path.listDirectoryEntries
+import kotlin.io.path.name
 import kotlin.io.path.writeText
 
 object TestKitHomes {
-    private val root by lazy {
-        val runs = Path.of("build/testkit").toAbsolutePath().createDirectories()
-        runs.listDirectoryEntries().filter(::claim).forEach { it.toFile().deleteRecursively() }
-        Files.createTempDirectory(runs, "run").also { check(claim(it)) }
-    }
-    private val claims = mutableListOf<FileLock>()
+    private val root by lazy { runDirectory(Path.of("build/testkit").toAbsolutePath()) }
     private val next = AtomicInteger()
     private val resolveAll = """
         tasks.register("resolveAll") {
@@ -26,11 +19,9 @@ object TestKitHomes {
             doLast { resolvable.forEach { it.files } }
         }
     """.trimIndent() + "\n"
-    private val inputs = listOf("build.gradle.kts", "settings.gradle.kts", "gradle", "src/main") +
-        listOf("harness", "matrix").map { "src/test/kotlin/conventions/$it" }
     private val snapshot by lazy {
         runCatching {
-            HomeSnapshot(Path.of(System.getProperty("testkit.snapshots")), inputs.map(Path::of), ::warm)
+            HomeSnapshot(Path.of(System.getProperty("testkit.snapshots")), warmUpInputs(), ::warm)
                 .also { it.prepare(root.resolve("warm")) }
         }
     }
@@ -41,8 +32,18 @@ object TestKitHomes {
 
     fun current(): Path = current.get()
 
-    private fun claim(run: Path): Boolean =
-        FileChannel.open(run.resolve("run.lock"), CREATE, WRITE).tryLock()?.let(claims::add) ?: false
+    fun runDirectory(runs: Path): Path {
+        val own = ProcessHandle.current().pid()
+        val found = runs.createDirectories().listDirectoryEntries()
+        val others = ProcessHandle.allProcesses().map { "run-${it.pid()}" }.toList() - "run-$own"
+        found.filter { it.name !in others }.forEach { it.toFile().deleteRecursively() }
+        return runs.resolve("run-$own").createDirectories()
+    }
+
+    private fun warmUpInputs(): List<Path> =
+        listOf("build.gradle.kts", "settings.gradle.kts", "gradle", "src/main").map(PinnedCheckout.producer::resolve) +
+            RunnerUses.compiledClassDirs().flatMap { listOf(it.resolve("conventions/harness"), it.resolve("conventions/matrix")) }
+                .filter { it.isDirectory() }
 
     private fun warm(home: Path) {
         val directory = Files.createTempDirectory("warm")

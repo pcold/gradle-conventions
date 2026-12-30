@@ -13,7 +13,7 @@ object PinnedCheckout {
         Files.createTempDirectory("pinned").also { Runtime.getRuntime().addShutdownHook(Thread { it.toFile().deleteRecursively() }) }
     }
     private val producers by lazy { ProducerCheckout(root) }
-    private val producer by lazy { producers.tagged(VERSION) }
+    val producer: Path by lazy { producers.tagged(VERSION) }
     private val checkout = ThreadLocal.withInitial {
         producers.clone(producer, VERSION, root.resolve("${next.getAndIncrement()}/gradle-conventions"))
     }
