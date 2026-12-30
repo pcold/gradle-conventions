@@ -21,7 +21,7 @@ When the settings file declares repositories or sets a `repositoriesMode` that o
 
 The front-end tasks pass Gradle's `http.proxy*` and `https.proxy*` settings to npm and ignore `node.nodeProxySettings`. Each proxy uses the `proxyUser` and `proxyPassword` of its own scheme. When the environment already has a proxy variable for npm, even an empty one, the Gradle settings are not used.
 
-Name hosts that must bypass the proxy, such as an internal registry, in `http.nonProxyHosts`. npm accepts whole names, domains such as `*.example.com`, which also cover `example.com`, and `*` alone for every host. Other wildcards, such as `10.*`, have no effect on npm. `localhost`, `127.0.0.1` and `[::1]` always bypass the Gradle proxy, unless the environment sets `NO_PROXY`, which replaces the whole list.
+Name hosts that must bypass the proxy, such as an internal registry, in `http.nonProxyHosts`. Use whole names, domains such as `*.example.com`, which for npm also cover `example.com`, or `*` alone, which turns the proxy off for npm. npm does not match other wildcards, such as `10.*`, the way Gradle does. The tasks add `localhost`, `127.0.0.1` and `[::1]` to the list. `NO_PROXY` or `NPM_CONFIG_NOPROXY` in the environment, or `noproxy` in `.npmrc`, replaces the list, but not a `*` alone.
 
 A task that sets an input from `frontend.nodeExecutable` runs after `uiInstall` and uses the same Node.
 
