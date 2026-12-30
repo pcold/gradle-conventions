@@ -13,6 +13,8 @@ import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.OutputFile
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import org.gradle.process.ExecOperations
 import org.gradle.work.DisableCachingByDefault
@@ -27,11 +29,12 @@ abstract class NpmProjectTask @Inject constructor(private val processes: ExecOpe
     @get:Input abstract val npmScript: Property<String>
     @get:Internal abstract val nodeExecutable: Property<String>
     @get:Internal abstract val searchPath: ListProperty<String>
-    @get:InputFiles abstract val manifests: ConfigurableFileCollection
+    @get:InputFiles @get:PathSensitive(PathSensitivity.ABSOLUTE) abstract val manifests: ConfigurableFileCollection
 
     protected fun npm(arguments: List<String>) {
         processes.exec {
             workingDir(directory)
+            environment(NpmProxy.variables(environment.keys))
             val path = environment.keys.firstOrNull { it.equals("PATH", ignoreCase = true) } ?: "PATH"
             environment(path, (searchPath.get() + environment[path]?.toString().orEmpty()).joinToString(File.pathSeparator))
             commandLine(listOf(nodeExecutable.get(), npmScript.get()) + arguments)
@@ -39,6 +42,7 @@ abstract class NpmProjectTask @Inject constructor(private val processes: ExecOpe
     }
 }
 
+@DisableCachingByDefault(because = "The installed dependencies are specific to the machine.")
 abstract class NpmInstallTask @Inject constructor(processes: ExecOperations) : NpmProjectTask(processes) {
     @get:OutputFile abstract val installedLockfile: RegularFileProperty
 
@@ -46,9 +50,10 @@ abstract class NpmInstallTask @Inject constructor(processes: ExecOperations) : N
     fun install() = npm(listOf("ci") + installArgs.get())
 }
 
+@DisableCachingByDefault(because = "The result depends on the installed dependencies.")
 abstract class NpmScriptTask @Inject constructor(processes: ExecOperations) : NpmProjectTask(processes) {
     @get:Input abstract val script: Property<String>
-    @get:InputFiles @get:IgnoreEmptyDirectories abstract val sources: ConfigurableFileCollection
+    @get:InputFiles @get:PathSensitive(PathSensitivity.ABSOLUTE) @get:IgnoreEmptyDirectories abstract val sources: ConfigurableFileCollection
     @get:OutputFile abstract val successStamp: RegularFileProperty
 
     @TaskAction

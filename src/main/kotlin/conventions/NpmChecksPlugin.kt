@@ -4,7 +4,6 @@ import org.gradle.api.GradleException
 import org.gradle.api.NamedDomainObjectContainer
 import org.gradle.api.Project
 import org.gradle.api.reflect.TypeOf
-import org.gradle.kotlin.dsl.withGroovyBuilder
 
 class NpmChecksPlugin : ConventionPlugin() {
     override fun applyConvention(project: Project) {
@@ -19,11 +18,11 @@ class NpmChecksPlugin : ConventionPlugin() {
         project.pluginManager.apply("base")
         project.pluginManager.withPlugin(NODE_PLUGIN) {
             if (!project.pluginManager.hasPlugin("conventions.frontend")) {
-                val node = project.extensions.getByName("node")
                 mapOf("download" to true, "version" to catalogVersion).forEach { (setting, value) ->
-                    node.withGroovyBuilder { getProperty(setting) }!!.withGroovyBuilder { "convention"(value) }
+                    toolProperty(project, "node", setting) { "convention"(value) }
                 }
             }
+            NodeRepository.preferShared(project)
         }
         project.afterEvaluate {
             if (!pluginManager.hasPlugin(NODE_PLUGIN)) {

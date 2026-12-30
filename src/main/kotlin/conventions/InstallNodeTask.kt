@@ -7,6 +7,8 @@ import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.FileSystemOperations
 import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import org.gradle.work.DisableCachingByDefault
 import java.nio.file.Files
@@ -18,7 +20,7 @@ abstract class InstallNodeTask @Inject constructor(
     private val files: FileSystemOperations,
     private val archives: ArchiveOperations,
 ) : DefaultTask() {
-    @get:InputFiles abstract val archive: ConfigurableFileCollection
+    @get:InputFiles @get:PathSensitive(PathSensitivity.NAME_ONLY) abstract val archive: ConfigurableFileCollection
     @get:OutputDirectory abstract val destination: DirectoryProperty
 
     @TaskAction

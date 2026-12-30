@@ -1,75 +1,79 @@
 package conventions
 
-import org.gradle.testkit.runner.BuildResult
-import org.gradle.testkit.runner.GradleRunner
+import conventions.harness.ConsumerBuild
+import conventions.harness.catalogVersion
 import org.gradle.testkit.runner.TaskOutcome
-import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.io.TempDir
-import java.nio.file.Path
-import kotlin.io.path.createDirectories
+import kotlin.io.path.deleteExisting
 import kotlin.io.path.exists
-import kotlin.io.path.readText
-import kotlin.io.path.writeText
 
-class NpmChecksPluginTest {
-    @TempDir
-    lateinit var projectDir: Path
-
+class NpmChecksPluginTest : FrontendFixture() {
     private val tasks = listOf("docsInstall", "docsLint", "docsFormatCheck", "toolsInstall", "toolsTest")
 
     @BeforeEach
-    fun writeConsumer() {
-        write(
-            "settings.gradle.kts",
-            """
-            pluginManagement { repositories { gradlePluginPortal() } }
-            plugins { id("conventions.settings") }
-            rootProject.name = "consumer"
-            """.trimIndent(),
-        )
-        writeBuild()
+    fun writeNpmProjects() {
+        writeNpmChecks()
         writeNpmProject("docs", "\"lint\": \"checks lint\", \"format:check\": \"checks format\"")
         writeNpmProject("packages/tools", "\"test\": \"checks test\"")
     }
 
     @Test
     fun runsTwoProjectsWithTheNodeOfTheFrontEnd() {
-        writeBuild(plugins = "id(\"conventions.frontend\")")
+        writeNpmChecks(plugins = "id(\"conventions.frontend\")")
         val first = build("check")
         (tasks + "nodeSetup").forEach { first.assertOutcome(it, TaskOutcome.SUCCESS) }
         assertFalse(first.tasks.any { it.path.startsWith(":npmChecksNodeSetup") }, first.output)
         listOf("lint", "format", "test").forEach { assertTrue(first.output.contains("$it on v${catalogVersion("node-runtime")}"), first.output) }
         assertTrue(projectDir.resolve("docs/node_modules/checks").exists())
 
-        val second = build("check")
-        assertTrue(second.output.contains("Configuration cache entry reused."), second.output)
+        val second = consumer.reusesCache("check")
         tasks.forEach { second.assertOutcome(it, TaskOutcome.UP_TO_DATE) }
     }
 
     @Test
     fun acceptsTheFrontEndPluginInEitherOrder() {
-        writeBuild()
-        val script = projectDir.resolve("build.gradle.kts").readText()
-        write("build.gradle.kts", script.replace("id(\"conventions.npm-checks\")", "id(\"conventions.frontend\")\nid(\"conventions.npm-checks\")"))
-        val output = build("check", "--dry-run").output
-        assertTrue(output.contains(":nodeSetup SKIPPED"), output)
-        assertFalse(output.contains("npmChecksNodeSetup"), output)
+        declareSettingsRepositories()
+        val frontend = "id(\"conventions.frontend\")"
+        val npmChecks = "id(\"conventions.npm-checks\")"
+        listOf("$frontend\n$npmChecks", "$npmChecks\n$frontend").forEach { plugins ->
+            writeNpmChecks()
+            write("build.gradle.kts", read("build.gradle.kts").replace(npmChecks, plugins))
+            val output = build("check", "--dry-run").output
+            assertTrue(output.contains(":nodeSetup SKIPPED"), output)
+            assertFalse(output.contains("npmChecksNodeSetup"), output)
+        }
+    }
+
+    @Test
+    fun downloadsEveryNodeWhenOnlySettingsMayDeclareRepositories() {
+        declareSettingsRepositories()
+        val floor = catalogVersion("node-v22-floor")
+        writeNpmChecks(tools = "nodeVersion = \"$floor\"")
+        val result = build("docsInstall", "toolsInstall")
+        listOf("nodeSetup", "npmChecksNodeSetup$floor").forEach { result.assertOutcome(it, TaskOutcome.SUCCESS) }
+    }
+
+    @Test
+    fun passesTheGradleProxyToNpm() {
+        writeNpmProject("docs", "\"lint\": \"node -p process.env.HTTPS_PROXY\", \"format:check\": \"checks format\"")
+        val inherited = System.getenv().keys.filter { it.contains("proxy", ignoreCase = true) }.toSet()
+        val output = ConsumerBuild(projectDir, injectPlugins = true, unsetVariables = inherited)
+            .succeedsOnce("docsLint", "-Dhttps.proxyHost=proxy.example", "-Dhttps.proxyPort=3128").output
+        assertTrue(output.contains("\nhttp://proxy.example:3128\n"), output)
     }
 
     @Test
     fun runsWithoutAFrontEndAndKeepsNodeVersionsApart() {
         val floor = catalogVersion("node-v22-floor")
-        writeBuild(tools = "nodeVersion = \"$floor\"")
+        writeNpmChecks(tools = "nodeVersion = \"$floor\"")
         val first = build("check")
         tasks.forEach { first.assertOutcome(it, TaskOutcome.SUCCESS) }
         assertTrue(first.output.contains("test on v$floor"), first.output)
         listOf("lint", "format").forEach { assertTrue(first.output.contains("$it on v${catalogVersion("node-runtime")}"), first.output) }
-        val second = build("check")
-        assertTrue(second.output.contains("Configuration cache entry reused."), second.output)
+        val second = consumer.reusesCache("check")
         (tasks + "npmChecksNodeSetup$floor").forEach { second.assertOutcome(it, TaskOutcome.UP_TO_DATE) }
     }
 
@@ -77,7 +81,7 @@ class NpmChecksPluginTest {
     fun suppliesNpmToScriptsOfASeparateNode() {
         val floor = catalogVersion("node-v22-floor")
         writeNpmProject("docs", "\"lint\": \"command -v npm && npm --version\"")
-        writeBuild(docs = "nodeVersion = \"$floor\"")
+        writeNpmChecks(docs = "nodeVersion = \"$floor\"")
         val output = build("docsLint").output
         assertTrue(output.contains(Regex("""npm-checks/node-$floor/node-v$floor-\S+/bin/npm\n\d+\.""")), output)
     }
@@ -87,7 +91,7 @@ class NpmChecksPluginTest {
         build("check")
         write("docs/src/index.js", "debugger;\n")
         repeat(2) {
-            val failed = buildAndFail("check", "--continue")
+            val failed = consumer.failsOnce("Execution failed for task ':docsLint'", "check", "--continue")
             failed.assertOutcome("docsLint", TaskOutcome.FAILED)
             failed.assertOutcome("docsFormatCheck", if (it == 0) TaskOutcome.SUCCESS else TaskOutcome.UP_TO_DATE)
             failed.assertOutcome("toolsTest", TaskOutcome.UP_TO_DATE)
@@ -100,7 +104,7 @@ class NpmChecksPluginTest {
 
     @Test
     fun tracksLockfilesAndMatchingSourcesOnly() {
-        writeBuild(docs = "sourcePatterns = listOf(\"src/**\")\nexcludePatterns = listOf(\"src/generated/**\")")
+        writeNpmChecks(docs = "sourcePatterns = listOf(\"src/**\")\nexcludePatterns = listOf(\"src/generated/**\")")
         build("check")
         listOf("docs/notes.txt", "docs/src/generated/a.js", "docs/node_modules/a.js", "packages/tools/node_modules/a.js").forEach { write(it, "\n") }
         val ignored = build("check")
@@ -110,7 +114,7 @@ class NpmChecksPluginTest {
             write(it, "\n")
             build("docsLint").assertOutcome("docsLint", TaskOutcome.SUCCESS)
         }
-        val lockfile = projectDir.resolve("docs/package-lock.json").readText()
+        val lockfile = read("docs/package-lock.json")
         write("docs/package-lock.json", lockfile + "\n")
         val locked = build("check")
         listOf("docsInstall", "docsLint").forEach { locked.assertOutcome(it, TaskOutcome.SUCCESS) }
@@ -120,7 +124,7 @@ class NpmChecksPluginTest {
     @Test
     fun ignoresTheBuildDirectoryOfAnNpmProjectInTheModuleRoot() {
         writeNpmProject(".", "\"lint\": \"checks lint\"")
-        writeBuild(docs = "}\nregister(\"root\") {\ndirectory = layout.projectDirectory\nscripts = listOf(\"lint\")")
+        writeNpmChecks(docs = "}\nregister(\"root\") {\ndirectory = layout.projectDirectory\nscripts = listOf(\"lint\")")
         build("check", "--parallel").assertOutcome("rootLint", TaskOutcome.SUCCESS)
         write("build/other.txt", "\n")
         build("check", "--parallel").assertOutcome("rootLint", TaskOutcome.UP_TO_DATE)
@@ -129,36 +133,34 @@ class NpmChecksPluginTest {
     @Test
     fun passesInstallArguments() {
         writeNpmProject("docs", "\"lint\": \"checks lint\", \"format:check\": \"checks format\", \"postinstall\": \"exit 1\"")
-        buildAndFail("docsInstall").assertOutcome("docsInstall", TaskOutcome.FAILED)
-        writeBuild(docs = "installArgs = listOf(\"--ignore-scripts\")")
+        assertFailure("Execution failed for task ':docsInstall'")
+        writeNpmChecks(docs = "installArgs = listOf(\"--ignore-scripts\")")
         build("docsInstall").assertOutcome("docsInstall", TaskOutcome.SUCCESS)
     }
 
     @Test
     fun failsWhenALockfileIsMissingOrOutdated() {
         write("docs/package-lock.json", "{ \"name\": \"fixture\", \"lockfileVersion\": 3, \"packages\": { \"\": { \"name\": \"fixture\" } } }\n")
-        buildAndFail("check").assertOutcome("docsInstall", TaskOutcome.FAILED)
-        projectDir.resolve("docs/package-lock.json").toFile().delete()
-        buildAndFail("check").assertOutcome("docsInstall", TaskOutcome.FAILED)
+        assertFailure("Execution failed for task ':docsInstall'")
+        projectDir.resolve("docs/package-lock.json").deleteExisting()
+        assertFailure("Execution failed for task ':docsInstall'")
     }
 
     @Test
     fun rejectsScriptsThatDoNotExistAndPatternsWithoutFiles() {
-        writeBuild(docs = "scripts.add(\"missing\")")
-        val missing = buildAndFail("check")
-        missing.assertOutcome("docsMissing", TaskOutcome.FAILED)
-        assertTrue(missing.output.contains(":docsMissing cannot run the npm script 'missing' because"), missing.output)
-        writeBuild(docs = "sourcePatterns = listOf(\"source/**\")")
+        writeNpmChecks(docs = "scripts.add(\"missing\")")
+        assertFailure(":docsMissing cannot run the npm script 'missing' because")
+        writeNpmChecks(docs = "sourcePatterns = listOf(\"source/**\")")
         assertFailure("has no source files. Set sourcePatterns to match files in")
     }
 
     @Test
     fun rejectsTaskNamesThatAreTaken() {
-        writeBuild(tools = "taskPrefix = \"docs\"")
+        writeNpmChecks(tools = "taskPrefix = \"docs\"")
         assertFailure("task docsInstall is registered by the installation of docs and by the installation of tools.")
-        writeBuild(docs = "scripts.add(\"format-check\")")
+        writeNpmChecks(docs = "scripts.add(\"format-check\")")
         assertFailure("task docsFormatCheck is registered by script 'format:check' of docs and by script 'format-check' of docs.")
-        write("build.gradle.kts", projectDir.resolve("build.gradle.kts").readText().replace("format-check", "extra") + "tasks.register(\"docsLint\")\n")
+        write("build.gradle.kts", read("build.gradle.kts").replace("format-check", "extra") + "tasks.register(\"docsLint\")\n")
         assertFailure("task docsLint is registered by another plugin or build script and by script 'lint' of docs.")
     }
 
@@ -175,14 +177,14 @@ class NpmChecksPluginTest {
             write("build.gradle.kts", buildScript(configuration))
             assertFailure(message)
         }
-        writeBuild()
-        write("build.gradle.kts", projectDir.resolve("build.gradle.kts").readText() + "node { download = false }\n")
+        writeNpmChecks()
+        write("build.gradle.kts", read("build.gradle.kts") + "node { download = false }\n")
         assertFailure("node.download must stay true in root project 'consumer'.")
         write("build.gradle.kts", "plugins { id(\"conventions.npm-checks\") }\n")
         assertFailure("Apply the com.github.node-gradle.node plugin next to conventions.npm-checks")
     }
 
-    private fun writeBuild(docs: String = "", tools: String = "", plugins: String = "") = write(
+    private fun writeNpmChecks(docs: String = "", tools: String = "", plugins: String = "") = write(
         "build.gradle.kts",
         buildScript(
             """
@@ -235,26 +237,12 @@ class NpmChecksPluginTest {
         )
     }
 
-    private fun catalogVersion(alias: String): String =
-        Regex("""(?m)^$alias = "([^"]+)"$""").find(Path.of("gradle/conventions.versions.toml").readText())!!.groupValues[1]
-
-    private fun BuildResult.assertOutcome(task: String, outcome: TaskOutcome) = assertEquals(outcome, task(":$task")?.outcome, output)
-
     private fun assertFailure(message: String) {
-        val output = buildAndFail("check").output
-        assertTrue(output.contains(message), output)
+        consumer.failsOnce(message, "check")
     }
 
-    private fun build(vararg arguments: String): BuildResult = runner(*arguments).build()
-
-    private fun buildAndFail(vararg arguments: String): BuildResult = runner(*arguments).buildAndFail()
-
-    private fun runner(vararg arguments: String): GradleRunner = GradleRunner.create()
-        .withProjectDir(projectDir.toFile())
-        .withPluginClasspath()
-        .withArguments(*arguments, "--configuration-cache")
-
-    private fun write(path: String, text: String) {
-        projectDir.resolve(path).apply { parent.createDirectories() }.writeText(text)
-    }
+    private fun declareSettingsRepositories() = write(
+        "settings.gradle.kts",
+        read("settings.gradle.kts") + "\ndependencyResolutionManagement { repositoriesMode = RepositoriesMode.FAIL_ON_PROJECT_REPOS }\n",
+    )
 }

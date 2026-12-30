@@ -8,6 +8,7 @@ import org.gradle.api.initialization.resolve.RepositoriesMode
 internal object NodeRepository {
     private const val NAME = "conventionsNode"
     private const val MODE = "conventions.nodeRepositoryMode"
+    private const val PREFERRED = "conventions.nodeRepositoryPreferred"
     private const val LOCATION = "https://nodejs.org/dist"
 
     fun declare(settings: Settings) {
@@ -25,7 +26,9 @@ internal object NodeRepository {
 
     fun preferShared(project: Project) {
         val shared = project.gradle.extensions.extraProperties
-        if (!shared.has(MODE)) return
+        val applied = project.extensions.extraProperties
+        if (!shared.has(MODE) || applied.has(PREFERRED)) return
+        applied.set(PREFERRED, true)
         if (toolProperty(project, "node", "distBaseUrl") { "getOrNull"() } != LOCATION) {
             throw GradleException("Declare the Node mirror as a repository in the settings file, not in node.distBaseUrl.")
         }
