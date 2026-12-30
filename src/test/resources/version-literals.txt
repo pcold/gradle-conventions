@@ -899,3 +899,62 @@ dependencies {
 }
 ---
 api(dependencies.create(libGroup, 'lib', '1.0'))
+=== kotlin checks and names that only look like version calls
+version = providers.gradleProperty("releaseVersion").get().also { require(it.isNotBlank()) }
+val checked = run { require(version != "unspecified"); version }
+val useVersion = providers.gradleProperty("useVersion").isPresent
+tasks.processResources { inputs.properties(mapOf("group" to "com.example", "name" to "app", "version" to "1.0")) }
+dependencies {
+    implementation("com.example:lib") { version { if (old) { strictly("1.0") } } }
+}
+dependencyResolutionManagement { versionCatalogs { create("tools") { version("lib") { strictly("1.0") } } } }
+---
+strictly("1.0")
+strictly("1.0")
+=== kotlin two-part strings with a variable module
+val lib = "com.example:lib"
+val built = libGroup + ":lib"
+val toolVersion = "1.0"
+dependencies {
+    implementation("$lib:$toolVersion")
+    implementation(lib + ":" + tool)
+    implementation("$built:$tool")
+    implementation("${Libraries.core}:${Versions.core}")
+    implementation("$lib:${libs.versions.lib.get()}")
+    implementation("$libGroup:$libName")
+    implementation(lib)
+}
+---
+"$lib:$toolVersion"
+lib + ":" + tool
+"$built:$tool"
+"${Libraries.core}:${Versions.core}"
+=== groovy two-part strings with a variable module
+def lib = 'com.example:lib'
+dependencies {
+    implementation "$lib:$tool"
+    implementation "$libGroup:$libName"
+}
+---
+"$lib:$tool"
+=== kotlin reports of existing dependencies
+val maps = configurations.runtimeClasspath.get().dependencies.map { mapOf("group" to it.group, "name" to it.name, "version" to it.version) }
+val typed = configurations["api"].dependencies.withType<ExternalDependency>().map { mapOf("group" to it.group, "name" to it.name, "version" to it.version) }
+val rows = configurations.api.get().dependencies.map { row(it.group, it.name, it.version) }
+val texts = configurations.api.get().dependencies.toList().map { "${it.group}:${it.name}:${it.version}" }
+allprojects { project.dependencies.add("api", "com.example:lib:stable") }
+subprojects.forEach { it.dependencies.add("api", mapOf("group" to "com.example", "name" to "lib", "version" to toolVersion)) }
+sourceSets.main.dependencies { implementation("com.example:lib:stable") }
+---
+"com.example:lib:stable"
+it.dependencies.add("api", mapOf("group" to "com.example", "name" to "lib", "version" to toolVersion))
+"com.example:lib:stable"
+=== groovy reports of existing dependencies
+def maps = configurations.api.dependencies.collect { [group: it.group, name: it.name, version: it.version] }
+def texts = configurations.api.dependencies.collect { "${it.group}:${it.name}:${it.version}" }
+---
+=== kotlin dependency sets
+dependencyManagement { dependencies { dependencySet("com.example:1.0") { entry("lib") } } }
+dependencyManagement { dependencies { dependencySet("com.example:${libs.versions.lib.get()}") { entry("lib") } } }
+---
+"com.example:1.0"

@@ -44,10 +44,12 @@ internal class VersionLiterals(
         nodes.forEachIndexed { index, node ->
             val before = nodes.subList(0, index)
             val following = nodes.subList(index + 1, nodes.size)
-            val here = scope + before.filter { it.kind == Kind.WORD }.map { it.text }
+            val here = scope + before.filterIndexed { at, word -> word.kind == Kind.WORD && !readsDependencies(nodes, at) }.map { it.text }
             val start = nodes.first().range.first
             val leading = if (node.kind == Kind.STRING) leadingOperands(before) else emptyList()
-            val callee = callee(before.dropLast(leading.sumOf { it.size + 1 }))
+            val callee = callee(
+                if (node.isBlock("{")) before.dropLastWhile { it.isBlock("(") } else before.dropLast(leading.sumOf { it.size + 1 }),
+            )
             val version = when (node.kind) {
                 Kind.WORD, Kind.STRING -> declaredVersion(node, before, following, here)
                 Kind.BLOCK -> if (node.text == "(" && "dependencies" in here) positionalVersion("$callee(", node) else null
@@ -67,6 +69,12 @@ internal class VersionLiterals(
                 else -> inspect(node.children.filterNot { it.isSymbol("\n") }, inner, outer ?: start..node.range.last)
             }
         }
+    }
+
+    private fun readsDependencies(nodes: List<Node>, index: Int): Boolean {
+        val isMember = nodes[index].text == "dependencies" && nodes.getOrNull(index - 1).isSymbol(".") && nodes.getOrNull(index - 2)?.text !in owners
+        val member = nodes.getOrNull(index + 2)?.text.orEmpty()
+        return isMember && !nodes.getOrNull(index + 1).isBlock("{") && !handlerCalls.matches(member) && !configurations.matches("$member(")
     }
 
     private fun callee(before: List<Node>): String {
@@ -102,11 +110,11 @@ internal class VersionLiterals(
             else -> emptyList()
         }
         val scopes = if (assigned) setOf("dependencies") else setOf("dependencies", "versionCatalogs", "plugins{")
-        val isMap = assigned && !isOtherCall(scope) && (before + following).map { it.text }.containsAll(listOf("group", "name"))
+        val isMap = assigned && !otherCalls.matches(innermostCall(scope)) && (before + following).map { it.text }.containsAll(listOf("group", "name"))
         return arguments.lastOrNull()?.takeIf {
             when (name.text) {
-                in setters -> true
-                "strictly", "require", "prefer" -> "version" in scope
+                in setters -> !assigned
+                "strictly", "require", "prefer" -> "version{" in scope
                 "version" -> (name.kind == Kind.WORD && (assigned || before.isNotEmpty() || arguments.size > 1) && scopes.any { it in scope }) ||
                     (isMap && (it.singleOrNull()?.kind == Kind.STRING || scope.any(dependencyScopes::contains)))
                 else -> false
@@ -135,8 +143,7 @@ internal class VersionLiterals(
             ?: (value.none { it.kind == Kind.STRING } && pathWords.matches(value.lastOrNull { it.kind == Kind.WORD }?.text.orEmpty()))
     }
 
-    private fun isOtherCall(scope: List<String>): Boolean =
-        scope.lastOrNull { calls.matches(it) && !wrappers.matches(it) }?.let(otherCalls::matches) == true
+    private fun innermostCall(scope: List<String>): String = scope.lastOrNull { calls.matches(it) && !wrappers.matches(it) }.orEmpty()
 
     private fun inspectCoordinate(string: Node, leading: List<List<Node>>, following: List<Node>, scope: List<String>) {
         val joined = following.takeWhile { !it.isSymbol(",") }.takeIf { it.firstOrNull().isSymbol("+") }.orEmpty()
@@ -146,22 +153,23 @@ internal class VersionLiterals(
             if (only?.kind == Kind.STRING) only.children else listOf(Node(Kind.BLOCK, "$", operand.first().range, operand))
         }
         var segments = split(parts, ":")
-        val module = segments[0].singleOrNull()?.takeIf { it.kind == Kind.BLOCK }
-        val hasVersion = module?.children?.lastOrNull().isWord("module") || segments.last().firstOrNull()?.text.orEmpty().any { it.isDigit() }
-        if (segments.size == 2 && module != null && hasVersion) segments = listOf(segments[0]) + segments
-        if (segments.size < 3 || isOtherCall(scope) || leading.any { it.singleOrNull()?.kind == Kind.STRING }) return
+        val call = innermostCall(scope)
+        if (segments.size == 2 && (call == "dependencySet(" || isModule(segments[0], segments[1]))) segments = listOf(segments[0]) + segments
+        if (segments.size < 3 || otherCalls.matches(call) || leading.any { it.singleOrNull()?.kind == Kind.STRING }) return
         val version = segments[2].takeWhile { it.text != "@" }
         val (group, name, text) = listOf(segments[0], segments[1], version).map { segment -> segment.joinToString("") { it.text } }
         val pattern = if (scope.any(dependencyScopes::contains)) declared else likely
-        val fields = listOf(segments[0], segments[1], version).map { it.singleOrNull()?.children.orEmpty().words() }
-        val owner = fields[0].dropLast(1)
-        val isStored = owner.any { it == "ext" || it == "extra" || it in assignments || it.take(1).any(Char::isUpperCase) }
-        val isRendered = owner.isNotEmpty() && !isStored && dependencyScopes.none { "$it{" in scope } &&
-            fields == listOf("group", "name", "version").map { owner + it }
         val value = listOf(Node(Kind.STRING, text, string.range, version))
-        if (pattern.matches("$group:$name:$text") && !isRendered && !isAllowed(value, scope, shared.matches(group))) {
+        if (pattern.matches("$group:$name:$text") && !isAllowed(value, scope, shared.matches(group))) {
             found += operands.first().first().range.first..operands.last().last().range.last
         }
+    }
+
+    private fun isModule(first: List<Node>, second: List<Node>): Boolean {
+        val code = first.singleOrNull()?.takeIf { it.kind == Kind.BLOCK }?.children ?: return false
+        val assigned = code.singleOrNull()?.let { assignments[it.text] }.orEmpty().flatMap { it.children }
+        return code.lastOrNull().isWord("module") || assigned.any { it.kind == Kind.STRING && ":" in it.text } ||
+            second.firstOrNull()?.text.orEmpty().any { it.isDigit() } || second.words().any(versionWord::containsMatchIn)
     }
 
     private fun split(nodes: List<Node>, separator: String): List<List<Node>> {
@@ -226,9 +234,11 @@ internal class VersionLiterals(
         val calls = Regex(""".*[({\[]""")
         val wrappers = Regex("""(|to|return|\w*Of)\(|.*\[""")
         val otherCalls = Regex(
-            """(project|files?|uri|because|print(ln)?|lifecycle|quiet|error|warn|info|debug|expand|belongsTo|\w*[cC]apabilit(y|ies))\(""",
+            """(project|files?|uri|because|print(ln)?|lifecycle|quiet|error|warn|info|debug|expand|attributes|properties|belongsTo|\w*[cC]apabilit(y|ies))\(""",
         )
         val configurations = Regex("""(api|classpath|kapt\w*|ksp\w*|implementation|\w+(Implementation|Api|Only|OnlyApi|Processor))\(""")
+        val handlerCalls = Regex("""add|create|constraints|components|modules|platform|enforcedPlatform""")
+        val versionWord = Regex("""(^|[^a-zA-Z])version|Version|VERSION""")
         val pathText = Regex("""(file|link):.*""")
         val pathWords = Regex("""file|resolve|dir|as\w*File|\w*(File|Dir|Directory)""")
         val pairs = Regex("""(kotlin|npm|\w+Npm)\(""")
