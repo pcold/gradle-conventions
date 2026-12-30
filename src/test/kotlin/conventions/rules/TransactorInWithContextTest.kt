@@ -18,6 +18,24 @@ class TransactorInWithContextTest {
     }
 
     @Test
+    fun reportsTransactionsThatTheConfiguredTypeInherits() {
+        val inherited = "transactionType" to "fixture.Database"
+        listOf(
+            "withContext(Dispatchers.IO) { database.inTransaction { } }",
+            "withContext(Dispatchers.IO) { replica.inTransaction { } }",
+            "withContext(Dispatchers.IO) { with(database) { inTransaction { } } }",
+            "withContext(Dispatchers.IO) { (base as Database).inTransaction { } }",
+        ).forEach { assertEquals(listOf(message("fixture.Database")), messages(it, inherited), it) }
+        listOf(
+            "withContext(Dispatchers.IO) { base.inTransaction { } }",
+            "if (base is Database) withContext(Dispatchers.IO) { base.inTransaction { } }",
+            "withContext(Dispatchers.IO) { replica.lag() }",
+            "withContext(Dispatchers.IO) { database.hashCode() }",
+            "database.inTransaction { }",
+        ).forEach { assertEquals(emptyList<String>(), messages(it, inherited), it) }
+    }
+
+    @Test
     fun acceptsTransactionsOutsideOrAroundWithContext() {
         listOf(
             "db.inTransaction { }",
@@ -52,7 +70,10 @@ class TransactorInWithContextTest {
     private fun messages(body: String, vararg options: Pair<String, Any>): List<String> {
         val code =
             """
+            import fixture.BaseTransactor
+            import fixture.Database
             import fixture.PooledTransactor
+            import fixture.Replica
             import fixture.Transactor
             import kotlinx.coroutines.Dispatchers
             import kotlinx.coroutines.coroutineScope
@@ -61,7 +82,10 @@ class TransactorInWithContextTest {
 
             class Other { suspend fun <T> inTransaction(block: suspend () -> T): T = block() }
 
-            suspend fun probe(db: Transactor, pooled: PooledTransactor, session: Session, other: Other) {
+            suspend fun probe(
+                db: Transactor, pooled: PooledTransactor, session: Session, other: Other,
+                base: BaseTransactor, database: Database, replica: Replica,
+            ) {
                 $body
             }
             """.trimIndent()
@@ -76,6 +100,9 @@ class TransactorInWithContextTest {
 
             interface Transactor { suspend fun <T> inTransaction(block: suspend () -> T): T }
             class PooledTransactor : Transactor { override suspend fun <T> inTransaction(block: suspend () -> T): T = block() }
+            open class BaseTransactor { suspend fun <T> inTransaction(block: suspend () -> T): T = block() }
+            open class Database : BaseTransactor()
+            class Replica : Database() { fun lag(): Int = 0 }
             """.trimIndent()
 
         val SESSION = "package other\n\nclass Session { suspend fun <T> inTransaction(block: suspend () -> T): T = block() }"

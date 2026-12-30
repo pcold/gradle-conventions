@@ -50,9 +50,9 @@ These further rules of the `conventions` rule set are off until a `detektConfig`
 | `RouteDispatcherShape` | in `routing { }`, anything but a call to a route function, directly or inside `route(...) { }` or an `if` without `else`; in a `Route.xxxRoutes()` function, a verb such as `get` whose lambda is not one call to a private `RoutingContext` function in the same file | `routeFunctionSuffix`: `"Routes"` |
 | `SealedResultError` | a result type whose last type argument, the error, is a class that is neither sealed nor a final subtype of a sealed type; a function that returns `kotlin.Result` | `resultType`, `resultTypes` |
 | `SilentQueryParam` | a call chained with `?.` on `queryParameters[...]` | `queryParserFunction`, `queryParserFunctions`: the functions that the message recommends |
-| `TransactorInWithContext` | a call to a member of the transaction type in the lambda of `kotlinx.coroutines.withContext` | `transactionType`, `transactionTypes` |
+| `TransactorInWithContext` | a call to a member of the transaction type, declared or inherited, in the lambda of `kotlinx.coroutines.withContext` | `transactionType`, `transactionTypes` |
 
-The last three need the option with the singular name, and detekt fails without it. The plural option adds more names, for example from other modules. Every name must be fully qualified, and a type that a module cannot resolve matches nothing there. Exclude the file that defines a query parser yourself:
+The last three need the option with the singular name, and detekt fails without it. The plural option adds more names, for example from other modules. Every name must be fully qualified. A type must be a class or an interface, because a type alias matches nothing, and neither does a type that a module cannot resolve. `TransactorInWithContext` ignores a smart cast to the transaction type when the original type already has the method. Exclude the file that defines a query parser yourself:
 
 ```yaml
 conventions:

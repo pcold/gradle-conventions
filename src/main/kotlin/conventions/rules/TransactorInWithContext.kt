@@ -6,9 +6,12 @@ import dev.detekt.api.Finding
 import dev.detekt.api.RequiresAnalysisApi
 import dev.detekt.api.Rule
 import dev.detekt.api.config
-import org.jetbrains.kotlin.analysis.api.KaExperimentalApi
+import org.jetbrains.kotlin.analysis.api.KaSession
 import org.jetbrains.kotlin.analysis.api.analyze
-import org.jetbrains.kotlin.name.CallableId
+import org.jetbrains.kotlin.analysis.api.resolution.singleFunctionCallOrNull
+import org.jetbrains.kotlin.analysis.api.resolution.symbol
+import org.jetbrains.kotlin.analysis.api.types.KaClassType
+import org.jetbrains.kotlin.analysis.api.types.KaType
 import org.jetbrains.kotlin.psi.KtCallExpression
 import org.jetbrains.kotlin.psi.KtFile
 import org.jetbrains.kotlin.psi.KtLambdaExpression
@@ -29,17 +32,26 @@ class TransactorInWithContext(config: Config) :
 
     override fun visitCallExpression(expression: KtCallExpression) {
         super.visitCallExpression(expression)
-        val type = callables(expression).map { it.classId?.asFqNameString() }.firstOrNull { it in names } ?: return
+        val type = analyze(expression) { owners(expression) }.firstOrNull { it in names } ?: return
         val enclosing = expression.parents.filterIsInstance<KtLambdaExpression>()
             .mapNotNull { it.getStrictParentOfType<KtCallExpression>() }
-        if (enclosing.none { call -> callables(call).any { it.asSingleFqName().asString() == "kotlinx.coroutines.withContext" } }) return
+        if (enclosing.none { analyze(it) { resolvedCallableName(it) } == "kotlinx.coroutines.withContext" }) return
         val message = "a $type call inside `withContext`; drop the `withContext`, because $type picks its own dispatcher"
         report(Finding(Entity.from(expression), message))
     }
 
-    @OptIn(KaExperimentalApi::class)
-    private fun callables(call: KtCallExpression): List<CallableId> = analyze(call) {
-        val function = call.resolveSymbol() ?: return@analyze emptyList()
-        (sequenceOf(function) + function.allOverriddenSymbols).mapNotNull { it.callableId }.toList()
+    private fun KaSession.owners(expression: KtCallExpression): List<String> {
+        val call = expression.resolveToCall()?.singleFunctionCallOrNull() ?: return emptyList()
+        val function = call.symbol
+        val declaring = (sequenceOf(function) + function.allOverriddenSymbols)
+            .mapNotNull { it.callableId?.classId?.asFqNameString() }.filter { it != "kotlin.Any" }.toList()
+        val inheriting = call.dispatchReceiver?.type?.let { selfAndSupertypes(it) }.orEmpty()
+            .filter { type -> selfAndSupertypes(type).any { className(it) in declaring } }
+        return declaring + inheriting.mapNotNull { className(it) }
     }
+
+    private fun KaSession.selfAndSupertypes(type: KaType): List<KaType> =
+        normalized(type).let { listOf(it) + it.allSupertypes }
+
+    private fun className(type: KaType): String? = (type as? KaClassType)?.classId?.asFqNameString()
 }
