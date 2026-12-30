@@ -1,12 +1,20 @@
 package conventions.harness
 
 import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
+import java.nio.file.StandardCopyOption.COPY_ATTRIBUTES
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.io.path.copyTo
 import kotlin.io.path.createDirectories
+import kotlin.io.path.createParentDirectories
+import kotlin.io.path.extension
+import kotlin.io.path.isRegularFile
+import kotlin.io.path.isSymbolicLink
 import kotlin.io.path.moveTo
 import kotlin.io.path.name
 import kotlin.io.path.notExists
+import kotlin.io.path.relativeTo
 
 object TestKitHomes {
     private const val PARALLELISM = "junit.jupiter.execution.parallel.config.fixed.parallelism"
@@ -45,11 +53,12 @@ object TestKitHomes {
     }
 
     private fun copy(from: Path, to: Path) {
-        val partial = to.resolveSibling("${to.name}.partial").toFile()
-        partial.deleteRecursively()
-        from.toFile().walk().onEnter { it.name != "daemon" && it.name != ".tmp" }
-            .filter { it.isFile && it.extension != "lock" }
-            .forEach { it.copyTo(partial.resolve(it.relativeTo(from.toFile()))) }
-        partial.toPath().moveTo(to)
+        val partial = to.resolveSibling("${to.name}.partial")
+        partial.toFile().deleteRecursively()
+        from.toFile().walk().onEnter { it.name != "daemon" && it.name != ".tmp" && !it.toPath().isSymbolicLink() }
+            .map { it.toPath() }
+            .filter { it.extension != "lock" && (it.isSymbolicLink() || it.isRegularFile()) }
+            .forEach { it.copyTo(partial.resolve(it.relativeTo(from)).createParentDirectories(), COPY_ATTRIBUTES, NOFOLLOW_LINKS) }
+        partial.moveTo(to)
     }
 }

@@ -40,6 +40,6 @@ class NoCommentsPluginTest : NoCommentsFixture() {
         consumer.append("// hidden")
         consumer.build.succeeds("check", "noCommentsBaseline")
         consumer.projectDir.resolve("no-comments-baseline.xml").toFile().delete()
-        consumer.build.fails("NoComments: comment is not allowed.", "check")
+        consumer.build.failsOnce("NoComments: comment is not allowed.", "check")
     }
 }

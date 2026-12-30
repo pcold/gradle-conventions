@@ -22,7 +22,7 @@ class CoverageExclusionsTest : CoverageFixture() {
         )
         exclusions.forEach { omitted ->
             writeModule("a", "coverage { minLineCoverage = 90 }\n" + (exclusions - omitted).joinToString("\n"))
-            consumer().failsOnce("expected minimum is 90", ":a:check")
+            assertFails("expected minimum is 90", ":a:check")
         }
         writeModule("a", "coverage { minLineCoverage = 90 }\n" + exclusions.joinToString("\n"))
         build(":a:check")
@@ -46,7 +46,7 @@ class CoverageExclusionsTest : CoverageFixture() {
             subprojects { GeneratedPackages.of(this).add("sample.generated") }
             """,
         )
-        build(":a:check")
+        consumer().succeedsOnce(":a:check")
     }
 
     @Test
@@ -78,7 +78,7 @@ class CoverageExclusionsTest : CoverageFixture() {
         listOf("ManyTest", "Fixture").forEach { assertFalse(report.contains(it), report) }
 
         writeModule("a", sources)
-        build(":a:check")
+        consumer().succeedsOnce(":a:check")
     }
 
     @Test

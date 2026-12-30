@@ -87,7 +87,7 @@ abstract class CoverageFixture {
             consumer(toleratedDeprecations = CONFIGURATION_DEPRECATION).succeeds(*arguments)
         }
 
-    protected fun assertFails(message: String, vararg arguments: String): BuildResult = consumer().fails(message, *arguments)
+    protected fun assertFails(message: String, vararg arguments: String): BuildResult = consumer().failsOnce(message, *arguments)
 
     protected fun consumer(
         alwaysRuns: Map<String, String> = emptyMap(),

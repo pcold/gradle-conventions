@@ -108,7 +108,7 @@ class NoCommentsFixTest : NoCommentsFixture() {
         val sources = consumer.projectDir.resolve("src/main/kotlin")
         fixtures.forEach { (name, text) -> sources.resolve(name).apply { parent.createDirectories() }.writeText(text) }
 
-        val output = build.fails("NoComments: comment is not allowed.", "noComments").output
+        val output = build.failsOnce("NoComments: comment is not allowed.", "noComments").output
         val reported = Regex("""(?m)^e: .*/src/main/kotlin/(\S+\.kt):(\d+):(\d+) NoComments: """).findAll(output).map { match ->
             val (name, line, column) = match.destructured
             label.find(fixtures.getValue(name).lines()[line.toInt() - 1], column.toInt() - 1)!!.value

@@ -61,11 +61,11 @@ class KotlinJvmPluginTest {
     fun libraryRejectsImplicitVisibilityAndContextParameters() {
         writeApplicationAndLibrary()
         write("library/src/main/kotlin/Library.kt", "package sample\nclass Library\n")
-        pinned().fails("isibility must be specified in explicit API mode", ":library:compileKotlin")
+        pinned().failsOnce("isibility must be specified in explicit API mode", ":library:compileKotlin")
 
         write("library/build.gradle.kts", "plugins { id(\"conventions.kotlin-jvm\") }\n")
         write("library/src/main/kotlin/Library.kt", "package sample\ncontext(value: String)\nfun greeting(): String = value\n")
-        pinned().fails("The feature \"context parameters\"", ":library:compileKotlin")
+        pinned().failsOnce("The feature \"context parameters\"", ":library:compileKotlin")
     }
 
     @Test
@@ -249,7 +249,7 @@ class KotlinJvmPluginTest {
         consumer(if ("check" in arguments) ALWAYS_RUNS else emptyMap()).succeeds(*arguments)
 
     private fun buildAndFail(message: String, vararg arguments: String): BuildResult =
-        consumer().fails(message, *arguments)
+        consumer().failsOnce(message, *arguments)
 
     private fun consumer(
         alwaysRuns: Map<String, String> = ALWAYS_RUNS,

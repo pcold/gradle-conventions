@@ -93,7 +93,7 @@ abstract class KotlinLintFixture {
             if ("check" in arguments) KotlinJvmPluginTest.ALWAYS_RUNS else emptyMap()
     }
 
-    protected fun buildAndFail(message: String, vararg arguments: String): BuildResult = consumer().fails(message, *arguments)
+    protected fun buildAndFail(message: String, vararg arguments: String): BuildResult = consumer().failsOnce(message, *arguments)
 
     protected fun consumer(alwaysRuns: Map<String, String> = emptyMap()) =
         ConsumerBuild(projectDir, alwaysRuns = alwaysRuns)

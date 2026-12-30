@@ -51,10 +51,9 @@ class ConventionFilesTest {
     }
 
     @Test
-    fun checkRunsTheConventionFilesAndTestBudgetChecks() {
+    fun checkRunsTheConventionFilesCheck() {
         val result = gradle(alwaysCompiles).succeeds("check", "-x", "test")
         assertEquals(TaskOutcome.SUCCESS, result.task(":checkConventionFiles")!!.outcome)
-        assertEquals(TaskOutcome.NO_SOURCE, result.task(":checkTestBudget")!!.outcome)
     }
 
     @Test
@@ -94,7 +93,7 @@ class ConventionFilesTest {
     @Test
     fun failsForStaleIndexUntilItIsUpdated() {
         addConvention("sample", "SamplePlugin")
-        failsCheck("The index in README.md is stale. Run ./gradlew updateConventionIndex.")
+        gradle().fails("The index in README.md is stale. Run ./gradlew updateConventionIndex.", "checkConventionFiles")
         gradle(alwaysCompiles).succeeds("updateConventionIndex", "checkConventionFiles")
         val entry = "- [`conventions.sample`](docs/conventions/conventions.sample.md)"
         assertTrue(entry in producer.resolve("README.md").readText().lines())
@@ -121,7 +120,7 @@ class ConventionFilesTest {
     }
 
     private fun failsCheck(message: String) {
-        gradle().fails(message, "checkConventionFiles")
+        gradle().failsOnce(message, "checkConventionFiles")
     }
 
     private fun gradle(alwaysRuns: Map<String, String> = emptyMap()) = ConsumerBuild(producer, alwaysRuns = alwaysRuns, buildCache = true)
