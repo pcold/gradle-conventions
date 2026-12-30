@@ -9,17 +9,24 @@ private val reportLocation = Regex("""Problems report is available at: (file:\S+
 
 fun reportedProblems(output: String): Set<String> {
     val report = report(output) ?: return emptySet()
-    val summaries = (json(report, "problems-summary") as Map<*, *>)["summaries"]
-    check(summaries == null) { "Gradle left problems out of its report: $summaries" }
+    requireNoneLeftOut(summaries(report))
     return problems(report).map(::message).toSet()
 }
 
 fun reportedDeprecations(output: String): Set<String> {
     val report = report(output) ?: return emptySet()
-    return problems(report).filter { problem ->
-        (problem["problemId"] as List<*>).take(2).map { (it as Map<*, *>)["name"] } == listOf("Gradle", "Deprecation")
-    }.map(::message).toSet()
+    requireNoneLeftOut(summaries(report).filter(::isDeprecation))
+    return problems(report).filter(::isDeprecation).map(::message).toSet()
 }
+
+private fun requireNoneLeftOut(summaries: List<Map<*, *>>) =
+    check(summaries.isEmpty()) { "Gradle left problems out of its report: $summaries" }
+
+private fun isDeprecation(problem: Map<*, *>): Boolean =
+    (problem["problemId"] as List<*>).take(2).map { (it as Map<*, *>)["name"] } == listOf("Gradle", "Deprecation")
+
+private fun summaries(report: String): List<Map<*, *>> =
+    ((json(report, "problems-summary") as Map<*, *>)["summaries"] as List<*>?).orEmpty().map { it as Map<*, *> }
 
 private fun report(output: String): String? =
     reportLocation.findAll(output).lastOrNull()?.let { Path.of(URI(it.groupValues[1])).readText() }

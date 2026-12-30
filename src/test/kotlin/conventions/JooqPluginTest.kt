@@ -1,13 +1,15 @@
 package conventions
 
 import conventions.harness.ConsumerBuild
-import conventions.harness.pinned
+import conventions.harness.PinnedCheckout
+import conventions.harness.WarmTestKit
 import org.gradle.testkit.runner.BuildResult
 import org.gradle.testkit.runner.TaskOutcome
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
@@ -16,6 +18,7 @@ import kotlin.io.path.exists
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
+@ExtendWith(WarmTestKit::class)
 class JooqPluginTest {
     @TempDir
     lateinit var tempDir: Path
@@ -32,10 +35,9 @@ class JooqPluginTest {
         assertTrue(classes.resolve("tables/Widget.kt").exists())
         assertFalse(classes.resolve("tables/FlywaySchemaHistory.kt").exists())
 
-        val plugins = ProducerCheckout(tempDir).pinned(tempDir.resolve("nested"))
-        val second = writeCheckout("nested/second", "includeBuild(\"$plugins\")")
+        val second = writeCheckout("nested/second", "includeBuild(\"${PinnedCheckout.path}\")")
         writeModule(second, "$required\npostgresPortRange = \"20000-29999\"")
-        val cached = ConsumerBuild(second).succeeds("compileKotlin", "--build-cache")
+        val cached = ConsumerBuild(second, buildCache = true).succeeds("compileKotlin")
         assertEquals(TaskOutcome.FROM_CACHE, cached.task(GENERATE)!!.outcome, cached.output)
 
         writeCheckout("nested/second")
@@ -177,7 +179,7 @@ class JooqPluginTest {
     }
 
     private fun build(checkout: Path, vararg arguments: String): BuildResult =
-        ConsumerBuild(checkout, injectPlugins = true).succeeds(*arguments, "--build-cache")
+        ConsumerBuild(checkout, injectPlugins = true, buildCache = true).succeeds(*arguments)
 
     private fun assertFails(checkout: Path, message: String, vararg arguments: String) {
         ConsumerBuild(checkout, injectPlugins = true).fails(message, *arguments)

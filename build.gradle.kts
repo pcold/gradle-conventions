@@ -2,7 +2,11 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 import java.lang.reflect.Modifier
 import java.net.URLClassLoader
+import java.time.Duration
+import java.time.Instant
+import java.util.Locale
 import java.util.Properties
+import javax.xml.parsers.DocumentBuilderFactory
 
 plugins {
     `java-gradle-plugin`
@@ -172,6 +176,45 @@ val checkConventionFiles = tasks.register<CheckConventionFiles>("checkConvention
 
 tasks.check { dependsOn(checkConventionFiles) }
 
+abstract class CheckTestTime : DefaultTask() {
+    @get:InputFiles @get:SkipWhenEmpty @get:PathSensitive(PathSensitivity.NONE) abstract val results: ConfigurableFileCollection
+    @get:Input abstract val capMinutes: Property<Long>
+
+    private class Suite(val name: String, val start: Instant, val time: Duration)
+
+    @TaskAction
+    fun check() {
+        val suites = results.files.map(::read)
+        val total = Duration.between(suites.minOf { it.start }, suites.maxOf { it.start + it.time })
+        val cap = Duration.ofMinutes(capMinutes.get())
+        logger.lifecycle("The tests took ${seconds(total)}. The cap is ${seconds(cap)}.")
+        if (total > cap) {
+            val slowest = suites.sortedByDescending { it.time }.take(5).joinToString("\n") { "${seconds(it.time)} ${it.name}" }
+            throw GradleException(
+                "The tests took ${seconds(total)}, over the cap of ${seconds(cap)}. The slowest classes:\n$slowest\n" +
+                    "To measure again, run ./gradlew test --rerun checkTestTime.",
+            )
+        }
+    }
+
+    private fun read(file: File): Suite {
+        val suite = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file).documentElement
+        val time = Duration.ofMillis((suite.getAttribute("time").toDouble() * 1000).toLong())
+        return Suite(suite.getAttribute("name"), Instant.parse(suite.getAttribute("timestamp")), time)
+    }
+
+    private fun seconds(time: Duration): String = "%.1f s".format(Locale.ROOT, time.toMillis() / 1000.0)
+}
+
+val checkTestTime = tasks.register<CheckTestTime>("checkTestTime") {
+    group = "verification"
+    capMinutes = 22
+    results.from(tasks.test.map { test -> test.reports.junitXml.outputLocation.asFileTree.matching { include("*.xml") } })
+    outputs.upToDateWhen { true }
+}
+
+tasks.check { dependsOn(checkTestTime) }
+
 dependencies {
     implementation("com.google.code.gson:gson:2.14.0")
     implementation("org.ec4j.core:ec4j-core:1.1.1")
@@ -207,4 +250,10 @@ tasks.test {
         languageVersion.set(JavaLanguageVersion.of(17))
     }.map { it.metadata.installationPath.asFile.absolutePath }
     systemProperty("jdk17.home", jdk17Home.get())
+    val testSlots = maxOf(4, Runtime.getRuntime().availableProcessors() / 2)
+    systemProperty("junit.jupiter.execution.parallel.enabled", true)
+    systemProperty("junit.jupiter.execution.parallel.mode.classes.default", "concurrent")
+    systemProperty("junit.jupiter.execution.parallel.config.strategy", "fixed")
+    systemProperty("junit.jupiter.execution.parallel.config.fixed.parallelism", testSlots)
+    systemProperty("junit.jupiter.execution.parallel.config.fixed.max-pool-size", testSlots)
 }

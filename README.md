@@ -47,11 +47,14 @@ testConventions {
 
 <!-- conventions:begin -->
 <!-- conventions:a -->
+- [`conventions.application`](docs/conventions/conventions.application.md)
 <!-- conventions:b -->
 - [`conventions.build-id`](docs/conventions/conventions.build-id.md)
 <!-- conventions:c -->
 - [`conventions.claude-setup`](docs/conventions/conventions.claude-setup.md)
+- [`conventions.coverage`](docs/conventions/conventions.coverage.md)
 <!-- conventions:d -->
+- [`conventions.diff-coverage`](docs/conventions/conventions.diff-coverage.md)
 - [`conventions.diff-size`](docs/conventions/conventions.diff-size.md)
 <!-- conventions:e -->
 <!-- conventions:f -->

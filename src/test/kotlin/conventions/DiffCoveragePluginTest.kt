@@ -1,0 +1,381 @@
+package conventions
+
+import conventions.harness.ConsumerBuild
+import conventions.harness.PinnedCheckout
+import conventions.harness.WarmTestKit
+import org.gradle.testkit.runner.BuildResult
+import org.gradle.testkit.runner.TaskOutcome
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Path
+import kotlin.io.path.createDirectories
+import kotlin.io.path.deleteExisting
+import kotlin.io.path.writeText
+
+@ExtendWith(WarmTestKit::class)
+class DiffCoveragePluginTest {
+    @TempDir
+    lateinit var tempDir: Path
+
+    private val projectDir: Path by lazy { tempDir.resolve("project").createDirectories() }
+
+    @BeforeEach
+    fun writeProject() {
+        write(".gitignore", ".gradle/\nbuild/\n.kotlin/\ncoverage/\n")
+        write("settings.gradle.kts", "rootProject.name = \"sample\"\n")
+        writeBuild()
+        write(KOTLIN, "package sample.app\n")
+        write(FRONTEND, "line\n")
+        git("init", "-b", "main")
+        git("config", "user.name", "dev")
+        git("config", "user.email", "dev@example.com")
+        commit()
+        git("checkout", "-b", "work")
+        kover("sample/app/Total.kt" to mapOf(2 to 1, 3 to 1, 4 to 0))
+        lcov("src/total.ts", 2 to 1, 3 to 1, 4 to 0)
+    }
+
+    @Test
+    fun coveredChangesPass() {
+        write(KOTLIN, "package sample.app\ntwo\nthree\n")
+        write(FRONTEND, "line\ntwo\nthree\n")
+        commit()
+        assertPasses("4/4 changed lines covered (100%), minimum 80%")
+        write(KOTLIN, "package sample.app\ntwo\nthree\nfour\n")
+        assertFails("4/5 changed lines covered (80%), minimum 90%", floor = "90")
+        assertPasses("4/5 changed lines covered (80%), minimum 80%", floor = "")
+    }
+
+    @Test
+    fun uncoveredKotlinChangesFail() {
+        write(KOTLIN, "package sample.app\ntwo\nthree\nfour\n")
+        val output = assertFails("2/3 changed lines covered (66%)")
+        assertTrue(output.contains("$KOTLIN has uncovered changed lines: 4"), output)
+        kover("sample/app/Total.kt" to mapOf(2 to 1, 3 to 0, 4 to 1), "sample/app/Total.kt" to mapOf(2 to 0, 3 to 1, 4 to 0))
+        assertPasses("3/3 changed lines covered")
+    }
+
+    @Test
+    fun uncoveredFrontendChangesFail() {
+        write(FRONTEND, "line\ntwo\nthree\nfour\n")
+        val expected = "$FRONTEND has uncovered changed lines: 4"
+        assertFails(expected)
+        listOf("./src/total.ts", FRONTEND, projectDir.resolve(FRONTEND).toString()).forEach {
+            lcov(it, 2 to 1, 3 to 1, 4 to 0)
+            assertFails(expected)
+        }
+        writeBuild("kotlinReport = file(\"coverage/kover.xml\")", lcov = "")
+        assertPasses("no coverable changed lines")
+    }
+
+    @Test
+    fun untrackedFilesCountAndExcludedFilesDoNot() {
+        write("src/main/kotlin/sample/app/New.kt", "package sample.app\ntwo\n")
+        write("src/main/java/sample/app/Mixed.kt", "package sample.app\ntwo\n")
+        kover("sample/app/New.kt" to mapOf(2 to 0), "sample/app/Mixed.kt" to mapOf(2 to 0))
+        assertFails("0/2 changed lines covered (0%)")
+        writeBuild("$REPORTS\nkotlinSources.exclude(\"**/New.kt\", \"**/Mixed.kt\")")
+        listOf("test", "spec").forEach {
+            write("ui/src/total.$it.ts", "one\ntwo\n")
+            lcov("src/total.$it.ts", 1 to 0, 2 to 0)
+            assertPasses("no coverable changed lines")
+        }
+    }
+
+    @Test
+    fun sourceDirectoriesAreConfigurable() {
+        write("src/app/kotlin/Main.kt", "package sample.app\ntwo\n")
+        write("web/lib/total.ts", "one\n")
+        kover("sample/app/Main.kt" to mapOf(2 to 0))
+        lcov("lib/total.ts", 1 to 0)
+        assertPasses("no coverable changed lines")
+        writeBuild(
+            """
+            $REPORTS
+            kotlinSources.srcDir("src/app/kotlin")
+            frontendDirectory = file("web")
+            frontendSources.srcDir("web/lib")
+            """,
+        )
+        val output = assertFails("0/2 changed lines covered")
+        assertTrue(output.contains("src/app/kotlin/Main.kt has") && output.contains("web/lib/total.ts has"), output)
+    }
+
+    @Test
+    fun generatedFilesDoNotCount() {
+        write(KOTLIN, "package sample.app\ntwo\nthree\nfour\n")
+        listOf("linguist-generated", "linguist-generated=true").forEach {
+            write(".gitattributes", "$KOTLIN $it\n")
+            assertPasses("no coverable changed lines")
+        }
+        write(".gitattributes", "$KOTLIN -linguist-generated -diff\n")
+        assertFails("2/3 changed lines covered")
+    }
+
+    @Test
+    fun renamesCountOnlyChangedLines() {
+        val lines = (2..20).joinToString("") { "line $it\n" }
+        write(KOTLIN, "package sample.app\n$lines")
+        commit()
+        git("branch", "-f", "main")
+        git("mv", KOTLIN, "src/main/kotlin/sample/app/Renamed.kt")
+        write("src/main/kotlin/sample/app/Renamed.kt", "package sample.app\n${lines}added\n")
+        commit()
+        kover("sample/app/Renamed.kt" to (2..20).associateWith { 0 } + (21 to 1))
+        git("config", "diff.renames", "false")
+        assertPasses("1/1 changed lines covered")
+    }
+
+    @Test
+    fun userDiffFormattingIsIgnored() {
+        mapOf(
+            "diff.mnemonicPrefix" to "true",
+            "color.diff" to "always",
+            "diff.external" to "false",
+            "diff.interHunkContext" to "9",
+            "diff.context" to "9",
+        ).forEach { (name, value) -> git("config", name, value) }
+        val name = "src/main/kotlin/sample/app/Café \"x\".kt"
+        write(name, "package sample.app\none\ntwo\nthree\n")
+        commit()
+        git("branch", "-f", "main")
+        write(name, "package sample.app\n++ added\ntwo\nthree\nfour\n")
+        kover("sample/app/Café &quot;x&quot;.kt" to mapOf(2 to 1, 3 to 0, 4 to 0, 5 to 0))
+        assertFails("1/2 changed lines covered (50%)")
+    }
+
+    @Test
+    fun userGitSettingsDoNotChangeTheMeasuredLines() {
+        val renamed = listOf("First", "Second")
+        val body = (2..20).joinToString("") { "line $it\n" }
+        renamed.forEach { write("src/main/kotlin/$it.kt", "package sample.app\n$it\n$body") }
+        write(KOTLIN, "package sample.app\na\na\nd\n")
+        write(FRONTEND, "val a\n\n  /**\n  one\n  end\n")
+        commit()
+        git("branch", "-f", "main")
+        renamed.forEach {
+            git("mv", "src/main/kotlin/$it.kt", "src/main/kotlin/${it}Renamed.kt")
+            write("src/main/kotlin/${it}Renamed.kt", "package sample.app\n$it\n${body}added\n")
+        }
+        write(KOTLIN, "package sample.app\nd\na\na\n")
+        write(FRONTEND, "val a\n\n  /**\n  two\n  end\n\n  /**\n  one\n  end\n")
+        commit()
+        val onlyLast = (1..21).associateWith { 0 } + (22 to 1)
+        kover(
+            "sample/app/Total.kt" to mapOf(2 to 1, 3 to 0, 4 to 0),
+            *renamed.map { "sample/app/${it}Renamed.kt" to onlyLast }.toTypedArray(),
+        )
+        lcov("src/total.ts", 3 to 1, 4 to 1, 5 to 1, 6 to 1, 7 to 0)
+        val settings = mapOf("diff.algorithm" to "patience", "diff.indentHeuristic" to "false", "diff.renameLimit" to "1")
+        settings.forEach { (name, value) -> git("config", name, value) }
+        val context = mapOf("GIT_DIFF_OPTS" to "--unified=3")
+        assertPasses("7/7 changed lines covered (100%)", environment = context)
+    }
+
+    @Test
+    fun kotlinFilesAreMatchedByTheirDeclaredPackage() {
+        val header = "/* Covers src/**/*.kt in this package only.\n*/\n\n// package wrong.line\n@file:JvmName(\"package wrong.text\")\n"
+        write("src/main/kotlin/Flat.kt", "package sample.`app`\ntwo\n")
+        write("src/main/kotlin/Marked.kt", "\uFEFFpackage sample.app\ntwo\n")
+        write("src/main/kotlin/Licensed.kt", "${header}package sample.app\nseven\n")
+        write("src/main/kotlin/Rootless.kt", "val one = \"${"\\n".repeat(5000)}\"\nval two = \"\"\"\npackage wrong.raw\n\"\"\"\n")
+        kover(
+            "sample/app/Flat.kt" to mapOf(2 to 0),
+            "sample/app/Marked.kt" to mapOf(2 to 0),
+            "sample/app/Licensed.kt" to mapOf(7 to 0),
+            "Rootless.kt" to mapOf(1 to 0),
+        )
+        assertFails("0/4 changed lines covered (0%)")
+    }
+
+    @Test
+    fun missingOrEmptyReportsFail() {
+        listOf("kover.xml", "lcov.info").forEach { name ->
+            kover("sample/app/Total.kt" to mapOf(2 to 1))
+            lcov("src/total.ts", 2 to 1)
+            write("coverage/$name", "\n")
+            assertFails("$name is missing or empty")
+            projectDir.resolve("coverage/$name").deleteExisting()
+            assertFails("$name is missing or empty")
+        }
+        writeBuild("", lcov = "")
+        assertFails("diff-coverage has no report. Set kotlinReport or lcovReport.")
+        lcov("src/total.ts", 2 to 1)
+        writeBuild("")
+        assertPasses("no coverable changed lines")
+        write(KOTLIN, "package sample.app\ntwo\n")
+        assertFails("diff-coverage has no Kotlin report, but $KOTLIN changed. Set kotlinReport.")
+    }
+
+    @Test
+    fun enabledCheckNeedsAResolvableBaseRef() {
+        writeBuild("$REPORTS\nbaseRef = \"absent\"")
+        assertEquals(null, consumer(emptyMap()).succeeds("check").task(":diffCoverage"))
+        writeBuild("$REPORTS\nbaseRef = \"absent\"\ncheckEnabled = true")
+        assertFails("cannot find the merge base of HEAD and base ref 'absent'", task = "check")
+        writeBuild("$REPORTS\ncheckEnabled = true")
+        assertEquals(TaskOutcome.SUCCESS, consumer(ALWAYS_RUNS).succeeds("check").task(":diffCoverage")!!.outcome)
+    }
+
+    @Test
+    fun minimumMustBeAPercentage() {
+        listOf("101", "-1", "most").forEach { assertFails("from 0 to 100, but the floor is '$it'", floor = it) }
+        writeBuild("$REPORTS\nminDiffCoverage = 101")
+        assertFails("from 0 to 100, but the floor is '101'")
+        write(KOTLIN, "package sample.app\ntwo\nthree\nfour\n")
+        writeBuild("$REPORTS\nminDiffCoverage = 100")
+        assertFails("2/3 changed lines covered (66%), minimum 100%")
+        assertPasses("2/3 changed lines covered (66%), minimum 0%", floor = "0")
+    }
+
+    @Test
+    fun moduleMeasuresOnlyItsOwnFiles() {
+        write("settings.gradle.kts", "include(\"app\")\n")
+        write("build.gradle.kts", "\n")
+        write(KOTLIN, "package sample.app\ntwo\nthree\nfour\n")
+        writeBuild("kotlinReport = file(\"../coverage/kover.xml\")", lcov = "", path = "app/build.gradle.kts")
+        assertPasses("no coverable changed lines", task = ":app:diffCoverage")
+        write("app/$KOTLIN", "package sample.app\ntwo\nthree\nfour\n")
+        val output = assertFails("2/3 changed lines covered", task = ":app:diffCoverage")
+        assertTrue(output.contains("app/$KOTLIN has uncovered changed lines: 4"), output)
+    }
+
+    @Test
+    fun runsOnlyTheSelectedReportTasks() {
+        write("gradle.properties", "conventions.version=0.1.0\ndaemonHeapFloor=640m\norg.gradle.jvmargs=-Xmx640m\n")
+        write(
+            "settings.gradle.kts",
+            """
+            pluginManagement {
+                includeBuild("${PinnedCheckout.path}")
+                repositories { gradlePluginPortal() }
+            }
+            plugins {
+                id("conventions.settings")
+                id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
+            }
+            """.trimIndent(),
+        )
+        fun writeKotlinBuild(settings: String) = write(
+            "build.gradle.kts",
+            """
+            plugins {
+                alias(conventions.plugins.kotlin.jvm)
+                alias(conventions.plugins.kover)
+                id("conventions.kotlin-jvm")
+                id("conventions.testing")
+                id("conventions.diff-coverage")
+            }
+            kotlinJvm { javaVersion = 21 }
+            val frontendTest = tasks.register("frontendTest") {
+                val report = layout.buildDirectory.file("lcov.info")
+                outputs.file(report)
+                doLast { report.get().asFile.writeText("SF:src/total.ts\nDA:1,1\nend_of_record\n") }
+            }
+            diffCoverage {
+                baseRef = "main"
+                $settings
+            }
+            """.trimIndent(),
+        )
+        writeKotlinBuild("lcovReport = layout.file(frontendTest.map { it.outputs.files.singleFile })")
+        write(KOTLIN, "package sample.app\n\nclass Total {\n    fun one(): Int = 1\n}\n")
+        write(
+            "src/test/kotlin/TotalTest.kt",
+            "package sample.app\nclass TotalTest : io.kotest.core.spec.style.FunSpec({\n    test(\"total\") { Total().one() }\n})\n",
+        )
+        val passed = pinnedConsumer(CoverageFixture.KOVER_DEPRECATIONS).succeeds("diffCoverage")
+        assertTrue(passed.output.contains("2/2 changed lines covered"), passed.output)
+        listOf(":koverXmlReport", ":frontendTest").forEach { assertEquals(TaskOutcome.SUCCESS, passed.task(it)!!.outcome) }
+        listOf(":check", ":checkDaemonHeap", ":koverVerify").forEach { assertEquals(null, passed.task(it), it) }
+
+        kover("sample/app/Total.kt" to mapOf(4 to 1))
+        writeKotlinBuild("kotlinReport = file(\"coverage/kover.xml\")")
+        val selected = pinnedConsumer(CoverageFixture.CONFIGURATION_DEPRECATION).succeeds("diffCoverage")
+        listOf(":koverXmlReport", ":test", ":frontendTest").forEach { assertEquals(null, selected.task(it), it) }
+    }
+
+    private fun writeBuild(
+        settings: String = REPORTS,
+        lcov: String = "lcovReport = file(\"coverage/lcov.info\")",
+        path: String = "build.gradle.kts",
+    ) = write(
+        path,
+        "plugins { id(\"conventions.diff-coverage\") }\ndiffCoverage {\nbaseRef = \"main\"\n$lcov\n${settings.trimIndent()}\n}\n",
+    )
+
+    private fun kover(vararg files: Pair<String, Map<Int, Int>>) = write(
+        "coverage/kover.xml",
+        files.joinToString("", "$DOCTYPE<report name=\"sample\">", "</report>") { (path, lines) ->
+            val type = path.removeSuffix(".kt") + "Kt"
+            val source = "<class name=\"$type\"/><sourcefile name=\"${path.substringAfterLast('/')}\">"
+            val opening = "<package name=\"${type.substringBeforeLast('/')}\">$source"
+            lines.entries.joinToString("", opening, "</sourcefile></package>") {
+                "<line nr=\"${it.key}\" mi=\"1\" ci=\"${it.value}\" mb=\"0\" cb=\"0\"/>"
+            }
+        },
+    )
+
+    private fun lcov(source: String, vararg lines: Pair<Int, Int>) = write(
+        "coverage/lcov.info",
+        lines.joinToString("", "TN:\nSF:$source\n", "end_of_record\n") { (line, hits) -> "DA:$line,$hits\n" },
+    )
+
+    private fun write(path: String, text: String) {
+        val file = projectDir.resolve(path)
+        file.parent.createDirectories()
+        file.writeText(text)
+    }
+
+    private fun assertPasses(
+        message: String,
+        task: String = "diffCoverage",
+        floor: String? = null,
+        environment: Map<String, String> = emptyMap(),
+    ): BuildResult {
+        val result = consumer(TASK_RUNS, floor, environment).succeeds(task)
+        assertTrue(result.output.contains(message), result.output)
+        return result
+    }
+
+    private fun assertFails(message: String, task: String = "diffCoverage", floor: String? = null): String =
+        consumer(emptyMap(), floor).fails(message, task).output
+
+    private fun pinnedConsumer(toleratedDeprecations: Map<String, String>) =
+        consumer(TASK_RUNS, toleratedDeprecations = toleratedDeprecations, injectPlugins = false)
+
+    private fun consumer(
+        alwaysRuns: Map<String, String>,
+        floor: String? = null,
+        environment: Map<String, String> = emptyMap(),
+        toleratedDeprecations: Map<String, String> = emptyMap(),
+        injectPlugins: Boolean = true,
+    ) = ConsumerBuild(
+        projectDir,
+        injectPlugins,
+        environment + listOfNotNull(floor?.let { "DIFF_COVERAGE_FLOOR" to it }),
+        alwaysRuns,
+        toleratedDeprecations = toleratedDeprecations,
+        unsetVariables = setOf("DIFF_COVERAGE_FLOOR"),
+    )
+
+    private fun commit() {
+        git("add", "-A")
+        git("commit", "-m", "change")
+    }
+
+    private fun git(vararg args: String) = ProducerCheckout(tempDir).git(projectDir, *args)
+
+    companion object {
+        private val TASK_RUNS = mapOf("diffCoverage" to "It reads git state that Gradle does not track.")
+        val ALWAYS_RUNS = TASK_RUNS + ("check" to "It depends on diffCoverage.")
+        private const val KOTLIN = "src/main/kotlin/sample/app/Total.kt"
+        private const val FRONTEND = "ui/src/total.ts"
+        private const val REPORTS = "kotlinReport = file(\"coverage/kover.xml\")"
+        private const val DOCTYPE = "<?xml version=\"1.0\" ?><!DOCTYPE report PUBLIC \"-//JACOCO//DTD Report 1.1//EN\" \"report.dtd\">"
+    }
+}
