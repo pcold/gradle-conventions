@@ -288,14 +288,14 @@ class DiffCoveragePluginTest {
             "src/test/kotlin/TotalTest.kt",
             "package sample.app\nclass TotalTest : io.kotest.core.spec.style.FunSpec({\n    test(\"total\") { Total().one() }\n})\n",
         )
-        val passed = consumer(TASK_RUNS, toleratedDeprecations = CoverageFixture.KOVER_DEPRECATIONS).succeeds("diffCoverage")
+        val passed = pinnedConsumer(CoverageFixture.KOVER_DEPRECATIONS).succeeds("diffCoverage")
         assertTrue(passed.output.contains("2/2 changed lines covered"), passed.output)
         listOf(":koverXmlReport", ":frontendTest").forEach { assertEquals(TaskOutcome.SUCCESS, passed.task(it)!!.outcome) }
         listOf(":check", ":checkDaemonHeap", ":koverVerify").forEach { assertEquals(null, passed.task(it), it) }
 
         kover("sample/app/Total.kt" to mapOf(4 to 1))
         writeKotlinBuild("kotlinReport = file(\"coverage/kover.xml\")")
-        val selected = consumer(TASK_RUNS, toleratedDeprecations = CoverageFixture.CONFIGURATION_DEPRECATION).succeeds("diffCoverage")
+        val selected = pinnedConsumer(CoverageFixture.CONFIGURATION_DEPRECATION).succeeds("diffCoverage")
         listOf(":koverXmlReport", ":test", ":frontendTest").forEach { assertEquals(null, selected.task(it), it) }
     }
 
@@ -345,14 +345,18 @@ class DiffCoveragePluginTest {
     private fun assertFails(message: String, task: String = "diffCoverage", floor: String? = null): String =
         consumer(emptyMap(), floor).fails(message, task).output
 
+    private fun pinnedConsumer(toleratedDeprecations: Map<String, String>) =
+        consumer(TASK_RUNS, toleratedDeprecations = toleratedDeprecations, injectPlugins = false)
+
     private fun consumer(
         alwaysRuns: Map<String, String>,
         floor: String? = null,
         environment: Map<String, String> = emptyMap(),
         toleratedDeprecations: Map<String, String> = emptyMap(),
+        injectPlugins: Boolean = true,
     ) = ConsumerBuild(
         projectDir,
-        injectPlugins = toleratedDeprecations.isEmpty(),
+        injectPlugins,
         environment + listOfNotNull(floor?.let { "DIFF_COVERAGE_FLOOR" to it }),
         alwaysRuns,
         toleratedDeprecations = toleratedDeprecations,
