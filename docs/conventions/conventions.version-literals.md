@@ -12,4 +12,4 @@ The check does not report:
 - maps built with `Pair("version", "1.0")` or `map["version"] = "1.0"`
 - coordinates that a function call assembles, such as `listOf("com.example", "lib", "1.0").joinToString(":")`
 - a string such as `"$lib:$tool"`, unless the script shows that `lib` holds a group and a name or that `tool` is a version
-- a coordinate outside a dependency block whose version has no digit and no word such as `latest` or `SNAPSHOT`
+- a coordinate outside a dependency block whose version has no digit and no word such as `latest` or `SNAPSHOT`, or whose group has no dot and is not the start of the name

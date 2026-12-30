@@ -18,9 +18,11 @@ internal class ScriptParser(private val source: String, private val kotlin: Bool
                 at("/*") -> skipComment()
                 at("\\\n") -> position += 2
                 char != '\n' && char.isWhitespace() -> position++
-                char == '"' || char == '\'' -> nodes += string(char)
+                char == '"' || char == '\'' -> nodes += string("$char".repeat(if (at("$char$char$char")) 3 else 1))
+                !kotlin && at("$/") -> nodes += string("$/", "/$")
+                !kotlin && char == '/' && !nodes.lastOrNull().isOperand() -> nodes += string("/")
                 char.isWordPart() -> nodes += word()
-                char == '`' -> nodes += string(char).copy(kind = Kind.WORD, children = emptyList())
+                char == '`' -> nodes += string("`").copy(kind = Kind.WORD, children = emptyList())
                 char in "([{" -> {
                     position++
                     val children = nodes(")]}"["([{".indexOf(char)])
@@ -32,28 +34,31 @@ internal class ScriptParser(private val source: String, private val kotlin: Bool
         return nodes
     }
 
-    private fun string(quote: Char): Node {
+    private fun string(open: String, close: String = open): Node {
         val start = position
-        val multiline = at("$quote$quote$quote")
-        val delimiter = "$quote".repeat(if (multiline) 3 else 1)
+        val isSlashy = '/' in open
+        val isRaw = isSlashy || (kotlin && open.length == 3)
         val parts = mutableListOf<Node>()
-        position += delimiter.length
-        while (position < source.length && !at(delimiter) && (multiline || source[position] != '\n')) {
+        position += open.length
+        while (position < source.length && !at(close) && (isSlashy || open.length == 3 || source[position] != '\n')) {
             val partStart = position
             val next = source.getOrElse(position + 1) { ' ' }
-            if (quote == '"' && source[position] == '$' && (next == '{' || next == '_' || next.isLetter())) {
+            if ((isSlashy || '"' in open) && source[position] == '$' && (next == '{' || next == '_' || next.isLetter())) {
                 position += if (next == '{') 2 else 1
                 val code = if (next == '{') nodes('}') else reference()
                 parts += Node(Kind.BLOCK, "$", partStart until position, code)
             } else {
-                position = (position + if (source[position] == '\\' && !(kotlin && multiline)) 2 else 1).coerceAtMost(source.length)
+                val isEscape = if (isRaw) open == "/" && at("\\/") else source[position] == '\\'
+                position = (position + if (isEscape) 2 else 1).coerceAtMost(source.length)
                 parts += Node(Kind.WORD, source.substring(partStart, position), partStart until position)
             }
         }
-        if (at(delimiter)) position += delimiter.length
-        if (multiline) skipWhile { it == quote }
+        if (at(close)) position += close.length
+        if (open.length == 3) skipWhile { it == open[0] }
         return Node(Kind.STRING, parts.joinToString("") { it.text }, start until position, parts)
     }
+
+    private fun Node?.isOperand(): Boolean = this != null && kind != Kind.SYMBOL && text !in setOf("return", "in", "case", "else", "assert")
 
     private fun reference(): List<Node> = buildList {
         add(word())

@@ -958,3 +958,64 @@ dependencyManagement { dependencies { dependencySet("com.example:1.0") { entry("
 dependencyManagement { dependencies { dependencySet("com.example:${libs.versions.lib.get()}") { entry("lib") } } }
 ---
 "com.example:1.0"
+=== groovy calls whose arguments are not a coordinate
+dependencies {
+    implementation('com.example:a', 'com.example:b', 'com.example:c')
+    add('implementation', libs.lib, { transitive = false })
+    helper('core', project, options)
+    implementation('com.example:a', 'com.example:b', 'com.example:c:1.0')
+}
+---
+'com.example:c:1.0'
+=== kotlin calls whose arguments are not a coordinate
+dependencies {
+    add("implementation", libs.lib, closureOf<ExternalModuleDependency> { isTransitive = false })
+    add("implementation", libs.lib, action)
+    helper("core", project, options)
+    create("com.example", "lib") { isTransitive = false }
+    create("com.example", "lib", toolVersion)
+}
+---
+create("com.example", "lib", toolVersion)
+=== groovy slashy strings
+def base = url.replaceAll(/\/*$/, '')
+def path = url =~ /https?:\/\/[^"']+/
+def ends = [/a\\/b/, /it's/]
+def dollar = $/it's "quoted" /* text/$
+def half = total / 2; def rest = (total) / 2 // "com.example:lib:1.0"
+dependencies {
+    implementation 'com.example:first:1.0'
+    implementation(/com.example:slashy:1.0/)
+    implementation(/com.example:slashy:${libs.versions.lib.get()}/)
+    implementation($/com.example:dollar:1.0/$)
+}
+/* implementation 'com.example:lib:1.0' */
+if (url ==~ /"/) { dependencies { implementation 'com.example:last:1.0' } }
+---
+'com.example:first:1.0'
+/com.example:slashy:1.0/
+$/com.example:dollar:1.0/$
+'com.example:last:1.0'
+=== kotlin versions in the name of an artifact
+dependencies {
+    implementation("$libGroup:core_$scalaVersion")
+    implementation("$libGroup:$scalaVersionedName")
+    implementation("$libGroup:core_$scalaVersion:$libVersion")
+}
+---
+"$libGroup:core_$scalaVersion:$libVersion"
+=== kotlin conditions on a version
+dependencies {
+    components { all { if (id.version in setOf("1.0")) belongsTo("com.example:virtual-platform:1.0") } }
+    components { all { if (id.version is String) status = "release" } }
+    val text = id.version as String
+    val shown = if (old) version else "none"
+    val names = mapOf(version to "name")
+}
+configurations.all { resolutionStrategy.eachDependency { if (requested.version in old) useVersion(libs.versions.lib.get()) } }
+---
+=== groovy conditions on a version
+dependencies {
+    components { all { if (it.id.version instanceof String || it.id.version in ['1.0']) { it.belongsTo('com.example:virtual-platform:1.0') } } }
+}
+---

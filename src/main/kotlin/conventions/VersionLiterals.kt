@@ -102,11 +102,12 @@ internal class VersionLiterals(
 
     private fun declaredVersion(name: Node, before: List<Node>, following: List<Node>, scope: List<String>): List<Node>? {
         val first = following.firstOrNull()
-        val assigned = first.isSymbol("=") || (kotlin && first.isWord("to")) || (!kotlin && first.isSymbol(":"))
+        val assigned = first.isSymbol("=") || (name.kind == Kind.STRING && first.isWord("to")) || (!kotlin && first.isSymbol(":"))
         val arguments = when {
             first.isBlock("(") -> arguments(first!!.children).map { if (it.getOrNull(1).isSymbol("=")) it.drop(2) else it }
             assigned && !following.getOrNull(1).isSymbol("=") -> arguments(following.drop(1)).take(1)
-            name.kind == Kind.WORD && (first?.kind == Kind.STRING || first?.kind == Kind.WORD) -> arguments(following.takeWhile { !it.isWord("apply") })
+            name.kind == Kind.WORD && (first?.kind == Kind.STRING || (first?.kind == Kind.WORD && first.text !in operators)) ->
+                arguments(following.takeWhile { !it.isWord("apply") })
             else -> emptyList()
         }
         val scopes = if (assigned) setOf("dependencies") else setOf("dependencies", "versionCatalogs", "plugins{")
@@ -125,10 +126,12 @@ internal class VersionLiterals(
     private fun positionalVersion(callee: String, call: Node): List<Node>? {
         val arguments = arguments(call.children)
         val version = arguments.getOrNull(if (pairs.matches(callee)) 1 else 2) ?: return null
+        if (arguments.take(2).any { it[0].kind == Kind.STRING && ":" in it[0].text }) return null
         val coordinate = arguments.take(3).joinToString(":") { if (it[0].kind == Kind.STRING) it[0].text else "$" }
         val isDependency = when {
             pairs.matches(callee) -> !isPath(version, emptySet())
             kotlin && configurations.matches(callee) -> true
+            callee == "add(" || version.any { it.isBlock("{") } -> false
             else -> positional.matches(coordinate) && !otherCalls.matches(callee) && !wrappers.matches(callee)
         }
         return version.takeIf { isDependency && !it.getOrNull(1).isSymbol("=:") }
@@ -169,7 +172,7 @@ internal class VersionLiterals(
         val code = first.singleOrNull()?.takeIf { it.kind == Kind.BLOCK }?.children ?: return false
         val assigned = code.singleOrNull()?.let { assignments[it.text] }.orEmpty().flatMap { it.children }
         return code.lastOrNull().isWord("module") || assigned.any { it.kind == Kind.STRING && ":" in it.text } ||
-            second.firstOrNull()?.text.orEmpty().any { it.isDigit() } || second.words().any(versionWord::containsMatchIn)
+            second.firstOrNull()?.text.orEmpty().any { it.isDigit() } || second.singleOrNull()?.children.orEmpty().words().any(versionWord::containsMatchIn)
     }
 
     private fun split(nodes: List<Node>, separator: String): List<List<Node>> {
@@ -230,6 +233,7 @@ internal class VersionLiterals(
 
     private companion object {
         val setters = setOf("useVersion", "useJUnit", "useJUnitJupiter", "useKotlinTest", "useSpock", "useTestNG")
+        val operators = setOf("in", "is", "as", "instanceof", "else", "to", "and", "or")
         val shared = Regex("""(gradle-)?conventions|conventions\..*""")
         val calls = Regex(""".*[({\[]""")
         val wrappers = Regex("""(|to|return|\w*Of)\(|.*\[""")
@@ -238,7 +242,7 @@ internal class VersionLiterals(
         )
         val configurations = Regex("""(api|classpath|kapt\w*|ksp\w*|implementation|\w+(Implementation|Api|Only|OnlyApi|Processor))\(""")
         val handlerCalls = Regex("""add|create|constraints|components|modules|platform|enforcedPlatform""")
-        val versionWord = Regex("""(^|[^a-zA-Z])version|Version|VERSION""")
+        val versionWord = Regex("""((^|[^a-zA-Z])version|Version|VERSION)s?(?![a-z])""")
         val pathText = Regex("""(file|link):.*""")
         val pathWords = Regex("""file|resolve|dir|as\w*File|\w*(File|Dir|Directory)""")
         val pairs = Regex("""(kotlin|npm|\w+Npm)\(""")
@@ -248,7 +252,7 @@ internal class VersionLiterals(
         val lookups = setOf("named", "getByType", "getByName", "gradleProperty")
         const val NAME = """[\w.$-]*[A-Za-z_$][\w.$-]*"""
         val declared = Regex("""[A-Za-z_$][\w.$-]*:$NAME:([^\s/]+|[\[(\]][^/]*)""")
-        val positional = Regex("""[\w-]+(\.[\w-]+)+:$NAME:.+|[\w-]+:$NAME:[\d$\[(].*|\$:$NAME:\d\S*""")
+        val positional = Regex("""[\w-]+(\.[\w-]+)+:$NAME:.+|[\w-]+:$NAME:[\d\[(].*|\$:$NAME:\d\S*""")
         val likely = Regex(
             """[A-Za-z][\w-]*(\.[\w-]+)+:[\w.$-]*[A-Za-z][\w.$-]*:([^\s/]*([\d$+%]|(?i:latest|release|snapshot|final))[^\s/]*|[\[(\]][^/]*\d[^/]*)|""" +
                 """([A-Za-z][\w-]*):\4[\w.-]*:\d[^\s/]*""",
