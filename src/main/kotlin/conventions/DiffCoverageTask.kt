@@ -82,15 +82,6 @@ abstract class DiffCoverageTask : DefaultTask() {
         listOf(frontendDirectory.get().asFile.toPath(), root).map { it.resolve(source) }.firstOrNull(Files::isRegularFile)
             ?.let { relativePath(root, it) }
 
-    private fun packagePath(file: Path): String {
-        val name = headerToken.findAll(file.readText()).firstNotNullOfOrNull { it.groups[1] }?.value.orEmpty()
-        return "${name.replace("`", "").replace('.', '/')}/${file.fileName}".removePrefix("/")
-    }
-
-    private companion object {
-        val headerToken = Regex(
-            """//[^\n]*|/\*.*?\*/|"{3}.*?"{3}|"(?:\\.|[^"\\\n]++)*+"|`[^`\n]*`|\bpackage\s+([^\s;/]+)""",
-            RegexOption.DOT_MATCHES_ALL,
-        )
-    }
+    private fun packagePath(file: Path): String =
+        (KotlinHeader.packageSegments(file.readText()) + file.fileName.toString()).joinToString("/")
 }

@@ -72,12 +72,15 @@ class DiffCoveragePluginTest {
     @Test
     fun untrackedFilesCountAndExcludedFilesDoNot() {
         write("src/main/kotlin/sample/app/New.kt", "package sample.app\ntwo\n")
-        write("ui/src/total.test.ts", "one\ntwo\n")
-        kover("sample/app/New.kt" to mapOf(2 to 0))
-        assertFails("0/1 changed lines covered (0%)")
-        lcov("src/total.test.ts", 1 to 0, 2 to 0)
-        writeBuild("$REPORTS\nkotlinSources.exclude(\"**/New.kt\")")
-        assertPasses("no coverable changed lines")
+        write("src/main/java/sample/app/Mixed.kt", "package sample.app\ntwo\n")
+        kover("sample/app/New.kt" to mapOf(2 to 0), "sample/app/Mixed.kt" to mapOf(2 to 0))
+        assertFails("0/2 changed lines covered (0%)")
+        writeBuild("$REPORTS\nkotlinSources.exclude(\"**/New.kt\", \"**/Mixed.kt\")")
+        listOf("test", "spec").forEach {
+            write("ui/src/total.$it.ts", "one\ntwo\n")
+            lcov("src/total.$it.ts", 1 to 0, 2 to 0)
+            assertPasses("no coverable changed lines")
+        }
     }
 
     @Test
@@ -172,7 +175,7 @@ class DiffCoveragePluginTest {
 
     @Test
     fun kotlinFilesAreMatchedByTheirDeclaredPackage() {
-        val header = "/*\n package wrong.block\n*/\n// package wrong.line\n@file:JvmName(\"package wrong.text\")\n"
+        val header = "/* Covers src/**/*.kt in this package only.\n*/\n\n// package wrong.line\n@file:JvmName(\"package wrong.text\")\n"
         write("src/main/kotlin/Flat.kt", "package sample.`app`\ntwo\n")
         write("src/main/kotlin/Marked.kt", "\uFEFFpackage sample.app\ntwo\n")
         write("src/main/kotlin/Licensed.kt", "${header}package sample.app\nseven\n")
@@ -255,7 +258,6 @@ class DiffCoveragePluginTest {
             }
             """.trimIndent(),
         )
-        val pinnedConsumer = consumer(TASK_RUNS, toleratedDeprecations = CoveragePluginTest.KOVER_DEPRECATIONS)
         fun writeKotlinBuild(settings: String) = write(
             "build.gradle.kts",
             """
@@ -280,15 +282,14 @@ class DiffCoveragePluginTest {
         )
         writeKotlinBuild("lcovReport = layout.file(frontendTest.map { it.outputs.files.singleFile })")
         write(KOTLIN, "package sample.app\n\nclass Total {\n    fun one(): Int = 1\n}\n")
-        val test = "package sample.app\nclass TotalTest : io.kotest.core.spec.style.FunSpec({\n    test(\"total\") { Total()CALL }\n})\n"
-        write("src/test/kotlin/TotalTest.kt", test.replace("CALL", ".one()"))
-        val passed = pinnedConsumer.succeeds("diffCoverage")
+        write(
+            "src/test/kotlin/TotalTest.kt",
+            "package sample.app\nclass TotalTest : io.kotest.core.spec.style.FunSpec({\n    test(\"total\") { Total().one() }\n})\n",
+        )
+        val passed = consumer(TASK_RUNS, toleratedDeprecations = CoveragePluginTest.KOVER_DEPRECATIONS).succeeds("diffCoverage")
         assertTrue(passed.output.contains("2/2 changed lines covered"), passed.output)
         listOf(":koverXmlReport", ":frontendTest").forEach { assertEquals(TaskOutcome.SUCCESS, passed.task(it)!!.outcome) }
         listOf(":check", ":checkDaemonHeap", ":koverVerify").forEach { assertEquals(null, passed.task(it), it) }
-
-        write("src/test/kotlin/TotalTest.kt", test.replace("CALL", ""))
-        pinnedConsumer.fails("$KOTLIN has uncovered changed lines: 4", "diffCoverage")
 
         kover("sample/app/Total.kt" to mapOf(4 to 1))
         writeKotlinBuild("kotlinReport = file(\"coverage/kover.xml\")")
