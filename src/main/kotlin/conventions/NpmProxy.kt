@@ -3,7 +3,7 @@ package conventions
 import java.net.URLEncoder
 
 internal object NpmProxy {
-    private val schemes = listOf("http", "https")
+    private val defaultPorts = mapOf("http" to 80, "https" to 443)
     private val proxyVariables = setOf(
         "HTTP_PROXY", "HTTPS_PROXY", "PROXY", "NPM_CONFIG_PROXY", "NPM_CONFIG_HTTPS_PROXY", "NPM_CONFIG_HTTPS-PROXY",
     )
@@ -12,12 +12,12 @@ internal object NpmProxy {
     fun variables(environment: Set<String>): Map<String, String> {
         val names = environment.map { it.uppercase() }.toSet()
         if (names.any { it in proxyVariables }) return emptyMap()
-        val proxies = schemes.mapNotNull { scheme ->
-            val host = System.getProperty("$scheme.proxyHost")
-            val port = System.getProperty("$scheme.proxyPort")
-            if (host == null || port == null) null else "${scheme.uppercase()}_PROXY" to "http://${credentials(scheme)}$host:$port"
+        val proxies = defaultPorts.mapNotNull { (scheme, defaultPort) ->
+            val host = System.getProperty("$scheme.proxyHost")?.trim().orEmpty()
+            val port = System.getProperty("$scheme.proxyPort")?.trim()?.toIntOrNull() ?: defaultPort
+            if (host.isEmpty()) null else "${scheme.uppercase()}_PROXY" to "http://${credentials(scheme)}$host:$port"
         }.toMap()
-        val direct = schemes.mapNotNull { System.getProperty("$it.nonProxyHosts") }.flatMap { it.split('|') }.distinct()
+        val direct = defaultPorts.keys.mapNotNull { System.getProperty("$it.nonProxyHosts") }.flatMap { it.split('|') }.distinct()
         if (proxies.isEmpty() || direct.isEmpty() || names.any { it in bypassVariables }) return proxies
         return proxies + ("NO_PROXY" to direct.joinToString(",") { it.removePrefix("*") })
     }

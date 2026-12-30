@@ -129,6 +129,19 @@ class FrontendNodeTest : FrontendFixture() {
     }
 
     @Test
+    fun usesDefaultProxyPortsLikeGradle() {
+        val print = "node -p \\\"[process.env.HTTP_PROXY, process.env.HTTPS_PROXY].join(' ')\\\""
+        write("ui/package.json", read("ui/package.json").replace("checks lint", print))
+        val inherited = System.getenv().keys.filter { it.contains("proxy", ignoreCase = true) }.toSet()
+        val hosts = arrayOf("-Dhttp.proxyHost=plain.example", "-Dhttps.proxyHost=secure.example")
+        listOf(emptyArray(), arrayOf("-Dhttp.proxyPort=", "-Dhttps.proxyPort=none")).forEach { ports ->
+            val output = ConsumerBuild(projectDir, injectPlugins = true, unsetVariables = inherited)
+                .succeedsOnce("uiLint", "--rerun", *hosts, *ports).output
+            assertTrue(output.contains("http://plain.example:80 http://secure.example:443\n"), output)
+        }
+    }
+
+    @Test
     fun requiresTaskPrefixForSecondModule() {
         write("settings.gradle.kts", read("settings.gradle.kts") + "\ninclude(\"admin\")\n")
         write("admin/build.gradle.kts", read("build.gradle.kts"))
