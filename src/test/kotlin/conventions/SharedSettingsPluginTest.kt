@@ -67,12 +67,10 @@ class SharedSettingsPluginTest {
                     "This is scheduled to be removed in Gradle 11." to "SCA-349",
             ),
         ).succeeds(*arguments)
-        val environment = result.output.substringBefore("Task :app:dependencies")
-        val app = result.output.substringAfter("Task :app:dependencies").substringBefore("Task :nested:library:dependencies")
-        val library = result.output.substringAfter("Task :nested:library:dependencies")
+        val environment = outputOf(result, ":buildEnvironment")
         assertEquals(2, "ktlint ${catalogVersion("ktlint-cli")}".toRegex(RegexOption.LITERAL).findAll(result.output).count())
         assertTrue(environment.contains("org.freemarker:freemarker:2.3.32 -> ${catalogVersion("freemarker")}"), environment)
-        listOf(app, library).forEach { report ->
+        listOf(":app:dependencies", ":nested:library:dependencies").map { outputOf(result, it) }.forEach { report ->
             assertTrue(report.contains("kotlinx-coroutines-debug:${catalogVersion("kotlinx-coroutines")}"), report)
             assertTrue(report.contains("org.slf4j:slf4j-api:2.0.17"), report)
             assertTrue(report.contains(Regex("""logback-classic:1\.3\.\d+ -> ${Regex.escape(catalogVersion("logback"))}""")), report)
@@ -251,6 +249,9 @@ class SharedSettingsPluginTest {
         write("gradle.properties", "org.gradle.java.home=${System.getProperty("jdk17.home")}\n")
         buildAndFail("Gradle must run on JDK 21 or later (found JDK 17).", "help")
     }
+
+    private fun outputOf(result: BuildResult, task: String): String =
+        result.output.split("\n> Task ").filter { it.lineSequence().first() == task }.joinToString("\n")
 
     private fun frontend(configuration: String): String =
         """

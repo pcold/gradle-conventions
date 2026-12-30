@@ -19,5 +19,8 @@ class JooqEntry : MatrixEntry {
         violation = Violation("val table: Int = sample.jooq.tables.references.WIDGET", "actual 'Widget'"),
         configuration = settings,
         moduleFiles = mapOf("db/migration/V1__widget.sql" to "create table widget (id int primary key);\n"),
+        dependencyScripts = listOf(
+            "plugins {\n    alias(conventions.plugins.kotlin.jvm)\n    id(\"conventions.jooq\")\n}\n$settings",
+        ),
     )
 }

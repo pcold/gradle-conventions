@@ -246,10 +246,12 @@ tasks.test {
         .withPropertyName("producerSources")
         .withPathSensitivity(PathSensitivity.RELATIVE)
     dependsOn("pluginDescriptors")
-    val jdk17Home = javaToolchains.launcherFor {
-        languageVersion.set(JavaLanguageVersion.of(17))
-    }.map { it.metadata.installationPath.asFile.absolutePath }
-    systemProperty("jdk17.home", jdk17Home.get())
+    val jdkHomes = listOf(17, 21, 25).associateWith { version ->
+        javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(version) }.get().metadata.installationPath.asFile.absolutePath
+    }
+    systemProperty("jdk17.home", jdkHomes.getValue(17))
+    systemProperty("jdk.homes", jdkHomes.values.joinToString(","))
+    systemProperty("testkit.snapshots", gradle.gradleUserHomeDir.resolve("testkit-homes").absolutePath)
     val testSlots = maxOf(4, Runtime.getRuntime().availableProcessors() / 2)
     systemProperty("junit.jupiter.execution.parallel.enabled", true)
     systemProperty("junit.jupiter.execution.parallel.mode.classes.default", "concurrent")

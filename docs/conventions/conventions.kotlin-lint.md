@@ -9,13 +9,40 @@ Apply `conventions.kotlin-lint` in each Kotlin module, next to the Kotlin plugin
 | `additionalLintClasspath` | empty; added to the compile classpath of each source set |
 | `detektJvmTarget` | the JVM target of `compileKotlin` |
 | `detektConfig` | empty; files layered over the shared detekt configuration |
+| `enableKtorRules` | `true`; forbids Ktor's dependency injection plugin and its Gson and Jackson converters |
+| `enableJooqRules` | `true`; forbids opening jOOQ transactions directly |
 | `baseline` | `detekt-baseline.xml` in the module |
 | `formattingOverrides` | empty; `.editorconfig` properties that replace or extend the [shared formatting rules](../../src/main/resources/conventions/formatting.properties) |
 | `testDependsOnDetekt`, `testDependsOnKtlint` | `true` |
 
 `detekt` runs one task per source set, such as `detektMain`. `detektBaseline` writes one baseline per source set, such as `detekt-baseline-main.xml`. A source set without its own file uses `baseline`. The build fails when a module changes `detekt.config` or `ktlint.additionalEditorconfig` directly, because that would drop the shared rules.
 
-The shared detekt configuration turns on these rules in the `conventions` rule set:
+The [shared detekt rules](../../src/main/resources/conventions/detekt.yml) extend detekt's default configuration. They forbid Spring, Jackson, Arrow, JPA, the Koin, Kodein, Dagger and Guice dependency injection frameworks, the `javax.inject` and `jakarta.inject` packages, and the assertions of JUnit, `kotlin.test`, AssertJ and Hamcrest. They also forbid `@Throws` and the Java annotations that Kotlin replaces, such as `java.lang.Deprecated`. `!!` is reported in all sources, including tests. Outside test sources they forbid imports of reflection APIs, `CompletableFuture` and `Executors`, calls to `runBlocking`, `runCatching`, `thread` and `CoroutineScope`, direct jOOQ transactions, and `first` and `single` on collections and sequences. Each of these bans has a name, such as `ForbiddenImport/arrow`. detekt prints it with the violation, and `@Suppress("ForbiddenImport/arrow")` needs the full name.
+
+A file in `detektConfig` changes only the entries and options that it names, so it can add bans, turn off single entries and change thresholds. A list option replaces the shared list:
+
+```yaml
+complexity:
+  LargeClass:
+    excludes: ['**/test/**']
+coroutines:
+  InjectDispatcher:
+    dispatcherNames: [IO, Default, Main, Unconfined]
+style:
+  CanBeNonNullable:
+    active: false
+  ForbiddenImport/arrow:
+    active: false
+  ForbiddenImport/local:
+    active: true
+    forbiddenImports:
+      - value: java.util.Vector
+        reason: Use a list.
+```
+
+`ForbiddenAnnotation` with `annotations` and `ForbiddenMethodCall` with `methods` work in the same way. Give an added ban a name that the shared rules do not use, so that it does not replace a shared list. Set `active: true` and check the option names, because detekt does not validate the options of a named entry. A rule or rule set that detekt does not know fails the build.
+
+The shared detekt configuration also turns on these rules in the `conventions` rule set:
 
 | Rule | Reports | Options |
 | --- | --- | --- |

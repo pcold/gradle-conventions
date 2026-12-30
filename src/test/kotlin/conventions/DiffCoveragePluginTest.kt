@@ -14,6 +14,8 @@ import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
 import kotlin.io.path.deleteExisting
+import kotlin.io.path.moveTo
+import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
 @ExtendWith(WarmTestKit::class)
@@ -68,7 +70,7 @@ class DiffCoveragePluginTest {
             lcov(it, 2 to 1, 3 to 1, 4 to 0)
             assertFails(expected)
         }
-        writeBuild("kotlinReport = file(\"coverage/kover.xml\")", lcov = "")
+        writeBuild(lcov = "")
         assertPasses("no coverable changed lines")
     }
 
@@ -91,15 +93,15 @@ class DiffCoveragePluginTest {
         write("src/app/kotlin/Main.kt", "package sample.app\ntwo\n")
         write("web/lib/total.ts", "one\n")
         kover("sample/app/Main.kt" to mapOf(2 to 0))
-        lcov("lib/total.ts", 1 to 0)
         assertPasses("no coverable changed lines")
+        lcov("lib/total.ts", 1 to 0)
         writeBuild(
             """
             $REPORTS
             kotlinSources.srcDir("src/app/kotlin")
-            frontendDirectory = file("web")
             frontendSources.srcDir("web/lib")
             """,
+            lcov = "lcovReports.put(\"web\", $LCOV_FILE)",
         )
         val output = assertFails("0/2 changed lines covered")
         assertTrue(output.contains("src/app/kotlin/Main.kt has") && output.contains("web/lib/total.ts has"), output)
@@ -203,12 +205,12 @@ class DiffCoveragePluginTest {
             assertFails("$name is missing or empty")
         }
         writeBuild("", lcov = "")
-        assertFails("diff-coverage has no report. Set kotlinReport or lcovReport.")
+        assertFails("diff-coverage has no report. Set kotlinReports or lcovReports.")
         lcov("src/total.ts", 2 to 1)
         writeBuild("")
         assertPasses("no coverable changed lines")
         write(KOTLIN, "package sample.app\ntwo\n")
-        assertFails("diff-coverage has no Kotlin report, but $KOTLIN changed. Set kotlinReport.")
+        assertFails("diff-coverage has no Kotlin report for module ':', but $KOTLIN changed. Set kotlinReports.")
     }
 
     @Test
@@ -237,11 +239,104 @@ class DiffCoveragePluginTest {
         write("settings.gradle.kts", "include(\"app\")\n")
         write("build.gradle.kts", "\n")
         write(KOTLIN, "package sample.app\ntwo\nthree\nfour\n")
-        writeBuild("kotlinReport = file(\"../coverage/kover.xml\")", lcov = "", path = "app/build.gradle.kts")
+        writeBuild(koverReport(":app", "../coverage/kover.xml"), lcov = "", path = "app/build.gradle.kts")
         assertPasses("no coverable changed lines", task = ":app:diffCoverage")
         write("app/$KOTLIN", "package sample.app\ntwo\nthree\nfour\n")
         val output = assertFails("2/3 changed lines covered", task = ":app:diffCoverage")
         assertTrue(output.contains("app/$KOTLIN has uncovered changed lines: 4"), output)
+    }
+
+    @Test
+    fun nestedModulesAreMeasuredByTheirOwnReports() {
+        writeModules("services", "services:api")
+        write("services/src/main/java/Total.kt", "package sample.app\ntwo\n")
+        write("services/api/$KOTLIN", "package sample.app\ntwo\n")
+        write("services/api/src/app/kotlin/Main.kt", "package sample.app\ntwo\n")
+        kover("sample/app/Total.kt" to mapOf(2 to 1), report = "coverage/services.xml")
+        kover("sample/app/Total.kt" to mapOf(2 to 0), "sample/app/Main.kt" to mapOf(2 to 0), report = "coverage/api.xml")
+        val reports = "${koverReport(":services", "coverage/services.xml")}\n${koverReport(":services:api", "coverage/api.xml")}"
+        writeBuild(reports, lcov = "")
+        val standard = assertFails("1/2 changed lines covered (50%)")
+        assertTrue(standard.contains("services/api/$KOTLIN has uncovered changed lines: 2"), standard)
+        writeBuild("$reports\nkotlinSources.srcDir(\"services/api/src/app/kotlin\")", lcov = "")
+        val custom = assertFails("1/3 changed lines covered (33%)")
+        assertTrue(custom.contains("services/api/src/app/kotlin/Main.kt has uncovered changed lines: 2"), custom)
+    }
+
+    @Test
+    fun changedModuleNeedsItsOwnReport() {
+        writeModules("services", "services:api")
+        writeBuild("$REPORTS\n${koverReport(":services", "coverage/kover.xml")}", lcov = "")
+        assertPasses("no coverable changed lines")
+        write("services/api/$KOTLIN", "package sample.app\ntwo\n")
+        assertFails("no Kotlin report for module ':services:api', but services/api/$KOTLIN changed. Set kotlinReports.")
+        writeBuild(koverReport(":services:api", "coverage/api.xml"), lcov = "")
+        assertFails("api.xml is missing or empty")
+        writeBuild(koverReport("services:api", "coverage/kover.xml"), lcov = "")
+        assertFails("kotlinReports names 'services:api', which is not the path of a module in this build.")
+    }
+
+    @Test
+    fun sourceOutsideEveryModuleFails() {
+        projectDir.resolve(".git").moveTo(tempDir.resolve(".git"))
+        write("../shared/Main.kt", "package sample.app\ntwo\n")
+        writeBuild("$REPORTS\nkotlinSources.srcDir(\"../shared\")", lcov = "")
+        assertFails("shared/Main.kt, because no module of this build contains it.")
+    }
+
+    @Test
+    fun mappedModuleIsMeasuredFromAnotherModule() {
+        writeModules("report", "library")
+        write("build.gradle.kts", "\n")
+        write("library/$KOTLIN", "package sample.app\ntwo\n")
+        kover("sample/app/Total.kt" to mapOf(2 to 0))
+        writeBuild(koverReport(":library", "../coverage/kover.xml"), lcov = "", path = "report/build.gradle.kts")
+        assertFails("library/$KOTLIN has uncovered changed lines: 2", task = ":report:diffCoverage")
+    }
+
+    @Test
+    fun eachFrontendDirectoryHasItsOwnReport() {
+        listOf("ui", "apps/admin").forEach { write("$it/src/total.ts", "line\ntwo\n") }
+        lcov("src/total.ts", 2 to 1)
+        lcov("src/total.ts", 2 to 0, report = "coverage/admin.info")
+        writeBuild("$REPORTS\nlcovReports.put(\"apps/admin\", layout.projectDirectory.file(\"coverage/admin.info\"))")
+        val output = assertFails("1/2 changed lines covered (50%)")
+        assertTrue(output.contains("apps/admin/src/total.ts has uncovered changed lines: 2"), output)
+    }
+
+    @Test
+    fun truncatedReportsFail() {
+        listOf("kover.xml", "lcov.info").forEach { name ->
+            kover("sample/app/Total.kt" to mapOf(2 to 1))
+            lcov("src/total.ts", 2 to 1)
+            val report = projectDir.resolve("coverage/$name")
+            report.writeText(report.readText().trimEnd().dropLast(1))
+            assertFails("$name is cut short or malformed.")
+        }
+    }
+
+    @Test
+    fun lcovReportMustMeasureAFileInTheCheckout() {
+        val outside = tempDir.resolve("other/total.ts").apply { parent.createDirectories() }
+        outside.writeText("line\n")
+        listOf("src/absent.ts", outside.toString()).forEach {
+            lcov(it, 1 to 1)
+            assertFails("lcov.info measures no file of front-end directory 'ui' in this checkout.")
+        }
+        lcov("src/total.ts")
+        assertFails("lcov.info measures no file of front-end directory 'ui' in this checkout.")
+    }
+
+    @Test
+    fun lcovReportMustMeasureItsOwnFrontendDirectory() {
+        write(FRONTEND, "line\ntwo\nthree\nfour\n")
+        writeBuild(lcov = "lcovReports.put(\"web\", $LCOV_FILE)")
+        listOf(FRONTEND, projectDir.resolve(FRONTEND).toString()).forEach {
+            lcov(it, 2 to 1, 3 to 1, 4 to 0)
+            assertFails("lcov.info measures no file of front-end directory 'web' in this checkout.")
+        }
+        write("web/src/other.ts", "line\n")
+        assertFails("lcov.info measures no file of front-end directory 'web' in this checkout.")
     }
 
     @Test
@@ -258,19 +353,31 @@ class DiffCoveragePluginTest {
                 id("conventions.settings")
                 id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
             }
+            include("services", "services:api")
             """.trimIndent(),
         )
-        fun writeKotlinBuild(settings: String) = write(
+        fun writeKotlinModule(path: String, plugins: String = "") = write(
+            "$path/build.gradle.kts",
+            """
+            plugins {
+                id("org.jetbrains.kotlin.jvm")
+                id("org.jetbrains.kotlinx.kover")
+                id("conventions.kotlin-jvm")
+                $plugins
+            }
+            kotlinJvm { javaVersion = 21 }
+            """.trimIndent(),
+        )
+        writeKotlinModule("services")
+        writeKotlinModule("services/api", "id(\"conventions.testing\")")
+        fun writeRootBuild(settings: String) = write(
             "build.gradle.kts",
             """
             plugins {
-                alias(conventions.plugins.kotlin.jvm)
-                alias(conventions.plugins.kover)
-                id("conventions.kotlin-jvm")
-                id("conventions.testing")
+                alias(conventions.plugins.kotlin.jvm) apply false
+                alias(conventions.plugins.kover) apply false
                 id("conventions.diff-coverage")
             }
-            kotlinJvm { javaVersion = 21 }
             val frontendTest = tasks.register("frontendTest") {
                 val report = layout.buildDirectory.file("lcov.info")
                 outputs.file(report)
@@ -282,34 +389,41 @@ class DiffCoveragePluginTest {
             }
             """.trimIndent(),
         )
-        writeKotlinBuild("lcovReport = layout.file(frontendTest.map { it.outputs.files.singleFile })")
-        write(KOTLIN, "package sample.app\n\nclass Total {\n    fun one(): Int = 1\n}\n")
+        writeRootBuild("lcovReports.put(\"ui\", layout.file(frontendTest.map { it.outputs.files.singleFile }))")
+        write("services/api/$KOTLIN", "package sample.app\n\nclass Total {\n    fun one(): Int = 1\n}\n")
         write(
-            "src/test/kotlin/TotalTest.kt",
+            "services/api/src/test/kotlin/TotalTest.kt",
             "package sample.app\nclass TotalTest : io.kotest.core.spec.style.FunSpec({\n    test(\"total\") { Total().one() }\n})\n",
         )
         val passed = pinnedConsumer(CoverageFixture.KOVER_DEPRECATIONS).succeeds("diffCoverage")
         assertTrue(passed.output.contains("2/2 changed lines covered"), passed.output)
-        listOf(":koverXmlReport", ":frontendTest").forEach { assertEquals(TaskOutcome.SUCCESS, passed.task(it)!!.outcome) }
-        listOf(":check", ":checkDaemonHeap", ":koverVerify").forEach { assertEquals(null, passed.task(it), it) }
+        listOf(":services:koverXmlReport", ":services:api:koverXmlReport", ":frontendTest").forEach {
+            assertEquals(TaskOutcome.SUCCESS, passed.task(it)!!.outcome, it)
+        }
+        listOf(":check", ":checkDaemonHeap", ":services:api:koverVerify").forEach { assertEquals(null, passed.task(it), it) }
 
         kover("sample/app/Total.kt" to mapOf(4 to 1))
-        writeKotlinBuild("kotlinReport = file(\"coverage/kover.xml\")")
+        writeRootBuild(koverReport(":services:api", "coverage/kover.xml"))
         val selected = pinnedConsumer(CoverageFixture.CONFIGURATION_DEPRECATION).succeeds("diffCoverage")
-        listOf(":koverXmlReport", ":test", ":frontendTest").forEach { assertEquals(null, selected.task(it), it) }
+        listOf(":services:api:koverXmlReport", ":services:api:test", ":frontendTest").forEach { assertEquals(null, selected.task(it), it) }
+    }
+
+    private fun writeModules(vararg modules: String) {
+        write("settings.gradle.kts", modules.joinToString("\n") { "include(\"$it\")" })
+        modules.forEach { write("${it.replace(':', '/')}/build.gradle.kts", "\n") }
     }
 
     private fun writeBuild(
         settings: String = REPORTS,
-        lcov: String = "lcovReport = file(\"coverage/lcov.info\")",
+        lcov: String = "lcovReports.put(\"ui\", $LCOV_FILE)",
         path: String = "build.gradle.kts",
     ) = write(
         path,
         "plugins { id(\"conventions.diff-coverage\") }\ndiffCoverage {\nbaseRef = \"main\"\n$lcov\n${settings.trimIndent()}\n}\n",
     )
 
-    private fun kover(vararg files: Pair<String, Map<Int, Int>>) = write(
-        "coverage/kover.xml",
+    private fun kover(vararg files: Pair<String, Map<Int, Int>>, report: String = "coverage/kover.xml") = write(
+        report,
         files.joinToString("", "$DOCTYPE<report name=\"sample\">", "</report>") { (path, lines) ->
             val type = path.removeSuffix(".kt") + "Kt"
             val source = "<class name=\"$type\"/><sourcefile name=\"${path.substringAfterLast('/')}\">"
@@ -320,8 +434,8 @@ class DiffCoveragePluginTest {
         },
     )
 
-    private fun lcov(source: String, vararg lines: Pair<Int, Int>) = write(
-        "coverage/lcov.info",
+    private fun lcov(source: String, vararg lines: Pair<Int, Int>, report: String = "coverage/lcov.info") = write(
+        report,
         lines.joinToString("", "TN:\nSF:$source\n", "end_of_record\n") { (line, hits) -> "DA:$line,$hits\n" },
     )
 
@@ -375,7 +489,10 @@ class DiffCoveragePluginTest {
         val ALWAYS_RUNS = TASK_RUNS + ("check" to "It depends on diffCoverage.")
         private const val KOTLIN = "src/main/kotlin/sample/app/Total.kt"
         private const val FRONTEND = "ui/src/total.ts"
-        private const val REPORTS = "kotlinReport = file(\"coverage/kover.xml\")"
+        private val REPORTS = koverReport(":", "coverage/kover.xml")
+        private const val LCOV_FILE = "layout.projectDirectory.file(\"coverage/lcov.info\")"
+        private fun koverReport(module: String, file: String) =
+            "kotlinReports.put(\"$module\", layout.projectDirectory.file(\"$file\"))"
         private const val DOCTYPE = "<?xml version=\"1.0\" ?><!DOCTYPE report PUBLIC \"-//JACOCO//DTD Report 1.1//EN\" \"report.dtd\">"
     }
 }

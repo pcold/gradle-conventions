@@ -11,6 +11,7 @@ class Consumer(
     plugin: PluginUnderTest,
     private val scenario: Scenario = Scenario.SINGLE_PROJECT,
     testKitDir: () -> Path = TestKitHomes::current,
+    offline: Boolean = true,
 ) {
     private val gradleRoot = repository.resolve(scenario.gradleRoot)
     private val sources: Path
@@ -24,6 +25,7 @@ class Consumer(
         buildCache = true,
         toleratedDeprecations = plugin.toleratedDeprecations,
         testKitDir = testKitDir,
+        offline = offline,
     )
 
     init {
@@ -60,15 +62,7 @@ class Consumer(
         sources.resolve(name).writeText(line + scenario.lineEnding)
 
     private fun writeBuildScripts(plugin: PluginUnderTest) {
-        val foojay = "id(\"org.gradle.toolchains.foojay-resolver-convention\") version \"1.0.0\""
-        gradleRoot.resolve("settings.gradle.kts").writeText(
-            "pluginManagement {\n    includeBuild(\"${PinnedCheckout.path}\")\n}\n" +
-                plugins(listOf("id(\"conventions.settings\")", foojay)) +
-                "dependencyResolutionManagement { repositories { mavenCentral() } }\n",
-        )
-        gradleRoot.resolve("gradle.properties").writeText(
-            "conventions.version=${PinnedCheckout.VERSION}\ndaemonHeapFloor=640m\norg.gradle.jvmargs=-Xmx640m\n",
-        )
+        writeSettings(gradleRoot)
         val tools = mapOf("org.jetbrains.kotlin.jvm" to "kotlin.jvm") + plugin.requiredPlugins +
             if (scenario.ownDetekt) mapOf("dev.detekt" to "detekt") else emptyMap()
         val aliases = tools.values.map { "alias(conventions.plugins.$it)" }
@@ -86,10 +80,22 @@ class Consumer(
         }
     }
 
-    private fun plugins(declarations: List<String>): String =
-        declarations.joinToString("\n", "plugins {\n", "\n}\n") { "    $it" }
-
     companion object {
+        fun writeSettings(gradleRoot: Path) {
+            val foojay = "id(\"org.gradle.toolchains.foojay-resolver-convention\") version \"1.0.0\""
+            gradleRoot.resolve("settings.gradle.kts").writeText(
+                "pluginManagement {\n    includeBuild(\"${PinnedCheckout.path}\")\n}\n" +
+                    plugins(listOf("id(\"conventions.settings\")", foojay)) +
+                    "dependencyResolutionManagement { repositories { mavenCentral() } }\n",
+            )
+            gradleRoot.resolve("gradle.properties").writeText(
+                "conventions.version=${PinnedCheckout.VERSION}\ndaemonHeapFloor=640m\norg.gradle.jvmargs=-Xmx640m\n",
+            )
+        }
+
+        private fun plugins(declarations: List<String>): String =
+            declarations.joinToString("\n", "plugins {\n", "\n}\n") { "    $it" }
+
         private val buildOutput = Regex("""(.*/)?(\.gradle|\.kotlin|build)/.*""")
         private val DETEKT_BASELINE = """
             <?xml version="1.0" encoding="UTF-8"?>

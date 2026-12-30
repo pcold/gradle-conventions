@@ -12,5 +12,21 @@ class KotlinLintEntry : MatrixEntry {
         configuration = "kotlinLint { detektConfig.from(\"detekt.yml\") }",
         moduleFiles = mapOf("detekt.yml" to "style:\n  FunctionOnlyReturningConstant:\n    active: false\n"),
         requiredPlugins = mapOf("dev.detekt" to "detekt", "org.jlleitschuh.gradle.ktlint" to "ktlint"),
+        dependencyScripts = listOf(
+            """
+            plugins { alias(conventions.plugins.kotlin.jvm) }
+            dependencies {
+                implementation("io.github.oshai:kotlin-logging-jvm:8.0.7")
+                implementation("org.slf4j:slf4j-api:2.0.20")
+            }
+            """.trimIndent(),
+            """
+            plugins { alias(conventions.plugins.kotlin.jvm) }
+            dependencies {
+                compileOnly(conventions.detekt.api)
+                compileOnly("org.junit.jupiter:junit-jupiter-api:5.13.4")
+            }
+            """.trimIndent(),
+        ),
     )
 }
