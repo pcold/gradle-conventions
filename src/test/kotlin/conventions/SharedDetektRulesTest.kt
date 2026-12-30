@@ -33,7 +33,13 @@ class SharedDetektRulesTest {
     @Test
     fun passesCompliantCode() {
         writeModule("testSourceSets.add(\"acceptance\")")
-        val exempt = mapOf("TestOnly" to testOnly, "Calls" to calls, "Transactions" to transactions, "Relaxed" to relaxedInTests)
+        val exempt = mapOf(
+            "TestOnly" to testOnly,
+            "Calls" to calls,
+            "Transactions" to transactions,
+            "Relaxed" to relaxedInTests,
+            "InlineRoute" to inlineRoute,
+        )
         listOf("src/test/kotlin", "src/testFixtures/kotlin", "specs").forEach { root ->
             exempt.forEach { (name, source) -> write("$root/sample/$name.kt", source) }
         }
@@ -47,9 +53,18 @@ class SharedDetektRulesTest {
     fun reportsEveryForbiddenImport() {
         writeForbiddenImports()
         assertEquals(forbiddenImports, forbidden("import"))
+    }
+
+    @Test
+    fun turnsOffKtorRules() {
+        writeForbiddenImports()
+        write("src/main/kotlin/sample/InlineRoute.kt", inlineRoute)
+        assertTrue("RouteDispatcherShape" in ids(failingDetekt()))
 
         writeModule("enableKtorRules = false")
-        assertEquals(forbiddenImports.filterNot { it.first == "ktor" }.toSet(), forbidden("import"))
+        val output = failingDetekt()
+        assertEquals(forbiddenImports.filterNot { it.first == "ktor" }.toSet(), forbidden("import", output))
+        assertTrue("RouteDispatcherShape" !in ids(output), output)
     }
 
     @Test
@@ -293,6 +308,19 @@ class SharedDetektRulesTest {
                 fun methods(): List<Method> = TestOnly::class.java.methods.toList()
 
                 fun future(): CompletableFuture<Int> = CompletableFuture.supplyAsync({ 1 }, Executors.newSingleThreadExecutor())
+            }
+            """.trimIndent() + "\n"
+
+        val inlineRoute =
+            """
+            package sample
+
+            class InlineRoute {
+                fun mount() {
+                    routing { println("inline") }
+                }
+
+                private fun routing(block: () -> Unit): Unit = block()
             }
             """.trimIndent() + "\n"
 

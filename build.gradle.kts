@@ -11,6 +11,7 @@ import javax.xml.parsers.DocumentBuilderFactory
 plugins {
     `java-gradle-plugin`
     `kotlin-dsl`
+    `maven-publish`
     `version-catalog`
 }
 
@@ -69,8 +70,23 @@ val jooqGeneratorJar = tasks.register<Jar>("jooqGeneratorJar") {
 }
 
 val resultJar = tasks.register<Jar>("resultJar") {
-    archiveClassifier = "result"
+    archiveBaseName = "result"
     from(result.output)
+}
+
+publishing {
+    publications.register<MavenPublication>("result") {
+        groupId = "dev.pmcb"
+        artifactId = "result"
+        artifact(resultJar)
+        pom.withXml {
+            val dependency = asNode().appendNode("dependencies").appendNode("dependency")
+            dependency.appendNode("groupId", "org.jetbrains.kotlin")
+            dependency.appendNode("artifactId", "kotlin-stdlib")
+            dependency.appendNode("version", embeddedKotlinVersion)
+            dependency.appendNode("scope", "compile")
+        }
+    }
 }
 
 val writeRelease = tasks.register<WriteProperties>("writeRelease") {
@@ -95,6 +111,7 @@ val conventionPlugins = file("src/main/plugins").listFiles { file -> file.extens
 }
 
 gradlePlugin {
+    isAutomatedPublishing = false
     conventionPlugins.forEach { (pluginId, pluginClass) ->
         plugins.register(pluginId) {
             id = pluginId

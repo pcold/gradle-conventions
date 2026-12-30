@@ -1,4 +1,4 @@
-package conventions.result
+package dev.pmcb.result
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.fail

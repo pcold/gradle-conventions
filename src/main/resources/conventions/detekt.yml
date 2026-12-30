@@ -29,13 +29,13 @@ conventions:
   PositionalBoolean:
     active: true
   RouteDispatcherShape:
-    active: true
+    active: enableKtorRules
     excludes: *tests
     routeFunctionSuffix: 'Routes'
   SealedResultError:
     active: true
     excludes: *tests
-    resultType: 'conventions.result.Result'
+    resultType: 'dev.pmcb.result.Result'
     resultTypes: []
   SilentQueryParam:
     active: false

@@ -223,7 +223,7 @@ class KotlinJvmPluginTest {
             "library/src/main/kotlin/Library.kt",
             """
             package sample
-            import conventions.result.Result
+            import dev.pmcb.result.Result
             public class Library {
                 public fun name(): Result<String, Nothing> = Result.Ok("library")
             }
@@ -233,8 +233,8 @@ class KotlinJvmPluginTest {
             "library/src/testFixtures/kotlin/Fixture.kt",
             """
             package sample
-            import conventions.result.Result
-            import conventions.result.map
+            import dev.pmcb.result.Result
+            import dev.pmcb.result.map
             public fun nameLength(): Result<Int, Nothing> = Library().name().map { it.length }
             """.trimIndent() + "\n",
         )

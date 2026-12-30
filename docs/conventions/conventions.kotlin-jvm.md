@@ -28,10 +28,10 @@ The plugin adds `checkDaemonHeap` to `check`. It fails when the root `gradle.pro
 
 ## Result
 
-The plugin adds the type `conventions.result.Result<T, E>` to the `api` configuration of the module. It is either `Result.Ok(value)` or `Result.Err(error)`, and has the functions `map`, `flatMap`, `mapError` and `getOrElse`. Import it by name, because Kotlin otherwise resolves `Result` to `kotlin.Result`:
+The plugin adds the type `dev.pmcb.result.Result<T, E>` to the `api` configuration of the module. It is either `Result.Ok(value)` or `Result.Err(error)`, and has the functions `map`, `flatMap`, `mapError` and `getOrElse`. Import it by name, because Kotlin otherwise resolves `Result` to `kotlin.Result`:
 
 ```kotlin
-import conventions.result.Result
+import dev.pmcb.result.Result
 
 sealed interface OrderError {
     data class NotFound(val id: Long) : OrderError
@@ -41,4 +41,4 @@ fun quantity(quantities: Map<Long, Int>, id: Long): Result<Int, OrderError> =
     quantities[id]?.let { Result.Ok(it) } ?: Result.Err(OrderError.NotFound(id))
 ```
 
-[`conventions.kotlin-lint`](conventions.kotlin-lint.md) requires `E` to be a sealed type. The library is a file in the plugin checkout, so a POM or a Gradle module that you publish does not name it.
+[`conventions.kotlin-lint`](conventions.kotlin-lint.md) requires `E` to be a sealed type. The library has the coordinates `dev.pmcb:result`, but the plugin adds the file from its checkout, because no remote repository has the library yet. A POM or a Gradle module that you publish therefore does not name it.

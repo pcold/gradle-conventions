@@ -21,7 +21,7 @@ class KotlinLintFrameworkRulesTest : KotlinLintFixture() {
         val expected = setOf(
             listOf("Api", "`routing` holds only calls to route functions; move this into a `Route.xxxRoutes()` function", "RouteDispatcherShape"),
             listOf("Api", "`String` is not a sealed error hierarchy; declare the errors as a sealed type", "SealedResultError"),
-            listOf("Attempt", "kotlin.Result has no typed error; return conventions.result.Result", "SealedResultError"),
+            listOf("Attempt", "kotlin.Result has no typed error; return dev.pmcb.result.Result", "SealedResultError"),
         )
         val failed = buildAndFail("[RouteDispatcherShape]", "detekt")
         assertEquals(expected, messages(failed), failed.output)
@@ -41,7 +41,7 @@ class KotlinLintFrameworkRulesTest : KotlinLintFixture() {
             listOf("Api", "`routing` holds only calls to route functions; move this into a `Route.xxxModule()` function", "RouteDispatcherShape"),
             listOf("Api", "the body of `get` must be one call to a private `RoutingContext` function in this file", "RouteDispatcherShape"),
             listOf("Api", "`String` is not a sealed error hierarchy; declare the errors as a sealed type", "SealedResultError"),
-            listOf("Api", "kotlin.Result has no typed error; return conventions.result.Result or fixture.Outcome", "SealedResultError"),
+            listOf("Api", "kotlin.Result has no typed error; return dev.pmcb.result.Result or fixture.Outcome", "SealedResultError"),
             listOf(
                 "Work",
                 "a call on `fixture.Transactor` inside `withContext`; drop the `withContext`, because `fixture.Transactor` picks its own dispatcher",
@@ -144,7 +144,7 @@ class KotlinLintFrameworkRulesTest : KotlinLintFixture() {
         """
         package sample
 
-        import conventions.result.Result
+        import dev.pmcb.result.Result
         import io.ktor.server.application.Application
         import io.ktor.server.response.respondText
         import io.ktor.server.routing.Route

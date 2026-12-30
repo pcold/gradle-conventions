@@ -18,7 +18,7 @@ Apply `conventions.kotlin-lint` in each Kotlin module, next to the Kotlin plugin
 | `additionalLintClasspath` | empty; added to the compile classpath of each source set |
 | `detektJvmTarget` | the JVM target of `compileKotlin` |
 | `detektConfig` | empty; files layered over the shared detekt configuration |
-| `enableKtorRules` | `true`; forbids Ktor's dependency injection plugin and its Gson and Jackson converters |
+| `enableKtorRules` | `true`; forbids Ktor's dependency injection plugin and its Gson and Jackson converters, and turns on `RouteDispatcherShape` |
 | `enableJooqRules` | `true`; forbids opening jOOQ transactions directly |
 | `baseline` | `detekt-baseline.xml` in the module |
 | `formattingOverrides` | empty; `.editorconfig` properties that replace or extend the [shared formatting rules](../../src/main/resources/conventions/formatting.properties) |
@@ -66,7 +66,7 @@ The shared detekt configuration also turns on these rules in the `conventions` r
 | `NonLocalReturn` | an unlabeled `return` that leaves the enclosing function from inside a lambda, unless it is the lambda's only statement | |
 | `PositionalBoolean` | a Boolean argument without its name, unless the parameter is a `vararg`, is declared with a generic type, has no stable name or belongs to `require` or `check` | |
 | `RouteDispatcherShape` | except in test sources: in `routing { }`, anything but a call to a route function, directly or inside `route(...) { }` or an `if` without `else`; in a `Route.xxxRoutes()` or `Routing.xxxRoutes()` function, a verb such as `get`, called without a receiver or on `this`, whose lambda is not one call to a private `RoutingContext` function in the same file | `routeFunctionSuffix`: `"Routes"` |
-| `SealedResultError` | except in test sources: a result type whose last type argument, the error, is a class that is neither sealed nor a final subtype of a sealed type; a function that returns `kotlin.Result` | `resultType`: `conventions.result.Result`, which [`conventions.kotlin-jvm`](conventions.kotlin-jvm.md#result) adds; `resultTypes`: more result types |
+| `SealedResultError` | except in test sources: a result type whose last type argument, the error, is a class that is neither sealed nor a final subtype of a sealed type; a function that returns `kotlin.Result` | `resultType`: `dev.pmcb.result.Result`, which [`conventions.kotlin-jvm`](conventions.kotlin-jvm.md#result) adds; `resultTypes`: more result types |
 | `ThrowingCast` | `as` instead of `as?`, except in test sources | |
 | `TypeEncodedName` | a property, parameter or variable whose name starts with `m_`, or has another word next to one that names its type: `lst` or `str` at the start, or `list`, `map`, `set`, `array`, `str`, `string` or `opt` (nullable or `Optional`) at the end | `additionalPrefixes`, `additionalSuffixes`: more words, as `date=java.time.LocalDate` for values of that type or as `tmp` for any value; a type alias stands for the class it expands to, and a type that the module cannot resolve matches nothing |
 | `VarInProduction` | `var`, except in test sources | |
