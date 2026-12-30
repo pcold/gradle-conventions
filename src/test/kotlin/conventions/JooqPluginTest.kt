@@ -132,13 +132,17 @@ class JooqPluginTest {
         writeModule(checkout, "$required\n$customizations")
         build(checkout, "compileKotlin")
         val classes = checkout.resolve("database/build/generated/jooq/sample/jooq")
-        assertEquals(setOf("Widget.kt", "ShopOrder.kt"), tables(classes))
+        assertEquals(setOf("Widget.kt", "ShopOrder.kt", "FindOrders.kt"), tables(classes))
         assertTrue(classes.resolve("tables/ShopOrder.kt").readText().contains(UNKNOWN_TYPE))
 
-        val excluded = "excludedTables.add(\"widget\")\ndeprecationOnUnknownTypes = false\nflywayPlaceholders.put(\"prefix\", \"shop\")"
+        val excluded = """
+            excludedTables.addAll("widget # old", "audit", "find_.*")
+            deprecationOnUnknownTypes = false
+            flywayPlaceholders.put("prefix", "shop")
+        """.trimIndent()
         writeModule(checkout, "$required\n$excluded")
         build(checkout, "generateJooq")
-        assertEquals(setOf("ShopOrder.kt", "ShopOrderDraft.kt", "Audit.kt"), tables(classes))
+        assertEquals(setOf("ShopOrder.kt", "ShopOrderDraft.kt", "FindOrders.kt"), tables(classes))
         assertFalse(classes.resolve("tables/ShopOrder.kt").readText().contains(UNKNOWN_TYPE))
     }
 
@@ -285,6 +289,8 @@ class JooqPluginTest {
             );
             create table sample.${'$'}{prefix}_order_draft (id int primary key);
             create table sample.audit (id int primary key);
+            create function sample.find_orders() returns setof sample.${'$'}{prefix}_order
+                language sql as 'select * from sample.${'$'}{prefix}_order';
         """
         val customizations = """
             includedTables.addAll("widget", "shop_.*")

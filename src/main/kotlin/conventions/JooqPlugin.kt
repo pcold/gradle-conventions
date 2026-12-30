@@ -121,7 +121,7 @@ class JooqPlugin : ConventionPlugin() {
 
     private fun customizations(settings: JooqConventionsExtension): List<String> {
         val placeholders = settings.flywayPlaceholders.get()
-        val tables = listOf(settings.includedTables, settings.excludedTables).map { it.get().joinToString("|") }
+        val tables = listOf(settings.includedTables, settings.excludedTables).map { it.get().joinToString("\n|") }
         val forcedTypes = settings.forcedTypes.get().flatMap {
             listOf(it.userType, it.includeTypes, it.includeExpression, it.converter, it.binding).map(String?::orEmpty)
         }

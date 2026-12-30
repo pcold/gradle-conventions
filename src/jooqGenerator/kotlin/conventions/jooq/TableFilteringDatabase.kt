@@ -11,6 +11,7 @@ class TableFilteringDatabase : PostgresDatabase() {
     override fun getTables0(): List<TableDefinition> {
         val included = properties.getProperty(INCLUDED_TABLES).ifEmpty { ".*" }
         val excluded = listOf(FLYWAY_HISTORY, properties.getProperty(EXCLUDED_TABLES)).filter { it.isNotEmpty() }
-        return filterExcludeInclude(super.getTables0(), excluded.toTypedArray(), arrayOf(included), emptyList())
+        val (functions, tables) = super.getTables0().partition { it.isTableValuedFunction }
+        return functions + filterExcludeInclude(tables, excluded.toTypedArray(), arrayOf(included), emptyList())
     }
 }
