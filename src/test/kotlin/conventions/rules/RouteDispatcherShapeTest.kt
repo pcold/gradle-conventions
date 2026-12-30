@@ -105,6 +105,24 @@ class RouteDispatcherShapeTest {
     }
 
     @Test
+    fun checksLambdasInsideTheParentheses() {
+        val route = "fun Route.itemRoutes(service: Service) {"
+        listOf("get(\"/x\", { call.respond(1) })", "get(\"/x\", body = { call.respond(1) })", "get(body = { call.respond(1) }, path = \"/x\")")
+            .forEach { assertEquals(1, messages("$route\n    $it\n}\n$HANDLERS").size, it) }
+        assertEquals(emptyList<String>(), messages("$route\n    get(\"/x\", { list(service) })\n}\n$HANDLERS"))
+        assertEquals(1, messages("fun Application.module() {\n    routing({ get(\"/x\") { list() } })\n}").size)
+        assertEquals(1, routing("route(\"/api\", { get(\"/x\") { list() } })").size)
+        assertEquals(emptyList<String>(), routing("route(\"/api\", { itemRoutes() })"))
+    }
+
+    @Test
+    fun reportsAVerbInANestedRouteFunctionOnce() {
+        val nested = "fun Route.innerRoutes() {\n    get(\"/x\") { call.respond(1) }\n}"
+        assertEquals(1, messages("fun Route.itemRoutes() {\n$nested\n}").size)
+        assertEquals(1, messages("fun Route.itemRoutes() {\n${nested.replace("innerRoutes", "inner")}\n}").size)
+    }
+
+    @Test
     fun usesTheConfiguredSuffix() {
         val suffix = "routeFunctionSuffix" to "Endpoints"
         assertEquals(emptyList<String>(), routing("itemEndpoints()", suffix))

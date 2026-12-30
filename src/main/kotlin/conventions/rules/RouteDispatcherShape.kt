@@ -12,6 +12,7 @@ import org.jetbrains.kotlin.psi.KtDeclarationContainer
 import org.jetbrains.kotlin.psi.KtExpression
 import org.jetbrains.kotlin.psi.KtFile
 import org.jetbrains.kotlin.psi.KtIfExpression
+import org.jetbrains.kotlin.psi.KtLambdaExpression
 import org.jetbrains.kotlin.psi.KtNamedFunction
 import org.jetbrains.kotlin.psi.KtObjectDeclaration
 import org.jetbrains.kotlin.psi.KtQualifiedExpression
@@ -37,15 +38,19 @@ class RouteDispatcherShape(config: Config) :
 
     override fun visitNamedFunction(function: KtNamedFunction) {
         super.visitNamedFunction(function)
-        if (function.receiverTypeReference?.text !in routeTypes || function.name?.endsWith(routeFunctionSuffix) != true) return
+        if (!isRouteFunction(function)) return
         val handlers = function.handlersInScope()
-        function.collectDescendantsOfType<KtCallExpression> { it.calleeName() in verbs && it.lambdaArguments.isNotEmpty() && it.isOnThis() }
+        function.collectDescendantsOfType<KtCallExpression> { it.calleeName() in verbs && it.lambda() != null && it.isOnThis() }
+            .filter { call -> call.parents.filterIsInstance<KtNamedFunction>().firstOrNull(::isRouteFunction) == function }
             .filterNot { call -> call.lambdaStatements().singleOrNull()?.withoutThis()?.calleeName() in handlers }
             .forEach { call ->
                 val message = "the body of `${call.calleeName()}` must be one call to a private `RoutingContext` function in this file"
                 report(Finding(Entity.from(call), message))
             }
     }
+
+    private fun isRouteFunction(function: KtNamedFunction): Boolean =
+        function.receiverTypeReference?.text in routeTypes && function.name?.endsWith(routeFunctionSuffix) == true
 
     private fun unmounted(statement: KtExpression): List<KtExpression> {
         val call = statement.call()
@@ -76,8 +81,10 @@ private fun KtCallExpression.isOnThis(): Boolean {
     return qualified?.selectorExpression != this || qualified.receiverExpression is KtThisExpression
 }
 
-private fun KtCallExpression.lambdaStatements(): List<KtExpression> =
-    lambdaArguments.firstOrNull()?.getLambdaExpression()?.bodyExpression?.statements.orEmpty()
+private fun KtCallExpression.lambda(): KtLambdaExpression? =
+    valueArguments.map { it.getArgumentExpression() }.filterIsInstance<KtLambdaExpression>().lastOrNull()
+
+private fun KtCallExpression.lambdaStatements(): List<KtExpression> = lambda()?.bodyExpression?.statements.orEmpty()
 
 private fun KtExpression.mountedName(): String? {
     val name = call()?.calleeName()
