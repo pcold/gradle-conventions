@@ -2,7 +2,7 @@
 
 - Each project otherwise maintains its own detekt and ktlint configuration, and a rule that one project adds after a bug does not reach the others.
 - detekt without a classpath skips the rules that need types and still passes. Here the build fails.
-- The rules reject code that compiles and then fails or misleads at run time, such as money in a `Double`, a cast that throws, or a `catch` that drops the exception.
+- In production code, the rules reject code that compiles and then fails or misleads at run time, such as money in a `Double`, a cast that throws, or a `catch` that drops the exception.
 - A `@Suppress` without a reason leaves the next reader unable to tell whether it is still needed. The build rejects one on a rule of the `conventions` rule set.
 
 ## Usage

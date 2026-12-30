@@ -1,7 +1,7 @@
 ## Why
 
 - The compiler and the tests do not check comments, so a comment stays wrong after the code below it changes, and the next reader trusts it.
-- A rule against comments that is only written down has to be repeated in each review. Here `check` reports them.
+- A rule against comments that is only written down has to be repeated in each review. Here `check` fails on them.
 - Deleting the comments of an existing project by hand is slow and loses its `TODO` and `FIXME` notes. `noCommentsFix` writes those to a report before it deletes them.
 
 ## Usage

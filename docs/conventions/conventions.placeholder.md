@@ -1,7 +1,7 @@
 ## Why
 
 - When the first convention that a project applies fails, the cause can be the setup or the project's own code. This plugin checks no project code, so a failure means that the setup is wrong.
-- A plugin checkout at another tag than `conventions.version` otherwise builds the project with rules that it did not choose, and nothing reports it.
+- A plugin checkout at another tag than `conventions.version` otherwise builds the project with rules that it did not choose, and nothing reports it. Here the build fails.
 
 ## Usage
 

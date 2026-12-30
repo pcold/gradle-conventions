@@ -1,8 +1,8 @@
 ## Why
 
 - When someone edits a migration that a database has already run, Flyway stops the next deployment with a checksum mismatch. The check fails on the branch instead.
-- Two branches can add the same version number, and each passes its own tests. After both merge, Flyway refuses to run. The check compares new versions with the base branch.
-- By default, Flyway skips a file with a malformed name without an error, so the schema change is missing. The check rejects the name.
+- Two branches can add the same version number, and each passes its own tests. After both merge, Flyway refuses to run. Once the first branch is on the base branch, the check fails on the second.
+- By default, Flyway skips a file with a malformed name, such as `V2_add_users.sql`, without an error, so the schema change is missing. The check rejects a malformed name that starts with `V` or a digit.
 
 ## Usage
 

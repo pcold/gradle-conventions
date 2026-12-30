@@ -1,8 +1,8 @@
 ## Why
 
-- When `.claude/settings.json` lacks a required plugin, Claude Code starts without the skills of that plugin, and the build does not report it.
-- A plugin in `enabledPlugins` does not load on a new machine when its marketplace is not declared. The author, who added the marketplace by hand, does not see the problem.
-- Without the check, a reviewer has to compare the plugin and marketplace keys by eye in each repository.
+- When `.claude/settings.json` lacks a required plugin, a contributor who has not enabled it elsewhere works without its skills, and no error says so.
+- A plugin from `cursor-plugins` does not load on a new machine when that marketplace is not declared. The author, who added the marketplace by hand, does not see the problem.
+- Without the check, a reviewer has to look for these keys by eye in each repository.
 
 ## Usage
 

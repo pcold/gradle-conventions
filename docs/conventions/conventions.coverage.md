@@ -1,8 +1,8 @@
 ## Why
 
 - Kover without a verification rule accepts any coverage, so each module otherwise needs its own rule. A module with code but no tests is easy to miss.
-- Kover measures extra test source sets, such as `integrationTest`, as if they were production code, which distorts the percentage.
-- Generated code that no test calls lowers the percentage until someone excludes its package by hand. Here the plugin that generates the code registers the package.
+- Kover measures extra test source sets, such as `integrationTest`, as if they were production code, which distorts the percentage. The plugin leaves out each source set that a `Test` task runs.
+- Generated code that no test calls lowers the percentage until someone excludes its package by hand. `conventions.jooq` registers its package, so nobody has to exclude it.
 
 ## Usage
 

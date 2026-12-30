@@ -1,8 +1,8 @@
 ## Why
 
-- It replaces a hand-written generator, in one project a `src/jooqCodegen` source set of about 190 lines, and the Gradle wiring for its container, migrations, inputs and outputs.
-- By default, the Kotlin generator of jOOQ makes the attributes of `NOT NULL` columns nullable, so callers add `!!` or null checks for values that are never null.
-- Generated code in the coverage report can fail the minimum of a module whose own code is tested. The plugin excludes the generated package.
+- A project otherwise writes its own generator, such as a `src/jooqCodegen` source set of about 190 lines, and the Gradle wiring for its container, migrations, inputs and outputs.
+- By default, the Kotlin generator of jOOQ makes the attributes of `NOT NULL` columns nullable, so callers add `!!` or null checks for values that are never null. Here they are non-null, unless the database can supply the value.
+- Generated code in the coverage report can fail the minimum of a module whose own code is tested. `conventions.coverage` leaves out the package that this plugin generates.
 - Generated code that is checked in goes stale when someone adds a migration and forgets to run the generator. Here the build generates it from the migrations.
 
 ## Usage
