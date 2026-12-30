@@ -19,6 +19,7 @@ import java.time.Duration
 private const val READY_LOG = ".*database system is ready to accept connections.*\\s"
 private const val READY_LOG_COUNT = 2
 private const val STARTUP_ATTEMPTS = 3
+private const val CONNECTION_RETRIES = 3
 private val startupTimeout = Duration.ofSeconds(60)
 
 fun main(args: Array<String>) {
@@ -51,6 +52,7 @@ private fun withPostgres(image: String, portRange: String?, block: (PostgreSQLCo
 private fun migrate(postgres: PostgreSQLContainer, migrations: String, flywaySchema: String) {
     val result = Flyway.configure()
         .dataSource(postgres.jdbcUrl, postgres.username, postgres.password)
+        .connectRetries(CONNECTION_RETRIES)
         .schemas(flywaySchema)
         .createSchemas(true)
         .validateMigrationNaming(true)
