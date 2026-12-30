@@ -1,3 +1,12 @@
+## Why
+
+- Each project otherwise maintains its own detekt and ktlint configuration, and a rule that one project adds after a bug does not reach the others.
+- detekt without a classpath skips the rules that need types and still passes. Here the build fails.
+- In production code, the rules reject code that compiles and then fails or misleads at run time, such as money in a `Double`, a cast that throws, or a `catch` that drops the exception.
+- A `@Suppress` without a reason leaves the next reader unable to tell whether it is still needed. The build rejects one on a rule of the `conventions` rule set.
+
+## Usage
+
 Apply `conventions.kotlin-lint` in each Kotlin module, next to the Kotlin plugin, `alias(conventions.plugins.detekt)` and `alias(conventions.plugins.ktlint)`. In a multi-module build, the root project can declare those three with `apply false`. `check` fails on every detekt or ktlint violation, and also when detekt has no classpath or meets code that does not resolve. The `kotlinLint` extension belongs to that module only:
 
 | Setting | Default |
@@ -56,6 +65,8 @@ The shared detekt configuration also turns on these rules in the `conventions` r
 | `MoneyAsBinaryFloat` | a property, parameter, function or destructured value of type `Double` or `Float` with a money word in its name | `moneyTokens`: replaces the [default words](../../src/main/resources/conventions/money-tokens.txt); `additionalMoneyTokens`: adds to them |
 | `NonLocalReturn` | an unlabeled `return` that leaves the enclosing function from inside a lambda, unless it is the lambda's only statement | |
 | `PositionalBoolean` | a Boolean argument without its name, unless the parameter is a `vararg`, is declared with a generic type, has no stable name or belongs to `require` or `check` | |
+| `RouteDispatcherShape` | except in test sources: in `routing { }`, anything but a call to a route function, directly or inside `route(...) { }` or an `if` without `else`; in a `Route.xxxRoutes()` or `Routing.xxxRoutes()` function, a verb such as `get`, called without a receiver or on `this`, whose lambda is not one call to a private `RoutingContext` function in the same file | `routeFunctionSuffix`: `"Routes"` |
+| `SealedResultError` | except in test sources: a result type whose last type argument, the error, is a class that is neither sealed nor a final subtype of a sealed type; a function that returns `kotlin.Result` | `resultType`: `conventions.result.Result`, which [`conventions.kotlin-jvm`](conventions.kotlin-jvm.md#result) adds; `resultTypes`: more result types |
 | `ThrowingCast` | `as` instead of `as?`, except in test sources | |
 | `TypeEncodedName` | a property, parameter or variable whose name starts with `m_`, or has another word next to one that names its type: `lst` or `str` at the start, or `list`, `map`, `set`, `array`, `str`, `string` or `opt` (nullable or `Optional`) at the end | `additionalPrefixes`, `additionalSuffixes`: more words, as `date=java.time.LocalDate` for values of that type or as `tmp` for any value; a type alias stands for the class it expands to, and a type that the module cannot resolve matches nothing |
 | `VarInProduction` | `var`, except in test sources | |
@@ -75,6 +86,28 @@ conventions:
 ```
 
 To read the default money words in tests, add `testRuntimeOnly(kotlinLint.moneyTokenResources)` to `dependencies` and load `/conventions/money-tokens.txt` from the classpath.
+
+These further rules of the `conventions` rule set are off until a `detektConfig` file turns them on:
+
+| Rule | Reports | Options |
+| --- | --- | --- |
+| `SilentQueryParam` | a call chained with `?.` on `queryParameters[...]` | `queryParserFunction`, `queryParserFunctions`: the functions that the message recommends |
+| `TransactorInWithContext` | a call to a member of the transaction type, declared or inherited, in the lambda of `kotlinx.coroutines.withContext`, unless its context is a single element that is not a dispatcher, such as `NonCancellable` | `transactionType`, `transactionTypes` |
+
+Both need the option with the singular name, and detekt fails without it. The plural option of these rules and of `SealedResultError` adds more names, for example from other modules. Every name must be fully qualified. A type must be a class or an interface, because a type alias matches nothing, and neither does a type that a module cannot resolve. `TransactorInWithContext` ignores a smart cast to the transaction type when the original type already has the method. It also accepts a `withContext` in the body of the transaction type or of a subtype, because that is where the type picks its dispatcher. Exclude the file that defines a query parser yourself:
+
+```yaml
+conventions:
+  SealedResultError:
+    resultTypes: ['sample.jobs.JobResult']
+  SilentQueryParam:
+    active: true
+    excludes: ['**/QueryParams.kt']
+    queryParserFunction: 'sample.http.optionalQueryParam'
+  TransactorInWithContext:
+    active: true
+    transactionType: 'sample.db.Transactor'
+```
 
 To run other rule sets next to the shared one, add them to `detektPlugins`, for example `detektPlugins(project(":my-rules"))`, and turn on their rules in a `detektConfig` file. Compile such a module for the Java version that runs Gradle or an older one, because detekt loads it into the Gradle process.
 

@@ -3,6 +3,10 @@ conventions:
     excludes: ['**']
   ListIndexing:
     excludes: ['**']
+  RouteDispatcherShape:
+    excludes: ['**']
+  SealedResultError:
+    excludes: ['**']
   ThrowingCast:
     excludes: ['**']
   VarInProduction:

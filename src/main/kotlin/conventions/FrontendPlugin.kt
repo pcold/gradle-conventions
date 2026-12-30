@@ -2,14 +2,11 @@ package conventions
 
 import org.gradle.api.GradleException
 import org.gradle.api.Project
-import org.gradle.api.provider.Property
+import org.gradle.api.file.FileSystemOperations
 import java.lang.module.ModuleDescriptor.Version
+import javax.inject.Inject
 
-interface FrontendExtension {
-    val nodeVersion: Property<String>
-}
-
-class FrontendPlugin : ConventionPlugin() {
+class FrontendPlugin @Inject constructor(private val fileOperations: FileSystemOperations) : ConventionPlugin() {
     override fun applyConvention(project: Project) {
         val catalog = SharedCatalog.of(project)
         val floors = catalog.versionAliases
@@ -17,14 +14,30 @@ class FrontendPlugin : ConventionPlugin() {
             .map { SharedCatalog.version(catalog, it) }
         val frontend = project.extensions.create("frontend", FrontendExtension::class.java)
         frontend.nodeVersion.convention(SharedCatalog.version(catalog, "node-runtime"))
-        project.pluginManager.withPlugin("com.github.node-gradle.node") {
-            toolProperty<Boolean>(project, "node", "download").convention(true)
-            toolProperty<String>(project, "node", "version").apply {
-                set(frontend.nodeVersion)
-                disallowChanges()
+        frontend.directory.convention(project.layout.projectDirectory.dir("ui"))
+        frontend.sourceDirs.from(frontend.directory.dir("src"))
+        frontend.ignoredFiles.addAll(".DS_Store", ".eslintcache")
+        frontend.outputDir.convention(frontend.directory.dir("dist"))
+        frontend.lcovReport.convention(frontend.directory.file("coverage/lcov.info"))
+        frontend.build.script.convention("build")
+        frontend.test.script.convention("test:coverage")
+        frontend.lint.script.convention("lint")
+        frontend.formatCheck.script.convention("format:check")
+        project.pluginManager.apply("base")
+        project.pluginManager.withPlugin(NODE_PLUGIN) {
+            mapOf("download" to true, "version" to frontend.nodeVersion).forEach { (name, value) ->
+                toolProperty(project, "node", name) {
+                    "set"(value)
+                    "disallowChanges"()
+                }
             }
+            NodeRepository.preferShared(project)
+            FrontendTasks(project, frontend, fileOperations).register()
         }
         project.afterEvaluate {
+            if (!pluginManager.hasPlugin(NODE_PLUGIN)) {
+                throw GradleException("Apply the $NODE_PLUGIN plugin next to conventions.frontend in $displayName.")
+            }
             frontend.nodeVersion.finalizeValue()
             requireFloor(frontend.nodeVersion.get(), floors)
         }
@@ -38,5 +51,9 @@ class FrontendPlugin : ConventionPlugin() {
                     "in the same major version: ${floors.joinToString()}.",
             )
         }
+    }
+
+    private companion object {
+        const val NODE_PLUGIN = "com.github.node-gradle.node"
     }
 }

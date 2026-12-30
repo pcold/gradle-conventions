@@ -67,7 +67,7 @@ object TestKitHomes {
     private fun commonTools(): PluginUnderTest {
         val plugins = MatrixEntry.all().associateBy { it.id }
         val lint = plugins.getValue("conventions.kotlin-lint")
-        val applied = listOf("conventions.coverage", "conventions.no-comments", "conventions.build-id").map(plugins::getValue)
+        val applied = listOf("conventions.coverage", "conventions.no-comments", "conventions.build-id", "conventions.frontend").map(plugins::getValue)
         return lint.copy(
             alwaysRuns = applied.fold(lint.alwaysRuns) { all, plugin -> all + plugin.alwaysRuns },
             configuration = applied.fold(listOf(lint.configuration)) { all, plugin -> all + "apply(plugin = \"${plugin.id}\")" + plugin.configuration }

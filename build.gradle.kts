@@ -45,13 +45,15 @@ catalog {
 }
 
 val kotestConfig = sourceSets.create("kotestConfig")
+val result = sourceSets.create("result")
 
-tasks.named<KotlinCompile>(kotestConfig.getCompileTaskName("kotlin")) {
-    compilerOptions.jvmTarget = JvmTarget.JVM_1_8
-}
-
-tasks.named<JavaCompile>(kotestConfig.compileJavaTaskName) {
-    options.release = 8
+listOf(kotestConfig, result).forEach {
+    tasks.named<KotlinCompile>(it.getCompileTaskName("kotlin")) {
+        compilerOptions.jvmTarget = JvmTarget.JVM_1_8
+    }
+    tasks.named<JavaCompile>(it.compileJavaTaskName) {
+        options.release = 8
+    }
 }
 
 val kotestConfigJar = tasks.register<Jar>("kotestConfigJar") {
@@ -66,13 +68,19 @@ val jooqGeneratorJar = tasks.register<Jar>("jooqGeneratorJar") {
     from(jooqGenerator.output)
 }
 
+val resultJar = tasks.register<Jar>("resultJar") {
+    archiveClassifier = "result"
+    from(result.output)
+}
+
 val writeRelease = tasks.register<WriteProperties>("writeRelease") {
-    dependsOn(tasks.generateCatalogAsToml, kotestConfigJar, jooqGeneratorJar)
+    dependsOn(tasks.generateCatalogAsToml, kotestConfigJar, jooqGeneratorJar, resultJar)
     destinationFile = layout.buildDirectory.file("release/release.properties")
     property("version", project.version)
     property("catalog", tasks.generateCatalogAsToml.flatMap { it.outputFile.locationOnly }.map { it.asFile.absolutePath })
     property("kotestConfig", kotestConfigJar.map { it.archiveFile.get().asFile.absolutePath })
     property("jooqGenerator", jooqGeneratorJar.map { it.archiveFile.get().asFile.absolutePath })
+    property("result", resultJar.map { it.archiveFile.get().asFile.absolutePath })
 }
 
 tasks.processResources {
@@ -217,6 +225,7 @@ tasks.check { dependsOn(checkTestTime) }
 
 dependencies {
     implementation("com.google.code.gson:gson:2.14.0")
+    implementation("io.github.java-diff-utils:java-diff-utils:4.18")
     implementation("org.ec4j.core:ec4j-core:1.1.1")
     "kotestConfigCompileOnly"(conventions.kotest.runner.junit5)
     "jooqGeneratorCompileOnly"(conventions.jooq.codegen)
@@ -224,6 +233,7 @@ dependencies {
     "jooqGeneratorCompileOnly"(conventions.testcontainers.postgres)
     compileOnly("dev.detekt:detekt-api:2.0.0-alpha.7")
     compileOnly("dev.detekt:detekt-kotlin-analysis-api:2.0.0-alpha.7")
+    testImplementation(result.output)
     testImplementation("org.junit.jupiter:junit-jupiter:5.13.4")
     testImplementation("dev.detekt:detekt-api:2.0.0-alpha.7")
     testImplementation("dev.detekt:detekt-kotlin-analysis-api:2.0.0-alpha.7")
@@ -242,7 +252,7 @@ tasks.test {
     inputs.files(".claude/settings.json", "build.gradle.kts", "settings.gradle.kts", "README.md", "gradle/conventions.versions.toml")
         .withPropertyName("producerBuild")
         .withPathSensitivity(PathSensitivity.RELATIVE)
-    inputs.files("src/main", "src/kotestConfig", "src/jooqGenerator", "docs/conventions")
+    inputs.files("src/main", "src/kotestConfig", "src/jooqGenerator", "src/result", "docs/conventions")
         .withPropertyName("producerSources")
         .withPathSensitivity(PathSensitivity.RELATIVE)
     dependsOn("pluginDescriptors")

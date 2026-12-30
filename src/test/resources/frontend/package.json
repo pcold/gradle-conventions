@@ -1,0 +1,14 @@
+{
+  "name": "fixture",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "checks build",
+    "test:coverage": "node --test --experimental-test-coverage --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info \"src/**/*.test.js\"",
+    "lint": "checks lint",
+    "format:check": "checks format"
+  },
+  "devDependencies": {
+    "checks": "file:checks"
+  }
+}
