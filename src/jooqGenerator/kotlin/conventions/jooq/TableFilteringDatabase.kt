@@ -1,0 +1,16 @@
+package conventions.jooq
+
+import org.jooq.meta.TableDefinition
+import org.jooq.meta.postgres.PostgresDatabase
+
+internal const val INCLUDED_TABLES = "includedTables"
+internal const val EXCLUDED_TABLES = "excludedTables"
+private const val FLYWAY_HISTORY = "flyway_schema_history"
+
+class TableFilteringDatabase : PostgresDatabase() {
+    override fun getTables0(): List<TableDefinition> {
+        val included = properties.getProperty(INCLUDED_TABLES).ifEmpty { ".*" }
+        val excluded = listOf(FLYWAY_HISTORY, properties.getProperty(EXCLUDED_TABLES)).filter { it.isNotEmpty() }
+        return filterExcludeInclude(super.getTables0(), excluded.toTypedArray(), arrayOf(included), emptyList())
+    }
+}
