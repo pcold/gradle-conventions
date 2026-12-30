@@ -10,6 +10,7 @@ import org.gradle.api.artifacts.MinimalExternalModuleDependency
 import org.gradle.api.artifacts.ModuleIdentifier
 import org.gradle.api.artifacts.dsl.DependencyHandler
 import org.gradle.api.artifacts.result.ResolvedComponentResult
+import org.gradle.api.provider.Property
 import org.gradle.kotlin.dsl.GroovyBuilderScope
 import org.gradle.kotlin.dsl.withGroovyBuilder
 import java.lang.module.ModuleDescriptor.Version
@@ -79,3 +80,7 @@ abstract class JacksonPlatformRule : ComponentMetadataRule {
 
 internal fun <T> toolProperty(project: Project, extension: String, name: String, action: GroovyBuilderScope.() -> T): T =
     project.extensions.getByName(extension).withGroovyBuilder { getProperty(name) }!!.withGroovyBuilder(action)
+
+@Suppress("UNCHECKED_CAST")
+internal fun <T : Any> propertyOf(target: Any, name: String): Property<T> =
+    target.withGroovyBuilder { getProperty(name) } as Property<T>

@@ -13,10 +13,12 @@ import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
+import org.gradle.work.DisableCachingByDefault
 import java.nio.file.Path
 import java.security.MessageDigest
 import java.util.HexFormat
 
+@DisableCachingByDefault(because = "Hashing the inputs costs about as much as a cache lookup.")
 abstract class GenerateBuildId : DefaultTask() {
     @get:InputFiles
     @get:IgnoreEmptyDirectories

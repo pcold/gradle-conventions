@@ -1,15 +1,17 @@
 package conventions
 
-import org.gradle.testkit.runner.GradleRunner
+import conventions.harness.ConsumerBuild
+import conventions.harness.WarmTestKit
 import org.gradle.testkit.runner.TaskOutcome
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.writeText
 
+@ExtendWith(WarmTestKit::class)
 class PlaceholderPluginTest {
     @TempDir
     lateinit var projectDir: Path
@@ -17,11 +19,7 @@ class PlaceholderPluginTest {
     @Test
     fun appliesToSampleProject() {
         writeSampleProject()
-        val result = GradleRunner.create()
-            .withProjectDir(projectDir.toFile())
-            .withPluginClasspath()
-            .withArguments("help")
-            .build()
+        val result = ConsumerBuild(projectDir, injectPlugins = true).succeeds("help")
         assertEquals(TaskOutcome.SUCCESS, result.task(":help")!!.outcome)
     }
 
@@ -30,12 +28,8 @@ class PlaceholderPluginTest {
         writeSampleProject()
         val jdk17 = jdkHomeBelowFloor()
         projectDir.resolve("gradle.properties").writeText("org.gradle.java.home=${jdk17.toAbsolutePath()}\n")
-        val result = GradleRunner.create()
-            .withProjectDir(projectDir.toFile())
-            .withPluginClasspath()
-            .withArguments("help")
-            .buildAndFail()
-        assertTrue(result.output.contains("Gradle must run on JDK 21 or later (found JDK 17)."))
+        ConsumerBuild(projectDir, injectPlugins = true)
+            .fails("Gradle must run on JDK 21 or later (found JDK 17).", "help")
     }
 
     private fun writeSampleProject() {

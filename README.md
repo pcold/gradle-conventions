@@ -43,80 +43,47 @@ testConventions {
 }
 ```
 
-The settings plugin imports the shared version catalog as `conventions`. To use another name, set `conventions.catalog` in `gradle.properties`.
+## Conventions
 
-Apply `conventions.kotlin-jvm` in each Kotlin module, next to the Kotlin plugin. The `kotlinJvm` extension belongs to that module only:
-
-| Setting | Default |
-| --- | --- |
-| `javaVersion` | `25` |
-| `languageVersion` | `"2.3"` |
-| `apiVersion` | the language version |
-| `contextParameters` | `false` |
-| `compilerFlags`, `disabledCompilerFlags` | empty |
-| `explicitApi()`, `serialization()` | not called |
-| `daemonHeapFloor` | `"2g"`; `daemonHeapFloor` in `gradle.properties` takes precedence |
-| `daemonHeapCheckEnabled` | `true`, or `daemonHeapCheckEnabled` in `gradle.properties` |
-
-The toolchain resolver downloads the JDK for `javaVersion` when it is not installed.
-
-The plugin adds `checkDaemonHeap` to `check`. It fails when the root `gradle.properties` has no `-Xmx` in `org.gradle.jvmargs`, or when that value or the running daemon's heap is below the floor. It runs once per build, so without a floor in `gradle.properties` the highest `daemonHeapFloor` of any module applies.
-
-`serialization()` needs `alias(conventions.plugins.kotlin.serialization) apply false` in the `plugins` block.
-
-Apply `conventions.testing` in each module with Kotest specs. It adds the `kotest` bundle to `testImplementation`, runs every `Test` task on the JUnit Platform with full exception logging, and passes `-Dkotest.filter.specs` and `-Dkotest.filter.tests` on to the tests. The `testConventions` extension belongs to that module only. Set it before anything creates the tasks, because a value cannot change once a task has read it.
-
-| Setting | Default |
-| --- | --- |
-| `defaultTestForks` | `2`; `-PtestForks` takes precedence |
-| `testMaxHeapSize` | Gradle's default |
-| `testInputs` | empty; other files that the tests read |
-| `forwardedSystemProperties`, `forwardedEnvironmentVariables` | empty; names to pass from the Gradle invocation to the tests and track as inputs |
-| `sharedKotestConfigEnabled` | `true` |
-| `kotestExtensions` | empty; names of Kotest extension classes with a public no-argument constructor |
-| `testcontainersEnabled` | `false`, or `true` with `testcontainersPostgresEnabled` |
-| `testcontainersPostgresEnabled` | `false`; adds the Testcontainers 2 Postgres module |
-| `testcontainersImagePrefix` | `"mirror.gcr.io/"`; must end with a slash |
-| `testcontainersMirrorMode` | `GITHUB_ACTIONS`; `ALWAYS` also uses the prefix elsewhere, and `NEVER` turns it off; import `conventions.TestcontainersMirrorMode` |
-
-The shared Kotest configuration runs specs, and the top-level tests in each spec, in random order. Each `Test` task logs its `KOTEST_ORDER_SEED`, and each spec prints it to the test report. Set that environment variable to the printed value, with the same number of forks, to replay the order. A spec that sets its own test order keeps it, and the tests of an `AnnotationSpec` are not shuffled. The build fails if the module has another Kotest project configuration. A `Test` task with its own source set needs that source set to extend `testRuntimeOnly`, which holds the shared configuration.
-
-With `testcontainersEnabled`, the module gets Testcontainers 2 and the Kotest extension for it, and every `Test` and `JavaExec` task gets the image prefix and, where the raw Docker Desktop socket exists on macOS, the settings to use it. The prefix takes precedence over `testcontainers.properties`, so with `ALWAYS` that file does not need one. A `TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX` environment variable takes precedence over the setting, and the socket settings are left out when `DOCKER_HOST` is set. Another convention plugin can reuse this through `Testcontainers.configure`.
-
-Apply `conventions.migrations` in each module that owns versioned SQL migrations. Register every migrations directory by name in the `migrations` block, for example `register("main") { directory.set("db/migration") }`. Paths are relative to the root of the Git repository:
-
-| Setting | Default |
-| --- | --- |
-| `directory` | required |
-| `latestMigrationFile` | not set; when set, its only line must be the path, inside `directory`, of the migration with the highest version |
-| `baseRef` | `"origin/main"` |
-| `modeChangePolicy` | `ModeChangePolicy.REJECT`; `ModeChangePolicy.ALLOW` accepts a landed migration when only its file mode changed, and needs `import conventions.ModeChangePolicy` |
-
-The plugin adds one task per directory to `check`, such as `checkMainMigrations`. The task fails when a migration that landed before the branch was edited, deleted or renamed, in the current commit or in the working tree, and when a new migration has a malformed name, a version that is already taken or a version that is not above the landed ones. Names must have the form `V<integer>__<description>.sql`. The history of `baseRef` must be available, so fetch it in full in CI.
-
-`conventions.no-comments` fails `check` on comments in the Kotlin code under `src/`. `noCommentsFix` deletes them and removes them from `no-comments-baseline.xml`. License headers stay, and so do `ktlint-disable` and `detekt:disable` comments with a reason after `--`, `—` or `because`. A one-line reason that starts with `--`, `—`, `:` or `because` stays directly after or below a `@Suppress` that is alone on its line. `@Suppress("NoComments")` and `@Suppress("all")` silence neither task. Before it deletes anything, `noCommentsFix` writes each `TODO`, `FIXME`, `HACK` and workaround comment to a new `build/reports/no-comments/todos-<n>.md`. Run `./gradlew noCommentsFix --preview` to list the comments and write `todos-preview.md` without changing the code.
-
-Apply `conventions.frontend` next to `alias(conventions.plugins.node.gradle)` for a front end in `ui/`. It downloads Node and adds `uiInstall` (`npm ci`), `uiBuild`, `uiTest`, `uiLint` and `uiFormatCheck`; `check` runs the last three. The `frontend` extension has these settings:
-
-| Setting | Default |
-| --- | --- |
-| `nodeVersion` | the shared catalog's version; fails the build unless its major version has a security floor and it meets that floor |
-| `directory` | `ui` |
-| `installArgs` | empty; added after `npm ci` |
-| `installInputs` | empty; other files the installation reads, such as patches |
-| `sourceDirs` | `src` in the front-end directory |
-| `extraInputs` | empty; files or file trees that every script reads |
-| `ignoredFiles` | `.DS_Store` and `.eslintcache`; names of files that scripts write directly into the front-end directory |
-| `build`, `test`, `lint`, `formatCheck` | `script` is `build`, `test:coverage`, `lint` or `format:check`; `inputs` is empty |
-| `outputDir` | `dist` in the front-end directory; `uiBuild` clears it before the script runs |
-| `resourcePath` | unset; set it to bundle `outputDir` into the main resources under that path |
-| `lcovReport` | `coverage/lcov.info` in the front-end directory; `uiTest` fails if the script does not write it. Add its name to `ignoredFiles` if it is directly in the front-end directory and does not end in `.info` |
-| `additionalTestOutputs` | empty; other directories the tests write, such as `ui/test-report` |
-
-Files directly in the front-end directory, `public/` and the root `.editorconfig` are inputs when they exist, except `ignoredFiles` and files that end in `.info` or `.tsbuildinfo`. List other files that a script reads in `extraInputs` or in the `inputs` of that script. Environment variables are not inputs, so declare those a script reads with `inputs.property` on its task.
-
-When the settings file declares repositories or sets a `repositoriesMode` that overrides project repositories, `conventions.settings` adds the Node download repository there and `node.distBaseUrl` is locked. Declare a Node mirror as a repository in the settings file instead, or in the module when the module has repositories of its own, because Gradle then ignores the ones in settings by default.
-
-A task that sets an input from `frontend.nodeExecutable` runs after `uiInstall` and uses the same Node.
-
-When more than one module applies the plugin, set `conventions.frontend.taskPrefix` in the `gradle.properties` of the others. The prefix `admin` gives `adminUiInstall`.
+<!-- conventions:begin -->
+<!-- conventions:a -->
+- [`conventions.application`](docs/conventions/conventions.application.md)
+<!-- conventions:b -->
+- [`conventions.build-id`](docs/conventions/conventions.build-id.md)
+<!-- conventions:c -->
+- [`conventions.claude-setup`](docs/conventions/conventions.claude-setup.md)
+- [`conventions.coverage`](docs/conventions/conventions.coverage.md)
+<!-- conventions:d -->
+- [`conventions.diff-coverage`](docs/conventions/conventions.diff-coverage.md)
+- [`conventions.diff-size`](docs/conventions/conventions.diff-size.md)
+<!-- conventions:e -->
+<!-- conventions:f -->
+- [`conventions.frontend`](docs/conventions/conventions.frontend.md)
+<!-- conventions:g -->
+<!-- conventions:h -->
+<!-- conventions:i -->
+<!-- conventions:j -->
+<!-- conventions:k -->
+- [`conventions.kotlin-jvm`](docs/conventions/conventions.kotlin-jvm.md)
+- [`conventions.kotlin-lint`](docs/conventions/conventions.kotlin-lint.md)
+<!-- conventions:l -->
+<!-- conventions:m -->
+- [`conventions.migrations`](docs/conventions/conventions.migrations.md)
+<!-- conventions:n -->
+- [`conventions.no-comments`](docs/conventions/conventions.no-comments.md)
+<!-- conventions:o -->
+<!-- conventions:p -->
+- [`conventions.placeholder`](docs/conventions/conventions.placeholder.md)
+<!-- conventions:q -->
+<!-- conventions:r -->
+<!-- conventions:s -->
+- [`conventions.settings`](docs/conventions/conventions.settings.md)
+<!-- conventions:t -->
+- [`conventions.testing`](docs/conventions/conventions.testing.md)
+<!-- conventions:u -->
+<!-- conventions:v -->
+<!-- conventions:w -->
+<!-- conventions:x -->
+<!-- conventions:y -->
+<!-- conventions:z -->
+<!-- conventions:end -->
