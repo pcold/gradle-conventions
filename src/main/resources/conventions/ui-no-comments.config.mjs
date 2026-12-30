@@ -47,7 +47,7 @@ const noComments = {
     schema: [],
     messages: {
       forbidden:
-        "Comment is not allowed. Only a license header, or eslint-disable or @ts-expect-error with a reason after `--`, may stay.",
+        "Comment is not allowed. Only a license header, or eslint-disable, eslint-enable or @ts-expect-error with a reason after `--`, may stay.",
     },
   },
   create(context) {

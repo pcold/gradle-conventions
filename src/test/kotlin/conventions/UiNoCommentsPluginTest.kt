@@ -127,6 +127,22 @@ class UiNoCommentsPluginTest {
     }
 
     @Test
+    fun checkFailsWhenTheBaselineListsAFileThatIsNotChecked() {
+        write("src/App.ts", "// hidden\nexport {};\n")
+        write("src/Kept.ts", "// hidden\nexport {};\n")
+        build().succeedsOnce("uiNoCommentsBaseline")
+        configure("uiNoComments { generated.add(\"src/App.ts\") }")
+        build().failsOnce(NOT_CHECKED, "check")
+        configure("")
+        build().succeedsOnce("check")
+
+        projectDir.resolve("ui/src/App.ts").deleteExisting()
+        build().failsOnce(NOT_CHECKED, "check")
+        build().succeedsOnce("uiNoCommentsBaseline", "check")
+        assertEquals(mapOf("src/Kept.ts" to 1), baselineCounts())
+    }
+
+    @Test
     fun aParseErrorFailsAndKeepsTheBaseline() {
         write("src/App.ts", "// hidden\nexport {};\n")
         build().succeedsOnce("uiNoCommentsBaseline")
@@ -193,6 +209,7 @@ class UiNoCommentsPluginTest {
     private fun build() = ConsumerBuild(projectDir, injectPlugins = true, alwaysRuns = ALWAYS_RUNS)
 
     companion object {
+        private const val NOT_CHECKED = "lists files that are gone or no longer checked"
         const val NOT_ALLOWED = "Comment is not allowed."
         val ALWAYS_RUNS = mapOf(
             "uiNoComments" to "Its ESLint comes from front-end dependencies that Gradle does not track.",
