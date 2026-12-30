@@ -1,29 +1,31 @@
 package conventions
 
 import conventions.harness.ConsumerBuild
-import conventions.harness.pinned
+import conventions.harness.PinnedCheckout
+import conventions.harness.WarmTestKit
 import org.gradle.testkit.runner.TaskOutcome
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
-import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
+@ExtendWith(WarmTestKit::class)
 class SharedDetektRulesTest {
     @TempDir
     lateinit var projectDir: Path
 
-    private val build by lazy { ConsumerBuild(projectDir, daemonArguments = null) }
+    private val build by lazy { ConsumerBuild(projectDir) }
 
     @BeforeEach
     fun writeBuild() {
-        write("gradle.properties", "conventions.version=0.1.0\norg.gradle.jvmargs=-Xmx2g\n")
-        writeSettings(checkout)
+        write("gradle.properties", "conventions.version=${PinnedCheckout.VERSION}\norg.gradle.jvmargs=-Xmx640m\n")
+        writeSettings(PinnedCheckout.path)
         writeModule()
         write("src/main/kotlin/sample/Compliant.kt", compliant)
     }
@@ -100,13 +102,13 @@ class SharedDetektRulesTest {
     @Test
     fun failsWhenBundledConfigNamesUnloadedRules() {
         val checkouts = ProducerCheckout(projectDir)
-        val broken = checkouts.clone(checkout, "0.1.0", projectDir.resolve("broken/gradle-conventions"))
+        val broken = checkouts.clone(PinnedCheckout.path, PinnedCheckout.VERSION, projectDir.resolve("broken/gradle-conventions"))
         val config = broken.resolve("src/main/resources/conventions/detekt.yml")
         config.writeText(config.readText().replace("ForbiddenImport/arrow:", "ForbiddenImports/arrow:") + "\nunloaded:\n  active: true\n")
-        checkouts.git(broken, "tag", "-d", "0.1.0")
-        checkouts.commitAndTag(broken, "0.1.0")
+        checkouts.git(broken, "tag", "-d", PinnedCheckout.VERSION)
+        checkouts.commitAndTag(broken, PinnedCheckout.VERSION)
         writeSettings(broken)
-        val output = build.fails("Property 'unloaded' is misspelled or does not exist.", "check", "--continue").output
+        val output = build.failsOnce("Property 'unloaded' is misspelled or does not exist.", "check", "--continue").output
         assertTrue(output.contains("Property 'style>ForbiddenImports/arrow' is misspelled or does not exist."), output)
     }
 
@@ -180,21 +182,9 @@ class SharedDetektRulesTest {
         file.writeText(text)
     }
 
-    private fun failingDetekt(): String = build.fails("Analysis failed with", "detekt", "--continue").output
+    private fun failingDetekt(): String = build.failsOnce("Analysis failed with", "detekt", "--continue").output
 
     private companion object {
-        @TempDir
-        @JvmStatic
-        lateinit var checkoutDir: Path
-
-        lateinit var checkout: Path
-
-        @BeforeAll
-        @JvmStatic
-        fun checkOutPlugins() {
-            checkout = ProducerCheckout(checkoutDir).pinned(checkoutDir)
-        }
-
         val forbiddenImports = setOf(
             "spring" to "org.springframework.stereotype.Stub",
             "jackson" to "com.fasterxml.jackson.databind.Stub",
@@ -260,6 +250,7 @@ class SharedDetektRulesTest {
 
             import io.kotest.matchers.nulls.shouldNotBeNull
             import java.lang.reflect.Type
+            import java.nio.file.Path
             import kotlinx.coroutines.Dispatchers
             import kotlinx.coroutines.coroutineScope
             import kotlinx.coroutines.launch
@@ -278,7 +269,7 @@ class SharedDetektRulesTest {
                 @Suppress("ForbiddenMethodCall/runBlocking")
                 fun block(): Unit = runBlocking { }
 
-                suspend fun read(path: java.nio.file.Path): String = withContext(Dispatchers.IO) { path.toFile().readText() }
+                suspend fun read(path: Path): String = withContext(Dispatchers.IO) { path.toFile().readText() }
 
                 suspend fun run(action: suspend () -> Unit) {
                     coroutineScope { launch { action() } }
@@ -405,12 +396,13 @@ class SharedDetektRulesTest {
             import kotlinx.coroutines.launch
             import kotlinx.coroutines.withContext
             import java.io.IOException
+            import java.lang.Deprecated as JavaDeprecated
 
             enum class Level { LOW, HIGH }
 
             data class Mutable(var value: Int)
 
-            @java.lang.Deprecated
+            @JavaDeprecated
             class Violations {
                 lateinit var name: String
 

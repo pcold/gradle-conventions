@@ -51,9 +51,13 @@ The shared detekt configuration also turns on these rules in the `conventions` r
 | `ChainDepth` | a chain with too many `?.` operators, or too many of the scope functions `let`, `also`, `run`, `apply` and `with` in a row | `maxLinks`: the highest number allowed of each, `3` by default |
 | `ElseIfChain` | an `if` / `else if` chain with too many branches | `maxBranches`: the highest number allowed, `2` by default |
 | `ForbiddenSuppress/Waiver` | a `@Suppress` that covers a rule of the `conventions` or `NoComments` rule set, or `all`, by name, prefix or alias, without a reason that `conventions.no-comments` accepts | `additionalRuleSetIds`: more rule sets whose suppressions need a reason, such as your own; an unknown ID fails the build |
+| `FullyQualifiedReference` | a type, function or property written with its package instead of an import | `allowedReferences`: names that may be written with their package, such as `java.sql.Date`; for a nested type, name the outermost one |
 | `ListIndexing` | `list[index]`, except in test sources | |
 | `MoneyAsBinaryFloat` | a property, parameter, function or destructured value of type `Double` or `Float` with a money word in its name | `moneyTokens`: replaces the [default words](../../src/main/resources/conventions/money-tokens.txt); `additionalMoneyTokens`: adds to them |
+| `NonLocalReturn` | an unlabeled `return` that leaves the enclosing function from inside a lambda, unless it is the lambda's only statement | |
 | `PositionalBoolean` | a Boolean argument without its name, unless the parameter is a `vararg`, is declared with a generic type, has no stable name or belongs to `require` or `check` | |
+| `ThrowingCast` | `as` instead of `as?`, except in test sources | |
+| `TypeEncodedName` | a property, parameter or variable whose name starts with `m_`, or has another word next to one that names its type: `lst` or `str` at the start, or `list`, `map`, `set`, `array`, `str`, `string` or `opt` (nullable or `Optional`) at the end | `additionalPrefixes`, `additionalSuffixes`: more words, as `date=java.time.LocalDate` for values of that type or as `tmp` for any value; a type alias stands for the class it expands to, and a type that the module cannot resolve matches nothing |
 | `VarInProduction` | `var`, except in test sources | |
 
 Each rule also takes detekt's `active` and `excludes` options. An `excludes` list replaces the shared one. Test sources are `src/test`, `src/*Test`, `src/testFixtures` and every source set in `testSourceSets`. `@Suppress` cannot silence `ForbiddenSuppress/Waiver`:
@@ -64,6 +68,8 @@ conventions:
     additionalRuleSetIds: ['my-rules']
   MoneyAsBinaryFloat:
     additionalMoneyTokens: ['payout']
+  TypeEncodedName:
+    additionalSuffixes: ['date=java.time.LocalDate']
   VarInProduction:
     excludes: []
 ```

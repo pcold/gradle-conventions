@@ -3,6 +3,8 @@ conventions:
     excludes: ['**']
   ListIndexing:
     excludes: ['**']
+  ThrowingCast:
+    excludes: ['**']
   VarInProduction:
     excludes: ['**']
 

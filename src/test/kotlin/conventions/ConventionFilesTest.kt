@@ -1,12 +1,14 @@
 package conventions
 
 import conventions.harness.ConsumerBuild
+import conventions.harness.WarmTestKit
 import org.gradle.testkit.runner.TaskOutcome
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
@@ -15,6 +17,7 @@ import kotlin.io.path.moveTo
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
+@ExtendWith(WarmTestKit::class)
 class ConventionFilesTest {
     @BeforeEach
     fun resetProducer() {
@@ -90,7 +93,7 @@ class ConventionFilesTest {
     @Test
     fun failsForStaleIndexUntilItIsUpdated() {
         addConvention("sample", "SamplePlugin")
-        failsCheck("The index in README.md is stale. Run ./gradlew updateConventionIndex.")
+        gradle().fails("The index in README.md is stale. Run ./gradlew updateConventionIndex.", "checkConventionFiles")
         gradle(alwaysCompiles).succeeds("updateConventionIndex", "checkConventionFiles")
         val entry = "- [`conventions.sample`](docs/conventions/conventions.sample.md)"
         assertTrue(entry in producer.resolve("README.md").readText().lines())
@@ -117,10 +120,10 @@ class ConventionFilesTest {
     }
 
     private fun failsCheck(message: String) {
-        gradle().fails(message, "checkConventionFiles")
+        gradle().failsOnce(message, "checkConventionFiles")
     }
 
-    private fun gradle(alwaysRuns: Map<String, String> = emptyMap()) = ConsumerBuild(producer, alwaysRuns = alwaysRuns)
+    private fun gradle(alwaysRuns: Map<String, String> = emptyMap()) = ConsumerBuild(producer, alwaysRuns = alwaysRuns, buildCache = true)
 
     private fun addConvention(name: String, type: String) {
         descriptor(name).writeText("implementationClass=conventions.$type\n")
