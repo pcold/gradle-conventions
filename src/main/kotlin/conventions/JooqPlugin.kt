@@ -36,6 +36,7 @@ class JooqPlugin : ConventionPlugin() {
         )
         (required.values + settings.flywaySchema + settings.postgresImage + settings.postgresPortRange)
             .forEach { it.finalizeValueOnRead() }
+        GeneratedPackages.of(project).add(settings.packageName)
         val generate = registerGenerator(project, settings)
         project.afterEvaluate {
             val missing = required.filterValues { !it.isPresent }.keys

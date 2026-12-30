@@ -111,6 +111,17 @@ class JooqPluginTest {
         assertDescribes(checkout, "settings null 1.44 properties []", actions = true)
     }
 
+    @Test
+    fun excludesGeneratedClassesFromCoverage() {
+        val checkout = writeCheckout("consumer", "includeBuild(\"${PinnedCheckout.path}\")")
+        write(checkout, "gradle.properties", "conventions.version=0.1.0\norg.gradle.jvmargs=-Xmx1g")
+        writeModule(checkout, required, plugins = "alias(conventions.plugins.kover)\nid(\"conventions.coverage\")")
+        ConsumerBuild(checkout, toleratedDeprecations = CoverageFixture.KOVER_DEPRECATIONS).succeeds("koverXmlReport")
+        val report = checkout.resolve("database/build/reports/kover/report.xml").readText()
+        assertTrue(report.contains("<class name=\"sample/WidgetsKt\""), report)
+        assertFalse(report.contains("<package name=\"sample/jooq"), report)
+    }
+
     private fun assertDescribes(checkout: Path, settings: String, actions: Boolean) {
         val output = ConsumerBuild(
             checkout,
@@ -147,7 +158,7 @@ class JooqPluginTest {
         return checkout
     }
 
-    private fun writeModule(checkout: Path, settings: String, extra: String = "") = write(
+    private fun writeModule(checkout: Path, settings: String, extra: String = "", plugins: String = "") = write(
         checkout,
         "database/build.gradle.kts",
         """
@@ -156,6 +167,7 @@ class JooqPluginTest {
             alias(conventions.plugins.kotlin.jvm)
             id("conventions.kotlin-jvm")
             id("conventions.jooq")
+            $plugins
         }
         kotlinJvm {
             javaVersion = 21
