@@ -52,7 +52,8 @@ class ConventionFilesTest {
 
     @Test
     fun checkRunsTheConventionFilesCheck() {
-        val result = gradle(alwaysCompiles).succeeds("check", "-x", "test")
+        val writesPom = "generatePomFileForLibraryPublication" to "Gradle never marks a task that writes a POM up to date."
+        val result = gradle(alwaysCompiles + writesPom).succeeds("check", "-x", "test")
         assertEquals(TaskOutcome.SUCCESS, result.task(":checkConventionFiles")!!.outcome)
     }
 
