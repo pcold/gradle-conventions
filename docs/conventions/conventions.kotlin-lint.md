@@ -47,7 +47,7 @@ These further rules of the `conventions` rule set are off until a `detektConfig`
 
 | Rule | Reports | Options |
 | --- | --- | --- |
-| `RouteDispatcherShape` | in `routing { }`, anything but a call to a route function, directly or inside `route(...) { }` or an `if` without `else`; in a `Route.xxxRoutes()` function, a verb such as `get` whose lambda is not one call to a private `RoutingContext` function in the same file | `routeFunctionSuffix`: `"Routes"` |
+| `RouteDispatcherShape` | in `routing { }`, anything but a call to a route function, directly or inside `route(...) { }` or an `if` without `else`; in a `Route.xxxRoutes()` or `Routing.xxxRoutes()` function, a verb such as `get` whose lambda is not one call to a private `RoutingContext` function in the same file | `routeFunctionSuffix`: `"Routes"` |
 | `SealedResultError` | a result type whose last type argument, the error, is a class that is neither sealed nor a final subtype of a sealed type; a function that returns `kotlin.Result` | `resultType`, `resultTypes` |
 | `SilentQueryParam` | a call chained with `?.` on `queryParameters[...]` | `queryParserFunction`, `queryParserFunctions`: the functions that the message recommends |
 | `TransactorInWithContext` | a call to a member of the transaction type, declared or inherited, in the lambda of `kotlinx.coroutines.withContext` | `transactionType`, `transactionTypes` |

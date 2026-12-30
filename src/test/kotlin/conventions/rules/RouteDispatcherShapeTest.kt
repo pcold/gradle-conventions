@@ -61,6 +61,13 @@ class RouteDispatcherShapeTest {
     }
 
     @Test
+    fun checksRouteFunctionsOnRouting() {
+        val route = "fun Routing.itemRoutes(service: Service) {"
+        assertEquals(emptyList<String>(), messages("$route\n    get(\"/x\") { list(service) }\n}\n$HANDLERS"))
+        assertEquals(1, messages("$route\n    get(\"/x\") { call.respond(1) }\n}\n$HANDLERS").size)
+    }
+
+    @Test
     fun findsHandlersInEnclosingClassesOnly() {
         val route = "fun Route.itemRoutes() {\n    get(\"/items\") { list() }\n}"
         val handler = "private suspend fun RoutingContext.list() = Unit"

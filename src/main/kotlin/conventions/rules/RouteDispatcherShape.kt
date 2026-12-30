@@ -37,7 +37,7 @@ class RouteDispatcherShape(config: Config) :
 
     override fun visitNamedFunction(function: KtNamedFunction) {
         super.visitNamedFunction(function)
-        if (function.receiverTypeReference?.text != "Route" || function.name?.endsWith(routeFunctionSuffix) != true) return
+        if (function.receiverTypeReference?.text !in routeTypes || function.name?.endsWith(routeFunctionSuffix) != true) return
         val handlers = function.handlersInScope()
         function.collectDescendantsOfType<KtCallExpression> { it.calleeName() in verbs && it.lambdaArguments.isNotEmpty() }
             .filterNot { call -> call.lambdaStatements().singleOrNull()?.withoutThis()?.calleeName() in handlers }
@@ -58,6 +58,8 @@ class RouteDispatcherShape(config: Config) :
         }
     }
 }
+
+private val routeTypes = setOf("Route", "Routing")
 
 private val verbs = setOf("get", "post", "put", "patch", "delete", "head", "options")
 
