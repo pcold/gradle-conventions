@@ -48,7 +48,8 @@ class TransactorInWithContext(config: Config) :
             .firstOrNull { it !is KtLambdaExpression }
         val type = context?.expressionType?.let { normalized(it) } ?: return true
         val supertypes = type.allSupertypes.mapNotNull { className(it) }.toSet()
-        return CONTEXT_ELEMENT !in supertypes || DISPATCHER_ELEMENT in supertypes + className(type)
+        val name = className(type)
+        return CONTEXT_ELEMENT !in supertypes || name == null || name == BASE_ELEMENT || DISPATCHER_ELEMENT in supertypes + name
     }
 
     private fun KaSession.isInTransactionType(call: KtCallExpression): Boolean =
@@ -71,6 +72,7 @@ class TransactorInWithContext(config: Config) :
     private fun className(type: KaType): String? = (type as? KaClassType)?.classId?.asFqNameString()
 
     private companion object {
+        const val BASE_ELEMENT = "kotlin.coroutines.AbstractCoroutineContextElement"
         const val CONTEXT_ELEMENT = "kotlin.coroutines.CoroutineContext.Element"
         const val DISPATCHER_ELEMENT = "kotlin.coroutines.ContinuationInterceptor"
     }

@@ -60,6 +60,20 @@ class TransactorInWithContextTest {
     }
 
     @Test
+    fun reportsContextsThatMayBeADispatcher() {
+        val body = "{ db.inTransaction { 1 } }"
+        listOf(
+            "withContext(if (cleanup) NonCancellable else Dispatchers.IO) $body",
+            "withContext(dispatcher ?: NonCancellable) $body",
+            "withContext(generic) $body",
+        ).forEach {
+            val code = "suspend fun <T : CoroutineContext.Element> switch(db: Transactor, cleanup: Boolean, " +
+                "dispatcher: CoroutineDispatcher?, generic: T) {\n$it\n}"
+            assertEquals(listOf(message("fixture.Transactor")), messages("", code = code), it)
+        }
+    }
+
+    @Test
     fun readsTheContextNextToALabeledLambda() {
         val call = "withContext(block = work@{ db.inTransaction { 1 } }, context ="
         assertEquals(emptyList<String>(), messages("$call NonCancellable)"))
@@ -123,6 +137,7 @@ class TransactorInWithContextTest {
             import fixture.Replica
             import fixture.Transactor
             import kotlin.coroutines.CoroutineContext
+            import kotlinx.coroutines.CoroutineDispatcher
             import kotlinx.coroutines.CoroutineName
             import kotlinx.coroutines.Dispatchers
             import kotlinx.coroutines.NonCancellable
