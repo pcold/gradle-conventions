@@ -67,6 +67,7 @@ testConventions {
 <!-- conventions:h -->
 <!-- conventions:i -->
 <!-- conventions:j -->
+- [`conventions.jooq`](docs/conventions/conventions.jooq.md)
 <!-- conventions:k -->
 - [`conventions.kotlin-jvm`](docs/conventions/conventions.kotlin-jvm.md)
 - [`conventions.kotlin-lint`](docs/conventions/conventions.kotlin-lint.md)
