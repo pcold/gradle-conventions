@@ -5,3 +5,37 @@ conventions:
     excludes: ['**']
   VarInProduction:
     excludes: ['**']
+
+libraries:
+  LibraryCodeMustSpecifyReturnType:
+    excludes: ['**']
+
+complexity:
+  LongParameterList:
+    excludes: ['**']
+
+standard-library:
+  CouldBeSequence:
+    excludes: ['**']
+  UnnecessaryLet:
+    excludes: ['**']
+
+style:
+  MultilineLambdaItParameter:
+    excludes: ['**']
+  UseDataClass:
+    excludes: ['**']
+  ForbiddenImport/reflection:
+    excludes: ['**']
+  ForbiddenImport/concurrency:
+    excludes: ['**']
+  ForbiddenMethodCall/runBlocking:
+    excludes: ['**']
+  ForbiddenMethodCall/runCatching:
+    excludes: ['**']
+  ForbiddenMethodCall/concurrency:
+    excludes: ['**']
+  ForbiddenMethodCall/elements:
+    excludes: ['**']
+  ForbiddenMethodCall/jooq:
+    excludes: ['**']

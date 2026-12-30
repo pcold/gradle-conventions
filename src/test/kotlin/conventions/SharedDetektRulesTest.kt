@@ -30,13 +30,13 @@ class SharedDetektRulesTest {
 
     @Test
     fun passesCompliantCode() {
-        write("src/test/kotlin/sample/TestOnly.kt", testOnly)
-        write("src/test/kotlin/sample/Calls.kt", calls)
-        write("src/test/kotlin/sample/Transactions.kt", transactions)
-        val fixtures = "package sample\n\nclass Fixtures {\n    fun head(values: List<Int>): Int = values.first()\n}\n"
-        write("src/testFixtures/kotlin/sample/Fixtures.kt", fixtures)
+        writeModule("testSourceSets.add(\"acceptance\")")
+        val exempt = mapOf("TestOnly" to testOnly, "Calls" to calls, "Transactions" to transactions, "Relaxed" to relaxedInTests)
+        listOf("src/test/kotlin", "src/testFixtures/kotlin", "specs").forEach { root ->
+            exempt.forEach { (name, source) -> write("$root/sample/$name.kt", source) }
+        }
         val result = build.succeeds("detekt")
-        listOf(":detektMain", ":detektTest", ":detektTestFixtures").forEach {
+        listOf(":detektMain", ":detektTest", ":detektTestFixtures", ":detektAcceptance").forEach {
             assertEquals(TaskOutcome.SUCCESS, result.task(it)!!.outcome, result.output)
         }
     }
@@ -63,6 +63,7 @@ class SharedDetektRulesTest {
     @Test
     fun reportsGeneralRules() {
         write("src/main/kotlin/sample/Violations.kt", violations)
+        write("src/main/kotlin/sample/Relaxed.kt", relaxedInTests)
         write("src/test/kotlin/sample/NotNull.kt", "package sample\n\nclass NotNull {\n    fun size(value: String?): Int = value!!.length\n}\n")
         val expected = setOf(
             "CanBeNonNullable", "CouldBeSequence", "DataClassShouldBeImmutable", "ElseCaseInsteadOfExhaustiveWhen",
@@ -162,7 +163,11 @@ class SharedDetektRulesTest {
                 implementation(conventions.kotlinx.coroutines.core)
             }
 
-            sourceSets.create("testFixtures")
+            listOf("testFixtures", "acceptance").forEach {
+                sourceSets.create(it)
+                configurations[it + "Implementation"].extendsFrom(configurations.implementation.get())
+            }
+            sourceSets["acceptance"].kotlin.setSrcDirs(listOf("specs"))
 
             kotlinLint { $lint }
             """.trimIndent(),
@@ -350,6 +355,30 @@ class SharedDetektRulesTest {
             }
             """.trimIndent() + "\n"
 
+        val relaxedInTests =
+            """
+            package sample
+
+            class Holder(val value: Int)
+
+            class Relaxed {
+                fun inferred() = System.nanoTime()
+
+                fun chain(values: List<Int>): List<Int> = values.map { -it }.filter { it > 1 }.map { -it }.filter { it < 9 }
+
+                fun text(value: Int): String = value.let { it.toString() }
+
+                fun lines(values: List<Int>): List<Int> =
+                    values.map {
+                        val next = it + 1
+                        next * 2
+                    }
+
+                fun many(${('a'..'l').joinToString { "$it: Int" }}): Int =
+                    ${('a'..'l').joinToString(" + ")}
+            }
+            """.trimIndent() + "\n"
+
         val added =
             """
             package sample
@@ -381,13 +410,9 @@ class SharedDetektRulesTest {
 
             data class Mutable(var value: Int)
 
-            class Holder(val value: Int)
-
             @java.lang.Deprecated
             class Violations {
                 lateinit var name: String
-
-                fun inferred() = System.nanoTime()
 
                 fun launchGlobally() {
                     GlobalScope.launch { delay(1) }
@@ -413,19 +438,6 @@ class SharedDetektRulesTest {
                         Level.LOW -> "low"
                         else -> "high"
                     }
-
-                fun chain(values: List<Int>): List<Int> = values.map { -it }.filter { it > 1 }.map { -it }.filter { it < 9 }
-
-                fun text(value: Int): String = value.let { it.toString() }
-
-                fun lines(values: List<Int>): List<Int> =
-                    values.map {
-                        val next = it + 1
-                        next * 2
-                    }
-
-                fun many(${('a'..'l').joinToString { "$it: Int" }}): Int =
-                    ${('a'..'l').joinToString(" + ")}
 
                 fun long() {
             ${(1..51).joinToString("\n") { "        println($it)" }.prependIndent("            ").trimIndent().prependIndent("        ")}
