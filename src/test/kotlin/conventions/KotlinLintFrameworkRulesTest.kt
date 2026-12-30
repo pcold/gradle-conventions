@@ -81,7 +81,7 @@ class KotlinLintFrameworkRulesTest : KotlinLintFixture() {
     @Test
     fun failsWhenAnEnabledFrameworkRuleLacksItsRequiredName() {
         writeFrameworkModule()
-        write("detekt.yml", "conventions:\n  TransactorInWithContext:\n    active: true\n    transactionTypes: ['fixture.Name']\n")
+        write("detekt.yml", "conventions:\n  TransactorInWithContext:\n    transactionType: ''\n    transactionTypes: ['fixture.Name']\n")
         buildAndFail("TransactorInWithContext is active, but its required option `transactionType` is not set.", "check")
     }
 

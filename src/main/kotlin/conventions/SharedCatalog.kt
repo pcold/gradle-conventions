@@ -16,9 +16,10 @@ object SharedCatalog {
     val file: String = release.getProperty("catalog")
     val kotestConfig: String = release.getProperty("kotestConfig")
     val jooqGenerator: String = release.getProperty("jooqGenerator")
+    val jooqTransactorRepository: String = release.getProperty("jooqTransactorRepository")
     val result: String = release.getProperty("result")
     val ktor: String = release.getProperty("ktor")
-    private val pluginVersion: String = release.getProperty("version")
+    val pluginVersion: String = release.getProperty("version")
 
     fun requireMatchingVersion(project: Project) {
         releasedCatalogs(project).forEach { catalog ->

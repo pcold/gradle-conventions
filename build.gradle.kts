@@ -80,12 +80,13 @@ val ktorJar = tasks.register<Jar>("ktorJar") {
 }
 
 val writeRelease = tasks.register<WriteProperties>("writeRelease") {
-    dependsOn(tasks.generateCatalogAsToml, kotestConfigJar, jooqGeneratorJar, resultJar, ktorJar)
+    dependsOn(tasks.generateCatalogAsToml, kotestConfigJar, jooqGeneratorJar, resultJar, ktorJar, ":jooq-transactor:writeRepository")
     destinationFile = layout.buildDirectory.file("release/release.properties")
     property("version", project.version)
     property("catalog", tasks.generateCatalogAsToml.flatMap { it.outputFile.locationOnly }.map { it.asFile.absolutePath })
     property("kotestConfig", kotestConfigJar.map { it.archiveFile.get().asFile.absolutePath })
     property("jooqGenerator", jooqGeneratorJar.map { it.archiveFile.get().asFile.absolutePath })
+    property("jooqTransactorRepository", file("jooq-transactor/build/repository").absolutePath)
     property("result", resultJar.map { it.archiveFile.get().asFile.absolutePath })
     property("ktor", ktorJar.map { it.archiveFile.get().asFile.absolutePath })
 }
@@ -265,6 +266,9 @@ tasks.test {
         .withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.files("src/main", "src/kotestConfig", "src/jooqGenerator", "src/result", "src/ktor", "docs/conventions")
         .withPropertyName("producerSources")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.files("jooq-transactor/src", "jooq-transactor/build.gradle.kts")
+        .withPropertyName("transactorSources")
         .withPathSensitivity(PathSensitivity.RELATIVE)
     dependsOn("pluginDescriptors")
     val jdkHomes = listOf(17, 21, 25).associateWith { version ->
