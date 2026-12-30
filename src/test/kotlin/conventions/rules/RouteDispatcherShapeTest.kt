@@ -94,6 +94,17 @@ class RouteDispatcherShapeTest {
     }
 
     @Test
+    fun ignoresVerbsOnOtherReceivers() {
+        val route = "fun Route.itemRoutes(client: HttpClient) {"
+        listOf("client.post(url) { setBody(frame) }", "client?.post(url) { setBody(frame) }").forEach {
+            assertEquals(emptyList<String>(), messages("$route\n    webSocket(\"/x\") { $it }\n}"), it)
+        }
+        listOf("this.post(\"/x\") { call.respond(1) }", "this@itemRoutes.post(\"/x\") { call.respond(1) }").forEach {
+            assertEquals(1, messages("$route\n    $it\n}").size, it)
+        }
+    }
+
+    @Test
     fun usesTheConfiguredSuffix() {
         val suffix = "routeFunctionSuffix" to "Endpoints"
         assertEquals(emptyList<String>(), routing("itemEndpoints()", suffix))

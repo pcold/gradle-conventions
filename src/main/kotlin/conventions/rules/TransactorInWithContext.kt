@@ -35,9 +35,17 @@ class TransactorInWithContext(config: Config) :
         val type = analyze(expression) { owners(expression) }.firstOrNull { it in names } ?: return
         val enclosing = expression.parents.filterIsInstance<KtLambdaExpression>()
             .mapNotNull { it.getStrictParentOfType<KtCallExpression>() }
-        if (enclosing.none { analyze(it) { resolvedCallableName(it) } == "kotlinx.coroutines.withContext" }) return
+        if (enclosing.none { analyze(it) { mayChangeDispatcher(it) } }) return
         val message = "a $type call inside `withContext`; drop the `withContext`, because $type picks its own dispatcher"
         report(Finding(Entity.from(expression), message))
+    }
+
+    private fun KaSession.mayChangeDispatcher(call: KtCallExpression): Boolean {
+        if (resolvedCallableName(call) != "kotlinx.coroutines.withContext") return false
+        val context = call.valueArguments.map { it.getArgumentExpression() }.firstOrNull { it !is KtLambdaExpression }
+        val type = context?.expressionType?.let { normalized(it) } ?: return true
+        val supertypes = type.allSupertypes.mapNotNull { className(it) }.toSet()
+        return CONTEXT_ELEMENT !in supertypes || DISPATCHER_ELEMENT in supertypes + className(type)
     }
 
     private fun KaSession.owners(expression: KtCallExpression): List<String> {
@@ -54,4 +62,9 @@ class TransactorInWithContext(config: Config) :
         normalized(type).let { listOf(it) + it.allSupertypes }
 
     private fun className(type: KaType): String? = (type as? KaClassType)?.classId?.asFqNameString()
+
+    private companion object {
+        const val CONTEXT_ELEMENT = "kotlin.coroutines.CoroutineContext.Element"
+        const val DISPATCHER_ELEMENT = "kotlin.coroutines.ContinuationInterceptor"
+    }
 }

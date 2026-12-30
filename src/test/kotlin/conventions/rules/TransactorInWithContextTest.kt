@@ -46,6 +46,20 @@ class TransactorInWithContextTest {
     }
 
     @Test
+    fun acceptsContextsThatCannotSetADispatcher() {
+        listOf(
+            "withContext(NonCancellable) { db.inTransaction { } }",
+            "withContext(CoroutineName(\"cleanup\")) { db.inTransaction { } }",
+        ).forEach { assertEquals(emptyList<String>(), messages(it), it) }
+        listOf(
+            "withContext(NonCancellable + Dispatchers.IO) { db.inTransaction { } }",
+            "withContext(Dispatchers.IO) { withContext(NonCancellable) { db.inTransaction { } } }",
+            "withContext(element) { db.inTransaction { } }",
+            "withContext(block = { db.inTransaction { } }, context = Dispatchers.IO)",
+        ).forEach { assertEquals(listOf(message("fixture.Transactor")), messages(it), it) }
+    }
+
+    @Test
     fun readsAdditionalTransactionTypes() {
         val qualified = "transactionTypes" to listOf("other.Session")
         assertEquals(listOf(message("other.Session")), messages("withContext(Dispatchers.IO) { session.inTransaction { } }", qualified))
@@ -75,7 +89,10 @@ class TransactorInWithContextTest {
             import fixture.PooledTransactor
             import fixture.Replica
             import fixture.Transactor
+            import kotlin.coroutines.CoroutineContext
+            import kotlinx.coroutines.CoroutineName
             import kotlinx.coroutines.Dispatchers
+            import kotlinx.coroutines.NonCancellable
             import kotlinx.coroutines.coroutineScope
             import kotlinx.coroutines.withContext
             import other.Session
@@ -84,7 +101,7 @@ class TransactorInWithContextTest {
 
             suspend fun probe(
                 db: Transactor, pooled: PooledTransactor, session: Session, other: Other,
-                base: BaseTransactor, database: Database, replica: Replica,
+                base: BaseTransactor, database: Database, replica: Replica, element: CoroutineContext.Element,
             ) {
                 $body
             }

@@ -39,7 +39,7 @@ class RouteDispatcherShape(config: Config) :
         super.visitNamedFunction(function)
         if (function.receiverTypeReference?.text !in routeTypes || function.name?.endsWith(routeFunctionSuffix) != true) return
         val handlers = function.handlersInScope()
-        function.collectDescendantsOfType<KtCallExpression> { it.calleeName() in verbs && it.lambdaArguments.isNotEmpty() }
+        function.collectDescendantsOfType<KtCallExpression> { it.calleeName() in verbs && it.lambdaArguments.isNotEmpty() && it.isOnThis() }
             .filterNot { call -> call.lambdaStatements().singleOrNull()?.withoutThis()?.calleeName() in handlers }
             .forEach { call ->
                 val message = "the body of `${call.calleeName()}` must be one call to a private `RoutingContext` function in this file"
@@ -70,6 +70,11 @@ private fun KtExpression.calleeName(): String? = (this as? KtCallExpression)?.ca
 
 private fun KtExpression.withoutThis(): KtExpression? =
     if (this is KtQualifiedExpression && receiverExpression is KtThisExpression) selectorExpression else this
+
+private fun KtCallExpression.isOnThis(): Boolean {
+    val qualified = parent as? KtQualifiedExpression
+    return qualified?.selectorExpression != this || qualified.receiverExpression is KtThisExpression
+}
 
 private fun KtCallExpression.lambdaStatements(): List<KtExpression> =
     lambdaArguments.firstOrNull()?.getLambdaExpression()?.bodyExpression?.statements.orEmpty()
