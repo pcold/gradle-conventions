@@ -1,15 +1,28 @@
 conventions:
   active: true
+  ApplyOnDataClass:
+    active: true
   CaughtExceptionLogging:
     active: true
     excludes: &tests ['**/src/test/**', '**/src/*Test/**', '**/src/testFixtures/**']
     loggerTypes: ['io.github.oshai.kotlinlogging.KLogger', 'org.slf4j.Logger']
+  ChainDepth:
+    active: true
+    maxLinks: 3
+  ElseIfChain:
+    active: true
+    maxBranches: 2
   ForbiddenSuppress/Waiver:
     active: true
     additionalRuleSetIds: []
+  ListIndexing:
+    active: true
+    excludes: ['**/src/test/**', '**/src/*Test/**', '**/src/testFixtures/**']
   MoneyAsBinaryFloat:
     active: true
     additionalMoneyTokens: []
+  PositionalBoolean:
+    active: true
   VarInProduction:
     active: true
     excludes: *tests

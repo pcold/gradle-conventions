@@ -3,6 +3,7 @@ Apply `conventions.kotlin-lint` in each Kotlin module, next to the Kotlin plugin
 | Setting | Default |
 | --- | --- |
 | `analyzedSourceSets` | every source set with a directory that is not generated |
+| `testSourceSets` | `"test"`; add your other test source sets with `testSourceSets.add`, whatever their directories |
 | `generatedDirectories` | the build directory; code inside these directories is not analyzed or formatted |
 | `additionalSources("main")` | empty; directories to analyze and format with that source set |
 | `additionalLintClasspath` | empty; added to the compile classpath of each source set |
@@ -45,12 +46,17 @@ The shared detekt configuration also turns on these rules in the `conventions` r
 
 | Rule | Reports | Options |
 | --- | --- | --- |
+| `ApplyOnDataClass` | `apply` on a data class | |
 | `CaughtExceptionLogging` | a `catch` with neither a `throw` nor a log at `warn` or `error` that carries the throwable, except in test sources; `error()` drops the cause, so it does not count | `loggerTypes`: replaces the logger types, by default those of kotlin-logging and SLF4J |
+| `ChainDepth` | a chain with too many `?.` operators, or too many of the scope functions `let`, `also`, `run`, `apply` and `with` in a row | `maxLinks`: the highest number allowed of each, `3` by default |
+| `ElseIfChain` | an `if` / `else if` chain with too many branches | `maxBranches`: the highest number allowed, `2` by default |
 | `ForbiddenSuppress/Waiver` | a `@Suppress` that covers a rule of the `conventions` or `NoComments` rule set, or `all`, by name, prefix or alias, without a reason that `conventions.no-comments` accepts | `additionalRuleSetIds`: more rule sets whose suppressions need a reason, such as your own; an unknown ID fails the build |
+| `ListIndexing` | `list[index]`, except in test sources | |
 | `MoneyAsBinaryFloat` | a property, parameter, function or destructured value of type `Double` or `Float` with a money word in its name | `moneyTokens`: replaces the [default words](../../src/main/resources/conventions/money-tokens.txt); `additionalMoneyTokens`: adds to them |
+| `PositionalBoolean` | a Boolean argument without its name, unless the parameter is a `vararg`, is declared with a generic type, has no stable name or belongs to `require` or `check` | |
 | `VarInProduction` | `var`, except in test sources | |
 
-Each rule also takes detekt's `active` and `excludes` options. An `excludes` list replaces the shared one. Test sources are `src/test`, `src/*Test` and `src/testFixtures`. `@Suppress` cannot silence `ForbiddenSuppress/Waiver`:
+Each rule also takes detekt's `active` and `excludes` options. An `excludes` list replaces the shared one. Test sources are `src/test`, `src/*Test`, `src/testFixtures` and every source set in `testSourceSets`. `@Suppress` cannot silence `ForbiddenSuppress/Waiver`:
 
 ```yaml
 conventions:
@@ -63,5 +69,7 @@ conventions:
 ```
 
 To read the default money words in tests, add `testRuntimeOnly(kotlinLint.moneyTokenResources)` to `dependencies` and load `/conventions/money-tokens.txt` from the classpath.
+
+To run other rule sets next to the shared one, add them to `detektPlugins`, for example `detektPlugins(project(":my-rules"))`, and turn on their rules in a `detektConfig` file. Compile such a module for the Java version that runs Gradle or an older one, because detekt loads it into the Gradle process.
 
 ktlint gets the shared formatting rules without an `.editorconfig` file. When an `.editorconfig` file sets one of them to another value, `checkEditorConfig` fails.

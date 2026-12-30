@@ -10,6 +10,7 @@ import javax.inject.Inject
 
 abstract class KotlinLintExtension @Inject constructor(private val objects: ObjectFactory) {
     abstract val analyzedSourceSets: SetProperty<String>
+    abstract val testSourceSets: SetProperty<String>
     abstract val generatedDirectories: ConfigurableFileCollection
     abstract val additionalLintClasspath: ConfigurableFileCollection
     abstract val detektJvmTarget: Property<String>
