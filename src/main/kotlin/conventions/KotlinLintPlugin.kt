@@ -70,6 +70,8 @@ private class KotlinLint(private val project: Project) {
                 .map { it.member<String>("target") },
         )
         lint.baseline.convention(project.layout.projectDirectory.file("detekt-baseline.xml"))
+        lint.enableKtorRules.convention(true)
+        lint.enableJooqRules.convention(true)
         lint.testDependsOnDetekt.convention(true)
         lint.testDependsOnKtlint.convention(true)
         shareMoneyTokens()
@@ -132,10 +134,13 @@ private class KotlinLint(private val project: Project) {
         val file = project.layout.buildDirectory.file("conventions/$name.yml")
         val suffix = name.split("-").joinToString("") { it.capitalized() }
         val generate = project.tasks.register("generate${suffix}Config") {
-            val content = KotlinLintPlugin::class.java.getResource("/conventions/$name.yml")!!.readText()
+            val template = KotlinLintPlugin::class.java.getResource("/conventions/$name.yml")!!.readText()
+            val content = lint.enableKtorRules.zip(lint.enableJooqRules) { ktor, jooq ->
+                template.replace("enableKtorRules", "$ktor").replace("enableJooqRules", "$jooq")
+            }
             inputs.property("content", content)
             outputs.file(file)
-            doLast { file.get().asFile.writeText(content) }
+            doLast { file.get().asFile.writeText(content.get()) }
         }
         return project.files(generate)
     }
