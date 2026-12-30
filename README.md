@@ -72,6 +72,7 @@ testConventions {
 - [`conventions.migrations`](docs/conventions/conventions.migrations.md)
 <!-- conventions:n -->
 - [`conventions.no-comments`](docs/conventions/conventions.no-comments.md)
+- [`conventions.npm-checks`](docs/conventions/conventions.npm-checks.md)
 <!-- conventions:o -->
 <!-- conventions:p -->
 - [`conventions.placeholder`](docs/conventions/conventions.placeholder.md)
