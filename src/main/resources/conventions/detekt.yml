@@ -28,9 +28,24 @@ conventions:
     active: true
   PositionalBoolean:
     active: true
+  RouteDispatcherShape:
+    active: false
+    routeFunctionSuffix: 'Routes'
+  SealedResultError:
+    active: false
+    resultType: ''
+    resultTypes: []
+  SilentQueryParam:
+    active: false
+    queryParserFunction: ''
+    queryParserFunctions: []
   ThrowingCast:
     active: true
     excludes: ['**/src/test/**', '**/src/*Test/**', '**/src/testFixtures/**']
+  TransactorInWithContext:
+    active: false
+    transactionType: ''
+    transactionTypes: []
   TypeEncodedName:
     active: true
     additionalPrefixes: []

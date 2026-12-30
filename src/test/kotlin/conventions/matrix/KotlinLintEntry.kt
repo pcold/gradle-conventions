@@ -36,6 +36,13 @@ class KotlinLintEntry : MatrixEntry {
                 implementation(conventions.kotlinx.coroutines.core)
             }
             """.trimIndent(),
+            """
+            plugins { alias(conventions.plugins.kotlin.jvm) }
+            dependencies {
+                implementation(conventions.ktor.server.core)
+                implementation(conventions.kotlinx.coroutines.core)
+            }
+            """.trimIndent(),
         ),
     )
 }

@@ -76,6 +76,34 @@ conventions:
 
 To read the default money words in tests, add `testRuntimeOnly(kotlinLint.moneyTokenResources)` to `dependencies` and load `/conventions/money-tokens.txt` from the classpath.
 
+These further rules of the `conventions` rule set are off until a `detektConfig` file turns them on:
+
+| Rule | Reports | Options |
+| --- | --- | --- |
+| `RouteDispatcherShape` | in `routing { }`, anything but a call to a route function, directly or inside `route(...) { }` or an `if` without `else`; in a `Route.xxxRoutes()` or `Routing.xxxRoutes()` function, a verb such as `get`, called without a receiver or on `this`, whose lambda is not one call to a private `RoutingContext` function in the same file | `routeFunctionSuffix`: `"Routes"` |
+| `SealedResultError` | a result type whose last type argument, the error, is a class that is neither sealed nor a final subtype of a sealed type; a function that returns `kotlin.Result` | `resultType`, `resultTypes` |
+| `SilentQueryParam` | a call chained with `?.` on `queryParameters[...]` | `queryParserFunction`, `queryParserFunctions`: the functions that the message recommends |
+| `TransactorInWithContext` | a call to a member of the transaction type, declared or inherited, in the lambda of `kotlinx.coroutines.withContext`, unless its context is a single element that is not a dispatcher, such as `NonCancellable` | `transactionType`, `transactionTypes` |
+
+The last three need the option with the singular name, and detekt fails without it. The plural option adds more names, for example from other modules. Every name must be fully qualified. A type must be a class or an interface, because a type alias matches nothing, and neither does a type that a module cannot resolve. `TransactorInWithContext` ignores a smart cast to the transaction type when the original type already has the method. It also accepts a `withContext` in the body of the transaction type or of a subtype, because that is where the type picks its dispatcher. Exclude the file that defines a query parser yourself:
+
+```yaml
+conventions:
+  RouteDispatcherShape:
+    active: true
+  SealedResultError:
+    active: true
+    resultType: 'sample.result.Result'
+    resultTypes: ['sample.jobs.JobResult']
+  SilentQueryParam:
+    active: true
+    excludes: ['**/QueryParams.kt']
+    queryParserFunction: 'sample.http.optionalQueryParam'
+  TransactorInWithContext:
+    active: true
+    transactionType: 'sample.db.Transactor'
+```
+
 To run other rule sets next to the shared one, add them to `detektPlugins`, for example `detektPlugins(project(":my-rules"))`, and turn on their rules in a `detektConfig` file. Compile such a module for the Java version that runs Gradle or an older one, because detekt loads it into the Gradle process.
 
 ktlint gets the shared formatting rules without an `.editorconfig` file. When an `.editorconfig` file sets one of them to another value, `checkEditorConfig` fails.
