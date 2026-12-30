@@ -25,6 +25,7 @@ class ConsumerBuild(
     private val toleratedDeprecations: Map<String, String> = emptyMap(),
     private val unsetVariables: Set<String> = emptySet(),
     private val testKitDir: () -> Path = TestKitHomes::current,
+    private val offline: Boolean = true,
 ) {
     init {
         alwaysRuns.forEach { (task, reason) ->
@@ -137,11 +138,12 @@ class ConsumerBuild(
 
     private fun runner(arguments: Array<out String>, strict: List<String> = strictArguments): GradleRunner {
         val cache = if (buildCache) "--build-cache" else "--no-build-cache"
+        val network = listOfNotNull("--offline".takeIf { offline })
         val memory = listOfNotNull(daemonArguments?.let { "-Dorg.gradle.jvmargs=$it" })
         val runner = GradleRunner.create()
             .withProjectDir(projectDir.toFile())
             .withEnvironment(System.getenv() - unsetVariables + isolatedGit + encryptionKey + environment)
-            .withArguments(arguments.toList() + strict + settings + cache + memory)
+            .withArguments(arguments.toList() + strict + settings + network + cache + memory)
             .withTestKitDir(testKitDir().toFile())
         return if (injectPlugins) runner.withPluginClasspath() else runner
     }
@@ -163,7 +165,8 @@ class ConsumerBuild(
             "--stacktrace",
             "--warning-mode=fail",
         )
-        private val settings = listOf("--no-watch-fs", "-Pkotlin.compiler.execution.strategy=in-process", "-Pkotlin.incremental=false")
+        private val settings = listOf("--no-watch-fs", "-Pkotlin.compiler.execution.strategy=in-process", "-Pkotlin.incremental=false") +
+            "-Dorg.gradle.java.installations.paths=${System.getProperty("jdk.homes")}"
         private val encryptionKey = mapOf("GRADLE_ENCRYPTION_KEY" to Base64.getEncoder().encodeToString(ByteArray(16)))
         private val strictFailures = listOf(
             STORING_PROBLEM,

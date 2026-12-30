@@ -78,7 +78,8 @@ class KotlinLintPluginTest : KotlinLintFixture() {
             assertTrue(failed.output.contains(":b:$it found code that does not resolve"), failed.output)
         }
 
-        write("b/extra/sample/Extra.kt", kotlinClass("Extra", "val value: org.junit.jupiter.api.Test? = null"))
+        val junitUse = "import org.junit.jupiter.api.Test\n\nclass Extra {\n    val value: Test? = null\n}\n"
+        write("b/extra/sample/Extra.kt", "package sample\n\n$junitUse")
         writeModule(
             """
             val lintOnly = configurations.create("lintOnly")

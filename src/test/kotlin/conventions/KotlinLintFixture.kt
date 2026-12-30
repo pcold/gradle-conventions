@@ -40,9 +40,11 @@ abstract class KotlinLintFixture {
         write("src/main/kotlin/sample/Sample.kt", kotlinClass("Sample", "internal val value: Int = 1"))
     }
 
-    protected fun findings(result: BuildResult): Set<Pair<String, String>> =
-        Regex("""(\w+)\.kt:\d+:\d+ .*\[(CaughtExceptionLogging|ForbiddenSuppress/Waiver|MoneyAsBinaryFloat|VarInProduction)]""")
+    protected fun findings(result: BuildResult): Set<Pair<String, String>> {
+        val rules = "CaughtExceptionLogging|ForbiddenSuppress/Waiver|MoneyAsBinaryFloat|ThrowingCast|TypeEncodedName|VarInProduction"
+        return Regex("""(\w+)\.kt:\d+:\d+ .*\[($rules)]""")
             .findAll(result.output).map { it.groupValues[1] to it.groupValues[2] }.toSet()
+    }
 
     protected fun writeModules() {
         write(
@@ -104,8 +106,12 @@ abstract class KotlinLintFixture {
             "ApplyOnDataClass" to "fun sample(row: Row): Row = row.apply { println(id) }",
             "ChainDepth" to "fun sample(row: Row?): Int? = row?.next?.next?.next?.id",
             "ElseIfChain" to "fun sample(id: Int): Int = if (id == 1) 2 else if (id == 2) 3 else 4",
+            "FullyQualifiedReference" to "fun sample(): java.util.UUID = java.util.UUID.randomUUID()",
             "ListIndexing" to "fun sample(ids: List<Int>): Int = ids[0]",
+            "NonLocalReturn" to "fun sample(ids: List<Int>): List<Int> = ids.map { if (it > 1) return emptyList() else it }",
             "PositionalBoolean" to "fun sample(on: Boolean): Boolean = on && sample(false)",
+            "ThrowingCast" to "fun sample(id: Any): Int = id as Int",
+            "TypeEncodedName" to "fun sample(idList: List<Int>): Int = idList.size",
         )
     }
 }

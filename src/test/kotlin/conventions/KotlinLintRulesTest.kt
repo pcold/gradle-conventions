@@ -35,8 +35,12 @@ class KotlinLintRulesTest : KotlinLintFixture() {
                 "ApplyOnDataClass" to "fun sample(row: Row): Row = row.copy(id = 2)",
                 "ChainDepth" to "fun sample(row: Row?): Int? = row?.next?.next?.id",
                 "ElseIfChain" to "fun sample(id: Int): Int = if (id == 1) 2 else 0",
+                "FullyQualifiedReference" to "fun sample(): UUID = UUID.randomUUID()",
                 "ListIndexing" to "fun sample(ids: List<Int>): Int? = ids.getOrNull(0)",
+                "NonLocalReturn" to "fun sample(ids: List<Int>): List<Int> = ids.map { if (it > 1) return@map it else 0 }",
                 "PositionalBoolean" to "fun sample(on: Boolean): Boolean = on && sample(on = false)",
+                "ThrowingCast" to "fun sample(id: Any): Int? = id as? Int",
+                "TypeEncodedName" to "fun sample(ids: List<Int>): Int = ids.size",
             ),
         )
         build("check")
@@ -56,10 +60,18 @@ class KotlinLintRulesTest : KotlinLintFixture() {
                 maxLinks: 4
               ElseIfChain:
                 maxBranches: 3
+              FullyQualifiedReference:
+                allowedReferences: ['java.util.UUID']
               ListIndexing:
                 active: false
+              NonLocalReturn:
+                excludes: ['**/src/main/**']
               PositionalBoolean:
                 excludes: ['**/Other.kt']
+              ThrowingCast:
+                active: false
+              TypeEncodedName:
+                excludes: ['**/TypeEncodedName.kt']
             """.trimIndent() + "\n",
         )
         writeModule("kotlinLint { detektConfig.from(\"detekt.yml\") }\n")
@@ -68,16 +80,34 @@ class KotlinLintRulesTest : KotlinLintFixture() {
     }
 
     @Test
+    fun enforcesCastsInTestsAndReportsAdditionalWords() {
+        write("src/main/kotlin/sample/Due.kt", kotlinClass("Due", "fun sample(dueLong: Long): Long = dueLong"))
+        write("src/test/kotlin/sample/Cast.kt", kotlinClass("Cast", "fun sample(id: Any): Int = id as Int"))
+        writeModule("kotlinLint { detektConfig.from(\"detekt.yml\") }\n")
+        val options = "conventions:\n  ThrowingCast:\n    excludes: []\n  TypeEncodedName:\n    additionalSuffixes: ['long=kotlin.Long']\n"
+        write("detekt.yml", options)
+        val failed = buildAndFail("[ThrowingCast]", "detekt", "--continue")
+        assertEquals(setOf("Cast" to "ThrowingCast", "Due" to "TypeEncodedName"), findings(failed), failed.output)
+
+        write("detekt.yml", options.replace("kotlin.Long", "Long"))
+        buildAndFail("TypeEncodedName needs `word` or `word=qualified.Type`, not `long=Long`.", "detektMain")
+        write("detekt.yml", "conventions:\n  TypeEncodedName:\n    active: false\n")
+        build("detekt")
+    }
+
+    @Test
     fun exemptsTestSourceSetsInAnyLayout() {
         val layout = "sourceSets.create(\"acceptance\") { kotlin.setSrcDirs(listOf(\"specs\")) }\n"
         val indexing = "internal fun first(ids: List<Int>): Int = ids[0]\n"
         write("src/test/kotlin/sample/Unit.kt", "package sample\n\n$indexing")
         val swallowing = "fun run(): Int =\n        try {\n            1\n        } catch (_: IllegalStateException) {\n            0\n        }"
-        write("specs/sample/Acceptance.kt", kotlinClass("Acceptance", "internal var count: Int = 0\n\n    $swallowing") + "\n$indexing")
+        val casting = "internal var count: Int = 0\n\n    fun cast(id: Any): Int = id as Int"
+        write("specs/sample/Acceptance.kt", kotlinClass("Acceptance", "$casting\n\n    $swallowing") + "\n$indexing")
         writeModule(layout)
         val undeclared = buildAndFail("[ListIndexing]", "detekt", "--continue")
         assertEquals(TaskOutcome.SUCCESS, undeclared.task(":detektTest")!!.outcome, undeclared.output)
-        assertEquals(setOf("Acceptance" to "CaughtExceptionLogging", "Acceptance" to "VarInProduction"), findings(undeclared), undeclared.output)
+        val exempt = listOf("CaughtExceptionLogging", "ThrowingCast", "VarInProduction").map { "Acceptance" to it }.toSet()
+        assertEquals(exempt, findings(undeclared), undeclared.output)
 
         val declared = "$layout\nkotlinLint {\n    testSourceSets.add(\"acceptance\")\n    detektConfig.from(\"detekt.yml\")\n}\n"
         write("detekt.yml", "conventions:\n  ListIndexing:\n    active: true\n")
@@ -154,6 +184,7 @@ class KotlinLintRulesTest : KotlinLintFixture() {
     }
 
     private fun writeRuleSamples(samples: Map<String, String>) = samples.forEach { (rule, function) ->
-        write("src/main/kotlin/sample/$rule.kt", "package sample\n\ninternal class $rule {\n    $function\n}\n")
+        val imports = if (": UUID" in function) "import java.util.UUID\n\n" else ""
+        write("src/main/kotlin/sample/$rule.kt", "package sample\n\n${imports}internal class $rule {\n    $function\n}\n")
     }
 }

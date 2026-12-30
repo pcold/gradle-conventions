@@ -8,5 +8,6 @@ class ApplicationEntry : MatrixEntry {
         "conventions.application",
         configuration = "applicationConventions { mainClass = \"SampleKt\" }",
         requiredPlugins = mapOf("com.gradleup.shadow" to "shadow"),
+        dependencyScripts = listOf("plugins {\n    alias(conventions.plugins.kotlin.jvm)\n    alias(conventions.plugins.ktor)\n}"),
     )
 }
