@@ -35,9 +35,9 @@ internal class VersionLiterals(
             val start = nodes.first().range.first
             if (outer == null && (node.isSymbol("=") || node.isWord("by"))) assign(before, following)
             val version = when (node.kind) {
-                Kind.WORD -> declaredVersion(node.text, before, following, here)
+                Kind.WORD, Kind.STRING -> declaredVersion(node, before, following, here)
                 Kind.BLOCK -> if (node.text == "(" && "dependencies" in here) positionalVersion("${before.lastOrNull()?.text}(", node) else null
-                else -> null
+                Kind.SYMBOL -> null
             }
             if (!version.isNullOrEmpty() && !isAllowed(version, here, shared.matches(firstText(nodes).orEmpty()))) {
                 val call = listOf(following.firstOrNull(), node).firstOrNull { it.isBlock("(") }
@@ -56,28 +56,30 @@ internal class VersionLiterals(
     }
 
     private fun assign(before: List<Node>, value: List<Node>) {
-        val name = before.takeWhile { !it.isSymbol(":") }.lastOrNull()
+        val target = before.takeWhile { !it.isSymbol(":") }
+        val operator = target.takeLastWhile { it.isSymbol("+-?") }
+        val name = target.dropLast(operator.size).lastOrNull()
         if (name?.kind != Kind.WORD || value.isEmpty() || value.first().isSymbol("=")) return
-        assignments[name.text] = assignments[name.text].orEmpty() + Node(Kind.BLOCK, "(", value.first().range, value)
+        assignments[name.text] = assignments[name.text].orEmpty() + Node(Kind.BLOCK, "(", value.first().range, operator + value)
     }
 
-    private fun declaredVersion(name: String, before: List<Node>, following: List<Node>, scope: Set<String>): List<Node>? {
+    private fun declaredVersion(name: Node, before: List<Node>, following: List<Node>, scope: Set<String>): List<Node>? {
         val first = following.firstOrNull()
-        val assigned = first.isSymbol("=") || (!kotlin && first.isSymbol(":"))
+        val assigned = first.isSymbol("=") || (kotlin && first.isWord("to")) || (!kotlin && first.isSymbol(":"))
         val arguments = when {
             first.isBlock("(") -> arguments(first!!.children).map { if (it.getOrNull(1).isSymbol("=")) it.drop(2) else it }
             assigned && !following.getOrNull(1).isSymbol("=") -> arguments(following.drop(1)).take(1)
-            first?.kind == Kind.STRING || first?.kind == Kind.WORD -> arguments(following.takeWhile { !it.isWord("apply") })
+            name.kind == Kind.WORD && (first?.kind == Kind.STRING || first?.kind == Kind.WORD) -> arguments(following.takeWhile { !it.isWord("apply") })
             else -> emptyList()
         }
         val scopes = if (assigned) setOf("dependencies") else setOf("dependencies", "versionCatalogs", "plugins{")
-        val isMap = assigned && (before + following).let { all -> all.any { it.isWord("group") } && all.any { it.isWord("name") } }
+        val isMap = assigned && scope.none { it in otherCalls } && (before + following).map { it.text }.containsAll(listOf("group", "name"))
         return arguments.lastOrNull()?.takeIf {
-            when (name) {
+            when (name.text) {
                 in setters -> true
                 "strictly", "require", "prefer" -> "version" in scope
-                "version" -> ((assigned || before.isNotEmpty() || arguments.size > 1) && scopes.any { it in scope }) ||
-                    (isMap && it.singleOrNull()?.kind == Kind.STRING)
+                "version" -> (name.kind == Kind.WORD && (assigned || before.isNotEmpty() || arguments.size > 1) && scopes.any { it in scope }) ||
+                    (isMap && (it.singleOrNull()?.kind == Kind.STRING || scope.any(dependencyScopes::contains)))
                 else -> false
             }
         }
@@ -132,7 +134,10 @@ internal class VersionLiterals(
     }
 
     private fun isRead(value: List<Node>, isPlugin: Boolean, isTyped: Boolean, seen: Set<String>): Boolean {
-        val isCatalog = isTyped || value.words().any { it in catalogTypes || it.startsWith("LibrariesFor") }
+        val types = value.flatMapIndexed { index, node ->
+            if (node.isBlock("(") && (index == 0 || value[index - 1].text.endsWith("ByType"))) node.children else listOf(node)
+        }
+        val isCatalog = isTyped || types.any { it.kind == Kind.WORD && (it.text in catalogTypes || it.text.startsWith("LibrariesFor")) }
         val uncast = value.withoutCast()
         val first = uncast.firstOrNull() ?: return false
         if (first.isBlock("(")) return isRead(first.children.withoutCast().ifEmpty { return false } + uncast.drop(1), isPlugin, isCatalog, seen)
@@ -170,7 +175,7 @@ internal class VersionLiterals(
     private companion object {
         val setters = setOf("useVersion", "useJUnit", "useJUnitJupiter", "useKotlinTest", "useSpock", "useTestNG")
         val shared = Regex("""(gradle-)?conventions|conventions\..*""")
-        val otherCalls = setOf("project(", "files(", "file(", "uri(", "because(", "requireCapability(", "println(", "lifecycle(", "info(")
+        val otherCalls = setOf("project(", "files(", "file(", "uri(", "because(", "requireCapability(", "println(", "lifecycle(", "info(", "expand(")
         val dependencyScopes = setOf("dependencies", "versionCatalogs", "resolutionStrategy", "dependencyManagement")
         val owners = setOf("project", "rootProject", "settings")
         val catalogTypes = setOf("versionCatalogs", "VersionCatalogsExtension", "requested")

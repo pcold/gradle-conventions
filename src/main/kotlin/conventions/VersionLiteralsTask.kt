@@ -20,9 +20,8 @@ abstract class VersionLiteralsTask : DefaultTask() {
 
     @TaskAction
     fun checkLiterals() {
-        val top = Git.run(projectDirectory.get().asFile, "rev-parse", "--show-toplevel")
-        if (top.code != 0) throw GradleException("version-literals requires a git repository.")
-        val root = File(top.output.trim())
+        val top = Git.run(projectDirectory.get().asFile, "rev-parse", "--show-toplevel").output.trim()
+        val root = File(top.ifEmpty { throw GradleException("version-literals requires a git repository.") })
         val allowlist = settings.get().allowlistFile.get().asFile
         val allowed = if (allowlist.isFile) entries(allowlist.readText()) else emptyList()
         val found = literals(root) { path -> File(root, path).takeIf { it.isFile }?.readText() }
@@ -42,9 +41,8 @@ abstract class VersionLiteralsTask : DefaultTask() {
         val path = root.toPath().toRealPath().relativize(allowlist.toPath().toRealPath()).joinToString("/")
         if (path.startsWith("../")) throw GradleException("version-literals requires an allowlist inside the git repository.")
         val ref = settings.get().baseRef.get()
-        val mergeBase = Git.run(root, "merge-base", "HEAD", ref)
-        if (mergeBase.code != 0) throw GradleException("version-literals cannot find the merge base with '$ref'. A shallow clone may omit it.")
-        val base = mergeBase.output.trim()
+        val base = Git.run(root, "merge-base", "HEAD", ref).output.trim()
+            .ifEmpty { throw GradleException("version-literals cannot find the merge base with '$ref'. A shallow clone may omit it.") }
         val read = { file: String -> Git.run(root, "cat-file", "blob", "$base:$file").takeIf { it.code == 0 }?.output }
         return read(path)?.let(::entries) ?: literals(root, "--with-tree=$base", read = read)
     }

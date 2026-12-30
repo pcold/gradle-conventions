@@ -638,3 +638,113 @@ plugins.withId('java') {
 }
 ---
 "com.example:lib:${providers.gradleProperty('lib').get()}"
+=== kotlin versions of the requested module
+configurations.all {
+    resolutionStrategy.eachDependency {
+        useVersion(requested.version!!)
+        useVersion((this.requested).version)
+        useTarget("com.example:lib:${requested.version}")
+        useVersion(project.findProperty("${requested.name}.version") as String)
+        useVersion(versions.getByName(requested.name))
+        useVersion(versions.getByName("${requested.group}:${requested.name}"))
+        useTarget("com.example:lib:${versions.getByName(requested.name)}")
+    }
+}
+---
+useVersion(project.findProperty("${requested.name}.version") as String)
+useVersion(versions.getByName(requested.name))
+useVersion(versions.getByName("${requested.group}:${requested.name}"))
+"com.example:lib:${versions.getByName(requested.name)}"
+=== kotlin catalog types in the arguments of another call
+val types = extensions.getByType(VersionCatalogsExtension::class.java)
+val accessors = (extensions.getByName("libs") as LibrariesForLibs)
+dependencies {
+    implementation("com.example:lib:${types.named("libs").findVersion("lib").get()}")
+    implementation("com.example:lib:${accessors.versions.lib.get()}")
+    implementation("com.example:lib:${versions.getByName(VersionCatalogsExtension::class.java.name)}")
+    implementation("com.example:lib:${findProperty(LibrariesForLibs::class.java.name)}")
+}
+---
+"com.example:lib:${versions.getByName(VersionCatalogsExtension::class.java.name)}"
+"com.example:lib:${findProperty(LibrariesForLibs::class.java.name)}"
+=== groovy versions of the requested module
+configurations.all {
+    resolutionStrategy.eachDependency { d ->
+        d.useVersion d.requested.version
+        d.useVersion versions.getByName(d.requested.name)
+        d.useVersion findProperty("${d.requested.name}.version")
+    }
+}
+---
+d.useVersion versions.getByName(d.requested.name)
+d.useVersion findProperty("${d.requested.name}.version")
+=== kotlin map notation
+dependencies {
+    implementation(mapOf("group" to "com.example", "name" to "lib", "version" to "1.0"))
+    implementation(mapOf("version" to "stable", "group" to "com.example", "name" to "lib"))
+    implementation(mapOf("group" to "com.example", "name" to "lib", "version" to toolVersion))
+    implementation(mapOf("group" to "com.example", "name" to "lib", "version" to libs.versions.lib.get()))
+    implementation(mapOf("group" to "com.example", "name" to "lib"))
+}
+configurations.all {
+    resolutionStrategy.eachDependency {
+        useTarget(mapOf("group" to requested.group, "name" to "lib", "version" to "1.0"))
+        useTarget(mapOf("group" to requested.group, "name" to "lib", "version" to toolVersion))
+        useTarget(mapOf("group" to requested.group, "name" to "lib", "version" to requested.version))
+    }
+}
+val tool = mapOf("group" to "com.example", "name" to "tool", "version" to "1.0")
+tasks.processResources { expand("group" to group, "name" to name, "version" to version) }
+tasks.processResources { expand("group" to "com.example", "name" to "app", "version" to "1.0") }
+tasks.processResources { expand(mapOf("group" to "com.example", "name" to "app", "version" to "1.0")) }
+---
+implementation(mapOf("group" to "com.example", "name" to "lib", "version" to "1.0"))
+implementation(mapOf("version" to "stable", "group" to "com.example", "name" to "lib"))
+implementation(mapOf("group" to "com.example", "name" to "lib", "version" to toolVersion))
+useTarget(mapOf("group" to requested.group, "name" to "lib", "version" to "1.0"))
+useTarget(mapOf("group" to requested.group, "name" to "lib", "version" to toolVersion))
+val tool = mapOf("group" to "com.example", "name" to "tool", "version" to "1.0")
+=== groovy quoted map keys
+dependencies {
+    implementation(['group': 'com.example', 'name': 'lib', 'version': '1.0'])
+    implementation(["group": "com.example", "name": "lib", "version": libs.versions.lib.get()])
+}
+configurations.all { resolutionStrategy.eachDependency { it.useTarget([group: 'com.example', name: 'lib', version: toolVersion]) } }
+processResources { expand('group': 'com.example', 'name': 'app', 'version': '1.0') }
+---
+implementation(['group': 'com.example', 'name': 'lib', 'version': '1.0'])
+it.useTarget([group: 'com.example', name: 'lib', version: toolVersion])
+=== kotlin variables changed by a compound assignment
+var suffixed = libs.versions.lib.get()
+suffixed += "-jre"
+var joined = libs.versions.lib.get()
+joined += libs.versions.other.get()
+val typed: String? = libs.versions.lib.orNull
+val differs = typed != suffixed
+val same = typed == suffixed
+dependencies {
+    implementation("com.example:lib:$suffixed")
+    implementation("com.example:lib:$joined")
+    implementation("com.example:lib:$typed")
+}
+---
+"com.example:lib:$suffixed"
+"com.example:lib:$joined"
+=== groovy variables changed by a compound assignment
+def suffixed = libs.versions.lib.get()
+suffixed += '-jre'
+def trimmed = libs.versions.lib.get()
+trimmed -= '-jre'
+def fallback = libs.versions.lib.orNull
+fallback ?= '1.0'
+def plain = libs.versions.lib.get()
+dependencies {
+    implementation "com.example:lib:$suffixed"
+    implementation "com.example:lib:$trimmed"
+    implementation "com.example:lib:$fallback"
+    implementation "com.example:lib:$plain"
+}
+---
+"com.example:lib:$suffixed"
+"com.example:lib:$trimmed"
+"com.example:lib:$fallback"
