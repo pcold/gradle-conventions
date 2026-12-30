@@ -29,7 +29,12 @@ class KotlinLintEntry : MatrixEntry {
             """.trimIndent(),
             """
             plugins { alias(conventions.plugins.kotlin.jvm) }
-            dependencies { implementation(conventions.jooq.kotlin.coroutines) }
+            dependencies {
+                implementation(conventions.jooq)
+                implementation(conventions.jooq.kotlin.coroutines)
+                implementation(conventions.kotest.assertions.core)
+                implementation(conventions.kotlinx.coroutines.core)
+            }
             """.trimIndent(),
         ),
     )
