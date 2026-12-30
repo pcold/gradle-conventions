@@ -47,9 +47,12 @@ class UnsafeMessageInterpolationTest {
     }
 
     @Test
-    fun reportsMessagesBuiltOutsideTheCall() {
-        listOf("error(name)", "error(\"a \" + name)", "error(build())", "log.info(::build)", "log.atInfo { message = name }").forEach {
-            val expected = "this message is built outside the call, so its content is unchecked; pass a string literal"
+    fun reportsMessagesThatAreNotOneLiteral() {
+        listOf(
+            "error(name)", "error(\"a \" + name)", "error(build())", "log.info(::build)", "log.atInfo { message = name }",
+            "log.info { \"a \$count \" + \"b\" }", "log.info { if (flag) \"a\" else \"b\" }",
+        ).forEach {
+            val expected = "this message is neither a constant nor a single string literal, so its content is unchecked"
             assertEquals(listOf(expected), messages(it), it)
         }
     }
@@ -59,7 +62,8 @@ class UnsafeMessageInterpolationTest {
         listOf(
             "REASON", "Reasons.CLOSED", "3", "3L", "1.5", "flag", "UUID.randomUUID()", "Instant.now()", "LocalDate.now()", "Duration.ZERO",
             "Id(UUID.randomUUID())", "Key(\"k\")", "optionalId", "Reason.COST", "Row::class", "row::class.simpleName", "listOf(1, 2)",
-            "setOf(Key(\"k\"))", "mapOf(Key(\"k\") to Reason.COST)", "bounded",
+            "setOf(Key(\"k\"))", "mapOf(Key(\"k\") to Reason.COST)", "bounded", "counts",
+            "mutableListOf(1)", "mutableSetOf(1)", "mutableMapOf(1 to 2)",
         ).forEach { assertEquals(emptyList<String>(), messages("error(\"a \${$it}\")"), it) }
     }
 
@@ -80,6 +84,7 @@ class UnsafeMessageInterpolationTest {
             "listOf(\"a\")" to "of type List",
             "setOf(row)" to "of type Set",
             "stars" to "of type List",
+            "rows" to "of type MutableIterable",
             "Fields(listOf(\"a\"))" to "of type Fields",
             "Wrapped(row)" to "of type Wrapped",
             "value" to "of the type parameter T",
@@ -149,7 +154,7 @@ class UnsafeMessageInterpolationTest {
 
         const val PROBE =
             "fun <T, B : Reason> probe(\n    log: KLogger, auditLog: AuditLog, row: Row, name: String, failure: IllegalStateException,\n" +
-                "    flag: Boolean, payload: Any, shape: Shape, stars: List<*>, optionalId: Id?, value: T, bounded: B,\n) {"
+                "    flag: Boolean, payload: Any, shape: Shape, stars: List<*>, optionalId: Id?, value: T, bounded: B,\n    counts: MutableIterable<Int>, rows: MutableIterable<Row>, count: Int,\n) {"
 
         val FIXTURE =
             """

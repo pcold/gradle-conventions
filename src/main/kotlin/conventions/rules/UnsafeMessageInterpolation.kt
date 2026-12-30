@@ -69,7 +69,7 @@ class UnsafeMessageInterpolation(config: Config) :
     private fun KaSession.inspect(message: KtExpression) {
         if (message !is KtStringTemplateExpression) {
             if (with(values) { isConstant(message) }) return
-            report(Finding(Entity.from(message), "this message is built outside the call, so its content is unchecked; pass a string literal"))
+            report(Finding(Entity.from(message), "this message is neither a constant nor a single string literal, so its content is unchecked"))
             return
         }
         message.entries.filterIsInstance<KtStringTemplateEntryWithExpression>().forEach { entry ->

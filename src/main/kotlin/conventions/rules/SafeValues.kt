@@ -26,7 +26,7 @@ private val scalarTypes =
         ).map { "java.time.$it" } + setOf(CLASS_REFERENCE, "java.util.UUID")
 
 private val containerTypes =
-    listOf("Collection", "Iterable", "List", "Map", "Set", "MutableCollection", "MutableList", "MutableMap", "MutableSet")
+    listOf("Collection", "Iterable", "List", "Map", "Set").flatMap { listOf(it, "Mutable$it") }
         .map { "kotlin.collections.$it" }.toSet() + setOf("kotlin.Array", "kotlin.sequences.Sequence")
 
 internal class SafeValues(additionalTypes: List<String>) {
