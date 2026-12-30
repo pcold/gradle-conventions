@@ -7,6 +7,7 @@ import org.gradle.testkit.runner.TaskOutcome
 import org.gradle.testkit.runner.UnexpectedBuildFailure
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.Base64
 import kotlin.io.path.fileSize
 import kotlin.io.path.getLastModifiedTime
 import kotlin.io.path.invariantSeparatorsPathString
@@ -20,9 +21,10 @@ class ConsumerBuild(
     private val alwaysRuns: Map<String, String> = emptyMap(),
     private val snapshotRoot: Path = projectDir,
     private val daemonArguments: String? = DAEMON_ARGUMENTS,
-    private val testKitDir: Path? = null,
+    private val buildCache: Boolean = false,
     private val toleratedDeprecations: Map<String, String> = emptyMap(),
     private val unsetVariables: Set<String> = emptySet(),
+    private val testKitDir: () -> Path = TestKitHomes::current,
 ) {
     init {
         alwaysRuns.forEach { (task, reason) ->
@@ -33,9 +35,17 @@ class ConsumerBuild(
         }
     }
 
-    fun succeeds(vararg arguments: String): BuildResult {
-        requireNoChangesDuringConfiguration(arguments)
-        val (first, second) = buildTwice(arguments)
+    fun succeeds(vararg arguments: String): BuildResult = configureThenRun(arguments).second
+
+    fun succeedsOnce(vararg arguments: String): BuildResult = build(arguments)
+
+    fun reusesCache(vararg arguments: String): BuildResult = build(arguments).also(::requireReused)
+
+    fun configurationOutput(vararg arguments: String): String = configureThenRun(arguments).first.output
+
+    private fun configureThenRun(arguments: Array<out String>): Pair<BuildResult, BuildResult> {
+        val configured = requireNoChangesDuringConfiguration(arguments)
+        val (first, second) = buildTwice(arguments, reportedByTolerant(configured))
         val (upToDate, rerun) = second.tasks.partition { it.outcome in settled }
         val unexplained = rerun.filterNot { taskName(it) in alwaysRuns + gradleAlwaysRuns }
         verify(unexplained.isEmpty(), second) { "Tasks were not up to date on the second run: $unexplained" }
@@ -43,7 +53,7 @@ class ConsumerBuild(
         verify(skipped.isEmpty(), second) { "Tasks declared as always running did not run again: $skipped" }
         val missing = alwaysRuns.keys - second.tasks.map(::taskName).toSet()
         verify(missing.isEmpty(), second) { "Tasks declared as always running were not in the build: $missing" }
-        return first
+        return configured to first
     }
 
     fun succeedsFromClean(vararg arguments: String): BuildResult =
@@ -56,6 +66,9 @@ class ConsumerBuild(
         if (first.tasks.any { it.outcome == TaskOutcome.FAILED }) requireReused(second)
         return first
     }
+
+    fun failsOnce(message: String, vararg arguments: String): BuildResult =
+        runner(arguments).buildAndFail().also { requireOnlyExpectedFailure(it, message) }
 
     fun failsWithAndWithoutCache(message: String, vararg arguments: String) {
         fails(message, *arguments)
@@ -81,25 +94,27 @@ class ConsumerBuild(
 
     private fun taskName(task: BuildTask): String = task.path.substringAfterLast(':')
 
-    private fun buildTwice(arguments: Array<out String>): Pair<BuildResult, BuildResult> {
+    private fun buildTwice(arguments: Array<out String>, reported: Set<String> = emptySet()): Pair<BuildResult, BuildResult> {
         val first = build(arguments)
-        if (toleratedDeprecations.isNotEmpty()) {
-            val stale = toleratedDeprecations.keys - reportedProblems(first.output)
-            verify(stale.isEmpty(), first) { "Tolerated deprecations no longer occur: $stale" }
-        }
+        val stale = toleratedDeprecations.keys - reported - reportedByTolerant(first)
+        verify(stale.isEmpty(), first) { "Tolerated deprecations no longer occur: $stale" }
         val second = build(arguments)
         requireReused(second)
         return first to second
     }
 
-    private fun requireReused(result: BuildResult) =
-        verify(CACHE_REUSED in result.output, result) { "The second run did not reuse the configuration cache." }
+    private fun reportedByTolerant(result: BuildResult): Set<String> =
+        if (toleratedDeprecations.isEmpty()) emptySet() else reportedProblems(result.output)
 
-    private fun requireNoChangesDuringConfiguration(arguments: Array<out String>) {
+    private fun requireReused(result: BuildResult) =
+        verify(CACHE_REUSED in result.output, result) { "The run did not reuse the configuration cache." }
+
+    private fun requireNoChangesDuringConfiguration(arguments: Array<out String>): BuildResult {
         val before = fileStates(snapshotRoot, gradleOwned)
-        val result = build(arrayOf(*arguments, *separateCacheEntry, "--dry-run"))
+        val result = build(arrayOf(*arguments, "--dry-run"))
         val changed = changedFiles(before, fileStates(snapshotRoot, gradleOwned))
         verify(changed.isEmpty(), result) { "Configuration changed files: $changed" }
+        return result
     }
 
     private fun build(arguments: Array<out String>): BuildResult = try {
@@ -121,12 +136,13 @@ class ConsumerBuild(
     }
 
     private fun runner(arguments: Array<out String>, strict: List<String> = strictArguments): GradleRunner {
+        val cache = if (buildCache) "--build-cache" else "--no-build-cache"
         val memory = listOfNotNull(daemonArguments?.let { "-Dorg.gradle.jvmargs=$it" })
         val runner = GradleRunner.create()
             .withProjectDir(projectDir.toFile())
-            .withEnvironment(System.getenv() - unsetVariables + isolatedGit + environment)
-            .withArguments(arguments.toList() + strict + memory)
-        testKitDir?.let { runner.withTestKitDir(it.toFile()) }
+            .withEnvironment(System.getenv() - unsetVariables + isolatedGit + encryptionKey + environment)
+            .withArguments(arguments.toList() + strict + settings + cache + memory)
+            .withTestKitDir(testKitDir().toFile())
         return if (injectPlugins) runner.withPluginClasspath() else runner
     }
 
@@ -135,18 +151,20 @@ class ConsumerBuild(
     }
 
     companion object {
-        const val DAEMON_ARGUMENTS = "-Xmx1g -XX:MaxMetaspaceSize=1g"
+        const val DAEMON_ARGUMENTS =
+            "-Xmx640m -XX:MaxMetaspaceSize=1g -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=240m -XX:+UseSerialGC"
         private const val CACHE_REUSED = "Configuration cache entry reused."
         private const val DEPRECATIONS_USED = "Deprecated Gradle features were used"
         private const val STORING_PROBLEM = "found storing the configuration cache"
         private const val SINGLE_STORING_PROBLEM = "\n1 problem was $STORING_PROBLEM"
-        private val separateCacheEntry = arrayOf("help")
         private val strictArguments = listOf(
             "--configuration-cache",
             "--configuration-cache-problems=fail",
             "--stacktrace",
             "--warning-mode=fail",
         )
+        private val settings = listOf("--no-watch-fs", "-Pkotlin.compiler.execution.strategy=in-process", "-Pkotlin.incremental=false")
+        private val encryptionKey = mapOf("GRADLE_ENCRYPTION_KEY" to Base64.getEncoder().encodeToString(ByteArray(16)))
         private val strictFailures = listOf(
             STORING_PROBLEM,
             "found reusing the configuration cache",
