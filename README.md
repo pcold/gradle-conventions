@@ -82,6 +82,7 @@ testConventions {
 <!-- conventions:t -->
 - [`conventions.testing`](docs/conventions/conventions.testing.md)
 <!-- conventions:u -->
+- [`conventions.ui-no-comments`](docs/conventions/conventions.ui-no-comments.md)
 <!-- conventions:v -->
 <!-- conventions:w -->
 <!-- conventions:x -->
