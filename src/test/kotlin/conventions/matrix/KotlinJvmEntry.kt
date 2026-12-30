@@ -13,5 +13,14 @@ class KotlinJvmEntry : MatrixEntry {
             "The feature \"context parameters\"",
         ),
         alwaysRuns = KotlinJvmPluginTest.ALWAYS_RUNS,
+        dependencyScripts = listOf(
+            """
+            plugins {
+                alias(conventions.plugins.kotlin.jvm)
+                alias(conventions.plugins.kotlin.serialization)
+            }
+            dependencies { implementation(conventions.kotlinx.serialization.json) }
+            """.trimIndent(),
+        ),
     )
 }
