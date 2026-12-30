@@ -15,6 +15,7 @@ import org.jetbrains.kotlin.psi.KtIfExpression
 import org.jetbrains.kotlin.psi.KtLambdaExpression
 import org.jetbrains.kotlin.psi.KtNamedFunction
 import org.jetbrains.kotlin.psi.KtObjectDeclaration
+import org.jetbrains.kotlin.psi.KtPsiUtil
 import org.jetbrains.kotlin.psi.KtQualifiedExpression
 import org.jetbrains.kotlin.psi.KtThisExpression
 import org.jetbrains.kotlin.psi.psiUtil.collectDescendantsOfType
@@ -82,7 +83,7 @@ private fun KtCallExpression.isOnThis(): Boolean {
 }
 
 private fun KtCallExpression.lambda(): KtLambdaExpression? =
-    valueArguments.map { it.getArgumentExpression() }.filterIsInstance<KtLambdaExpression>().lastOrNull()
+    valueArguments.map { KtPsiUtil.deparenthesize(it.getArgumentExpression()) }.filterIsInstance<KtLambdaExpression>().lastOrNull()
 
 private fun KtCallExpression.lambdaStatements(): List<KtExpression> = lambda()?.bodyExpression?.statements.orEmpty()
 

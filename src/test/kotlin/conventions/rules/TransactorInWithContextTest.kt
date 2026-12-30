@@ -60,6 +60,13 @@ class TransactorInWithContextTest {
     }
 
     @Test
+    fun readsTheContextNextToALabeledLambda() {
+        val call = "withContext(block = work@{ db.inTransaction { 1 } }, context ="
+        assertEquals(emptyList<String>(), messages("$call NonCancellable)"))
+        assertEquals(listOf(message("fixture.Transactor")), messages("$call Dispatchers.IO)"))
+    }
+
+    @Test
     fun acceptsTheDispatcherSwitchOfATransactionType() {
         val switch = "suspend fun <T> run(block: suspend () -> T): T = withContext(Dispatchers.IO) { inTransaction(block) }"
         listOf(

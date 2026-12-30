@@ -116,6 +116,18 @@ class RouteDispatcherShapeTest {
     }
 
     @Test
+    fun checksLambdasWithALabelOrAnAnnotation() {
+        val route = "fun Route.itemRoutes(service: Service) {"
+        listOf("handler@{ call.respond(1) }", "@Suppress(\"x\") { call.respond(1) }")
+            .forEach { assertEquals(1, messages("$route\n    get(\"/x\") $it\n}\n$HANDLERS").size, it) }
+        assertEquals(1, messages("$route\n    get(\"/x\", (handler@{ call.respond(1) }))\n}\n$HANDLERS").size)
+        assertEquals(emptyList<String>(), messages("$route\n    get(\"/x\") handler@{ list(service) }\n}\n$HANDLERS"))
+        assertEquals(1, messages("fun Application.module() {\n    routing setup@{ get(\"/x\") { list() } }\n}").size)
+        assertEquals(1, routing("route(\"/api\") nested@{ get(\"/x\") { list() } }").size)
+        assertEquals(emptyList<String>(), routing("route(\"/api\") nested@{ itemRoutes() }"))
+    }
+
+    @Test
     fun reportsAVerbInANestedRouteFunctionOnce() {
         val nested = "fun Route.innerRoutes() {\n    get(\"/x\") { call.respond(1) }\n}"
         assertEquals(1, messages("fun Route.itemRoutes() {\n$nested\n}").size)

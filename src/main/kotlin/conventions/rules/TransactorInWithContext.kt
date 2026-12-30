@@ -16,6 +16,7 @@ import org.jetbrains.kotlin.psi.KtCallExpression
 import org.jetbrains.kotlin.psi.KtClassOrObject
 import org.jetbrains.kotlin.psi.KtFile
 import org.jetbrains.kotlin.psi.KtLambdaExpression
+import org.jetbrains.kotlin.psi.KtPsiUtil
 import org.jetbrains.kotlin.psi.psiUtil.getStrictParentOfType
 import org.jetbrains.kotlin.psi.psiUtil.parents
 
@@ -43,7 +44,8 @@ class TransactorInWithContext(config: Config) :
 
     private fun KaSession.mayChangeDispatcher(call: KtCallExpression): Boolean {
         if (resolvedCallableName(call) != "kotlinx.coroutines.withContext") return false
-        val context = call.valueArguments.map { it.getArgumentExpression() }.firstOrNull { it !is KtLambdaExpression }
+        val context = call.valueArguments.map { KtPsiUtil.deparenthesize(it.getArgumentExpression()) }
+            .firstOrNull { it !is KtLambdaExpression }
         val type = context?.expressionType?.let { normalized(it) } ?: return true
         val supertypes = type.allSupertypes.mapNotNull { className(it) }.toSet()
         return CONTEXT_ELEMENT !in supertypes || DISPATCHER_ELEMENT in supertypes + className(type)
