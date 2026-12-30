@@ -13,6 +13,7 @@ import org.gradle.api.provider.MapProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.provider.Provider
 import org.gradle.api.provider.SetProperty
+import org.gradle.api.publish.maven.tasks.GenerateMavenPom
 import org.gradle.api.tasks.JavaExec
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.SourceSetContainer
@@ -97,6 +98,7 @@ class JooqPlugin : ConventionPlugin() {
             configureGenerator(this, settings, containers)
         }
         project.dependencies.add("api", "dev.pmcb:jooq-transactor:${SharedCatalog.pluginVersion}")
+        project.tasks.withType(GenerateMavenPom::class.java).configureEach { doLast { rejectLibrary(this as GenerateMavenPom) } }
         project.afterEvaluate {
             val dump = if (settings.schemaDumpEnabled.get()) mapOf("schemaDumpFile" to settings.schemaDumpFile) else emptyMap()
             val missing = (required + dump).filterValues { !it.isPresent }.keys
@@ -213,4 +215,12 @@ class JooqPlugin : ConventionPlugin() {
         const val DOCKER_API_PROPERTY = "api.version"
         const val PORT_RANGE_VARIABLE = "CONVENTIONS_POSTGRES_PORT_RANGE"
     }
+}
+
+private fun rejectLibrary(task: GenerateMavenPom) {
+    if ("<artifactId>jooq-transactor</artifactId>" !in task.destination.readText()) return
+    throw GradleException(
+        "The POM of ${task.path} names dev.pmcb:jooq-transactor, which no public repository has. " +
+            "Do not publish a module that applies conventions.jooq.",
+    )
 }

@@ -53,6 +53,23 @@ class JooqTransactorTest {
     }
 
     @Test
+    fun rejectsAPomThatNamesTheLibrary() {
+        writeSettings()
+        val publication = """
+            publishing.publications {
+                create<MavenPublication>("module") { from(components["java"]) }
+                create<MavenPublication>("migrations") { artifact(file("db/migration/V1__widget.sql")) }
+            }
+        """.trimIndent()
+        writeModule(listOf("`maven-publish`"), publication)
+        val build = ConsumerBuild(projectDir, injectPlugins = true)
+        build.succeedsOnce("generatePomFileForMigrationsPublication")
+        val message = "The POM of :generatePomFileForModulePublication names dev.pmcb:jooq-transactor, which no public repository has. " +
+            "Do not publish a module that applies conventions.jooq."
+        build.failsOnce(message, "generatePomFileForModulePublication")
+    }
+
+    @Test
     fun findsTheLibraryWhereverTheBuildDeclaresRepositories() {
         val central = "repositories { mavenCentral() }"
         listOf(

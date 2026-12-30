@@ -84,7 +84,7 @@ fun widgets(dataSource: DataSource, maxPoolSize: Int): Widgets =
 
 Set `maxPoolSize` to the size of the connection pool. At most that many transactions run at once, and the others wait without blocking a thread. `readTimeout`, 10 seconds by default, limits each statement in `get` and `read`. `lockTimeout`, 5 seconds by default, limits each wait for a lock in `update`. The block gets the `DSLContext` of the transaction and is not a `suspend` function, because it holds a connection. An exception from the block rolls the transaction back.
 
-[`conventions.kotlin-lint`](conventions.kotlin-lint.md) reports a call to the transactor inside `withContext`. The library is in the plugin checkout, and `conventions.settings` declares a repository for it wherever your build declares repositories. No public repository has it, so a POM or a Gradle module that you publish names a dependency that others cannot download.
+[`conventions.kotlin-lint`](conventions.kotlin-lint.md) reports a call to the transactor inside `withContext`. The library is in the plugin checkout, and `conventions.settings` declares a repository for it wherever your build declares repositories. No public repository has it, so others could not download it as a dependency of a module that you publish. The build therefore fails when it writes a POM that names the library.
 
 ## Failures and containers
 
