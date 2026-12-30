@@ -104,7 +104,7 @@ class JooqPluginTest {
         writeModule(checkout, required, testing.trimIndent())
         assertDescribes(checkout, "settings registry.example/ 1.44 properties []", actions = true)
         val prefix = "testcontainersImagePrefix = \"registry.example/\""
-        val never = "testcontainersMirrorMode = conventions.TestcontainersMirrorMode.NEVER"
+        val never = "testcontainersMirrorMode = TestcontainersMirrorMode.NEVER"
         writeModule(checkout, required, testing.trimIndent().replace(prefix, never))
         assertDescribes(checkout, "settings null 1.44 properties []", actions = true)
     }
@@ -149,6 +149,7 @@ class JooqPluginTest {
         checkout,
         "database/build.gradle.kts",
         """
+        import conventions.TestcontainersMirrorMode
         plugins {
             alias(conventions.plugins.kotlin.jvm)
             id("conventions.kotlin-jvm")
