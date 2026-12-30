@@ -1,0 +1,55 @@
+package conventions.harness
+
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.io.path.createDirectories
+import kotlin.io.path.moveTo
+import kotlin.io.path.name
+import kotlin.io.path.notExists
+
+object TestKitHomes {
+    private const val PARALLELISM = "junit.jupiter.execution.parallel.config.fixed.parallelism"
+    private val root = Path.of("build/testkit").toAbsolutePath()
+    private val next = AtomicInteger()
+    private val warmed by lazy { runCatching(::warmFirstAndCopy) }
+    private val current = ThreadLocal.withInitial { warmed.getOrThrow().resolve("${next.getAndIncrement()}").createDirectories() }
+
+    fun current(): Path = current.get()
+
+    private fun warmFirstAndCopy(): Path {
+        val first = root.resolve("0").createDirectories()
+        val project = Files.createTempDirectory("warm")
+        try {
+            Consumer(project.resolve("consumer"), commonTools(), testKitDir = { first }).build.succeeds("check")
+        } finally {
+            project.toFile().deleteRecursively()
+        }
+        (1 until Integer.getInteger(PARALLELISM)).map { root.resolve("$it") }.filter { it.notExists() }.forEach { copy(first, it) }
+        return root
+    }
+
+    private fun commonTools(): PluginUnderTest {
+        val plugins = MatrixEntry.all().associateBy { it.id }
+        val lint = plugins.getValue("conventions.kotlin-lint")
+        val applied = listOf("conventions.coverage", "conventions.no-comments", "conventions.build-id").map(plugins::getValue)
+        return lint.copy(
+            alwaysRuns = applied.fold(lint.alwaysRuns) { all, plugin -> all + plugin.alwaysRuns },
+            configuration = applied.fold(listOf(lint.configuration)) { all, plugin -> all + "apply(plugin = \"${plugin.id}\")" + plugin.configuration }
+                .filter { it.isNotEmpty() }
+                .joinToString("\n"),
+            moduleFiles = applied.fold(lint.moduleFiles) { all, plugin -> all + plugin.moduleFiles },
+            requiredPlugins = plugins.values.fold(emptyMap()) { all, plugin -> all + plugin.requiredPlugins },
+            toleratedDeprecations = applied.fold(lint.toleratedDeprecations) { all, plugin -> all + plugin.toleratedDeprecations },
+        )
+    }
+
+    private fun copy(from: Path, to: Path) {
+        val partial = to.resolveSibling("${to.name}.partial").toFile()
+        partial.deleteRecursively()
+        from.toFile().walk().onEnter { it.name != "daemon" && it.name != ".tmp" }
+            .filter { it.isFile && it.extension != "lock" }
+            .forEach { it.copyTo(partial.resolve(it.relativeTo(from.toFile()))) }
+        partial.toPath().moveTo(to)
+    }
+}

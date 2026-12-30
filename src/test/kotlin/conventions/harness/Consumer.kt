@@ -10,13 +10,21 @@ class Consumer(
     private val repository: Path,
     plugin: PluginUnderTest,
     private val scenario: Scenario = Scenario.SINGLE_PROJECT,
+    testKitDir: () -> Path = TestKitHomes::current,
 ) {
     private val gradleRoot = repository.resolve(scenario.gradleRoot)
     private val sources: Path
     private val git = ProducerCheckout(repository.parent)
 
     val projectDir: Path = gradleRoot.resolve(scenario.module)
-    val build = ConsumerBuild(gradleRoot, alwaysRuns = plugin.alwaysRuns, snapshotRoot = repository, buildCache = true)
+    val build = ConsumerBuild(
+        gradleRoot,
+        alwaysRuns = plugin.alwaysRuns,
+        snapshotRoot = repository,
+        buildCache = true,
+        toleratedDeprecations = plugin.toleratedDeprecations,
+        testKitDir = testKitDir,
+    )
 
     init {
         sources = projectDir.resolve("src/main/kotlin").createDirectories()
@@ -59,7 +67,7 @@ class Consumer(
                 "dependencyResolutionManagement { repositories { mavenCentral() } }\n",
         )
         gradleRoot.resolve("gradle.properties").writeText(
-            "conventions.version=${PinnedCheckout.VERSION}\ndaemonHeapFloor=1g\norg.gradle.jvmargs=-Xmx1g\n",
+            "conventions.version=${PinnedCheckout.VERSION}\ndaemonHeapFloor=640m\norg.gradle.jvmargs=-Xmx640m\n",
         )
         val tools = mapOf("org.jetbrains.kotlin.jvm" to "kotlin.jvm") + plugin.requiredPlugins +
             if (scenario.ownDetekt) mapOf("dev.detekt" to "detekt") else emptyMap()

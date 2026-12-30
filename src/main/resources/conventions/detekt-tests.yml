@@ -1,0 +1,7 @@
+conventions:
+  CaughtExceptionLogging:
+    excludes: ['**']
+  ListIndexing:
+    excludes: ['**']
+  VarInProduction:
+    excludes: ['**']

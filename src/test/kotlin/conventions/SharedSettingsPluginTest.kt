@@ -43,7 +43,10 @@ class SharedSettingsPluginTest {
                 implementation(conventions.kotlinx.coroutines.debug)
                 implementation(libs.local)
             }
-            println("ktlint " + ktlint.version.get())
+            tasks.dependencies {
+                val version = "ktlint " + ktlint.version.get()
+                doLast { println(version) }
+            }
         """.trimIndent()
         write("app/build.gradle.kts", module)
         write("nested/library/build.gradle.kts", module)
@@ -170,7 +173,7 @@ class SharedSettingsPluginTest {
         writeSettings()
         write("gradle.properties", "conventions.catalog=shared\n")
         write("build.gradle.kts", "println(\"module \" + shared.jooq.kotlin.coroutines.get())\n")
-        val output = build("help").output
+        val output = consumer().configurationOutput("help")
         assertTrue(output.contains("module org.jooq:jooq-kotlin-coroutines:"), output)
     }
 
@@ -193,7 +196,7 @@ class SharedSettingsPluginTest {
     fun appliesNodeVersionFromCatalog() {
         writeSettings()
         write("build.gradle.kts", frontend(""))
-        val output = build("help").output
+        val output = consumer().configurationOutput("help")
         assertTrue(output.contains("node ${catalogVersion("node-runtime")} download true"), output)
     }
 
@@ -202,7 +205,7 @@ class SharedSettingsPluginTest {
         writeSettings()
         val floor = catalogVersion("node-v22-floor")
         write("build.gradle.kts", frontend("frontend { nodeVersion = \"$floor\" }"))
-        val output = build("help").output
+        val output = consumer().configurationOutput("help")
         assertTrue(output.contains("node $floor"), output)
     }
 

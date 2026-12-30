@@ -242,7 +242,7 @@ tasks.test {
     }.map { it.metadata.installationPath.asFile.absolutePath }
     systemProperty("jdk17.home", jdk17Home.get())
     systemProperty("junit.jupiter.execution.parallel.enabled", true)
-    systemProperty("junit.jupiter.execution.parallel.mode.classes.default", "concurrent")
+    systemProperty("junit.jupiter.execution.parallel.mode.default", "concurrent")
     systemProperty("junit.jupiter.execution.parallel.config.strategy", "fixed")
     systemProperty("junit.jupiter.execution.parallel.config.fixed.parallelism", 4)
     systemProperty("junit.jupiter.execution.parallel.config.fixed.max-pool-size", 4)

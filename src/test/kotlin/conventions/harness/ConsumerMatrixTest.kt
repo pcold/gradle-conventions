@@ -41,7 +41,7 @@ class ConsumerMatrixTest {
     @Test
     fun configurationWritesAboveTheGradleRootAreRejected() {
         val placeholder = PluginUnderTest("conventions.placeholder")
-        val scenario = Scenario.GRADLE_ROOT_BELOW_GIT_ROOT
+        val scenario = Scenario.SUBPROJECT_BELOW_GIT_ROOT
         val consumer = Consumer(tempDir.resolve("writes-above-root"), placeholder, scenario)
         consumer.appendToBuildScript("rootDir.resolve(\"../../.git/config\").appendText(\"\\n\")")
         val error = assertThrows(AssertionError::class.java) { consumer.build.succeeds("check") }

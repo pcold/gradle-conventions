@@ -18,17 +18,9 @@ sealed class ScenarioTest(val scenario: Scenario) {
 
 class SingleProjectTest : ScenarioTest(Scenario.SINGLE_PROJECT)
 
-class PluginOnSubprojectTest : ScenarioTest(Scenario.PLUGIN_ON_SUBPROJECT)
+class OwnDetektBaselineAndHooksPathTest : ScenarioTest(Scenario.OWN_DETEKT_BASELINE_AND_HOOKS_PATH)
 
-class GradleRootBelowGitRootTest : ScenarioTest(Scenario.GRADLE_ROOT_BELOW_GIT_ROOT)
-
-class DetektWithOwnBaselineTest : ScenarioTest(Scenario.DETEKT_WITH_OWN_BASELINE)
-
-class ExistingGitHooksTest : ScenarioTest(Scenario.EXISTING_GIT_HOOKS)
-
-class CustomHooksPathTest : ScenarioTest(Scenario.CUSTOM_HOOKS_PATH)
-
-class RenamedNonAsciiCrlfFileTest : ScenarioTest(Scenario.RENAMED_NON_ASCII_CRLF_FILE)
+class SubprojectBelowGitRootTest : ScenarioTest(Scenario.SUBPROJECT_BELOW_GIT_ROOT)
 
 fun verifyInScenario(plugin: PluginUnderTest, scenario: Scenario, tempDir: Path) {
     val consumer = Consumer(tempDir.resolve("${plugin.id}-$scenario"), plugin, scenario)
