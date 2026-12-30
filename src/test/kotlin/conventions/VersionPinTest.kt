@@ -1,15 +1,18 @@
 package conventions
 
 import conventions.harness.ConsumerBuild
+import conventions.harness.WarmTestKit
 import org.gradle.testkit.runner.TaskOutcome
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
+@ExtendWith(WarmTestKit::class)
 class VersionPinTest {
     @TempDir
     lateinit var tempDir: Path

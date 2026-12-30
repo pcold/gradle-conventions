@@ -3,9 +3,11 @@ package conventions.harness
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.TestFactory
+import org.junit.jupiter.api.extension.ExtendWith
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 
+@ExtendWith(WarmTestKit::class)
 sealed class ScenarioTest(val scenario: Scenario) {
     @TempDir
     lateinit var tempDir: Path

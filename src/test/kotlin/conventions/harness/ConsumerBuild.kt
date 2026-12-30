@@ -37,6 +37,8 @@ class ConsumerBuild(
 
     fun succeeds(vararg arguments: String): BuildResult = configureThenRun(arguments).second
 
+    fun succeedsOnce(vararg arguments: String): BuildResult = build(arguments)
+
     fun configurationOutput(vararg arguments: String): String = configureThenRun(arguments).first.output
 
     private fun configureThenRun(arguments: Array<out String>): Pair<BuildResult, BuildResult> {
@@ -134,7 +136,7 @@ class ConsumerBuild(
         val runner = GradleRunner.create()
             .withProjectDir(projectDir.toFile())
             .withEnvironment(System.getenv() - unsetVariables + isolatedGit + encryptionKey + environment)
-            .withArguments(arguments.toList() + strict + cheapKotlin + cache + memory)
+            .withArguments(arguments.toList() + strict + settings + cache + memory)
             .withTestKitDir(testKitDir().toFile())
         return if (injectPlugins) runner.withPluginClasspath() else runner
     }
@@ -156,7 +158,7 @@ class ConsumerBuild(
             "--stacktrace",
             "--warning-mode=fail",
         )
-        private val cheapKotlin = listOf("-Pkotlin.compiler.execution.strategy=in-process", "-Pkotlin.incremental=false")
+        private val settings = listOf("--no-watch-fs", "-Pkotlin.compiler.execution.strategy=in-process", "-Pkotlin.incremental=false")
         private val encryptionKey = mapOf("GRADLE_ENCRYPTION_KEY" to Base64.getEncoder().encodeToString(ByteArray(16)))
         private val strictFailures = listOf(
             STORING_PROBLEM,

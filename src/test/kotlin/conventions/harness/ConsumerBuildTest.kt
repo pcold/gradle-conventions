@@ -3,10 +3,12 @@ package conventions.harness
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 import kotlin.io.path.writeText
 
+@ExtendWith(WarmTestKit::class)
 class ConsumerBuildTest {
     @TempDir
     lateinit var projectDir: Path
