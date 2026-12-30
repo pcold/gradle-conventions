@@ -85,7 +85,7 @@ class KotlinLintFrameworkRulesTest : KotlinLintFixture() {
         )
     }
 
-    private fun api(mount: String, handler: String, error: String, attempt: String = ": Result<Int> = runCatching { 1 }"): String =
+    private fun api(mount: String, handler: String, error: String, attempt: String = ": Result<Int> = Result.success(1)"): String =
         """
         package sample
 
