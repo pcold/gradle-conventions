@@ -93,12 +93,12 @@ abstract class DiffCoverageTask : DefaultTask() {
             ?: throw GradleException("diff-coverage cannot measure $file, because no module of this build contains it.")
 
     private fun frontendCoverage(root: Path, directory: String, report: File): LineCoverage {
-        val bases = listOf(projectDirectory.get().dir(directory).asFile.toPath(), root)
+        val home = projectDirectory.get().dir(directory).asFile.canonicalFile.toPath()
         val coverage = CoverageReports.lcov(report) { source ->
-            bases.map { it.resolve(source) }.firstOrNull(Files::isRegularFile)
+            listOf(home, root).map { it.resolve(source) }.firstOrNull(Files::isRegularFile)
                 ?.toRealPath()?.takeIf { it.startsWith(root) }?.let { relativePath(root, it) }
         }
-        if (coverage.isEmpty()) {
+        if (coverage.keys.none { root.resolve(it).startsWith(home) }) {
             throw GradleException("diff-coverage report $report measures no file of front-end directory '$directory' in this checkout.")
         }
         return coverage

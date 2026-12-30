@@ -328,6 +328,18 @@ class DiffCoveragePluginTest {
     }
 
     @Test
+    fun lcovReportMustMeasureItsOwnFrontendDirectory() {
+        write(FRONTEND, "line\ntwo\nthree\nfour\n")
+        writeBuild(lcov = "lcovReports.put(\"web\", $LCOV_FILE)")
+        listOf(FRONTEND, projectDir.resolve(FRONTEND).toString()).forEach {
+            lcov(it, 2 to 1, 3 to 1, 4 to 0)
+            assertFails("lcov.info measures no file of front-end directory 'web' in this checkout.")
+        }
+        write("web/src/other.ts", "line\n")
+        assertFails("lcov.info measures no file of front-end directory 'web' in this checkout.")
+    }
+
+    @Test
     fun runsOnlyTheSelectedReportTasks() {
         write("gradle.properties", "conventions.version=0.1.0\ndaemonHeapFloor=640m\norg.gradle.jvmargs=-Xmx640m\n")
         write(
@@ -385,7 +397,9 @@ class DiffCoveragePluginTest {
         )
         val passed = pinnedConsumer(CoverageFixture.KOVER_DEPRECATIONS).succeeds("diffCoverage")
         assertTrue(passed.output.contains("2/2 changed lines covered"), passed.output)
-        listOf(":services:koverXmlReport", ":services:api:koverXmlReport", ":frontendTest").forEach { assertEquals(TaskOutcome.SUCCESS, passed.task(it)!!.outcome) }
+        listOf(":services:koverXmlReport", ":services:api:koverXmlReport", ":frontendTest").forEach {
+            assertEquals(TaskOutcome.SUCCESS, passed.task(it)!!.outcome, it)
+        }
         listOf(":check", ":checkDaemonHeap", ":services:api:koverVerify").forEach { assertEquals(null, passed.task(it), it) }
 
         kover("sample/app/Total.kt" to mapOf(4 to 1))

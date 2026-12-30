@@ -23,5 +23,6 @@ An entry in `kotlinReports` replaces all of its defaults, so then list every mod
 
 - no report is set, or a report is missing, empty or cut short
 - a Kotlin file changed in a module without a report in `kotlinReports`
+- a changed Kotlin file is outside every module of the build
 - `kotlinReports` names a module that is not in the build
-- an LCOV report measures no file in the checkout
+- an LCOV report measures no file of its front-end directory in the checkout
