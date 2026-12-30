@@ -27,9 +27,10 @@ class VersionLiteralsTest {
     fun scansLongStringsAndUnbalancedScripts() {
         val long = "x".repeat(200_000)
         assertEquals(listOf("\"com.example:lib:1.0\""), find("text(\"$long\")\nadd(\"com.example:lib:1.0\")\n"))
-        listOf("\"", "\"\"\"", "/*", "`", "(", "}", "\"\${", "\"\\", "x =", "version = project.", "\"a:b:\" +", "force(\"\${``.group}:\${``.name}:\${``.version}\")").forEach {
-            assertEquals(emptyList<String>(), find(it), it)
-        }
+        val broken = listOf("\"", "\"\"\"", "/*", "`", "(", "}", "\"\${", "\"\\", "x =", "version = project.", "\"a:b:\" +", "+ \"a.b:c\"") +
+            "force(\"\${``.group}:\${``.name}:\${``.version}\")"
+        broken.forEach { assertEquals(emptyList<String>(), find(it), it) }
+        assertEquals(listOf("npm(\"a\", [*])"), find("dependencies { npm(\"a\", [*]) }"))
     }
 
     @Test

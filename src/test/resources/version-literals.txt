@@ -801,3 +801,101 @@ kotlin { sourceSets { jsMain.dependencies {
 ---
 implementation(npm("sample", "1.0"))
 implementation(devNpm("sample", sampleVersion))
+=== kotlin concatenations that start with another value
+dependencies {
+    implementation(libGroup + ":lib:1.0")
+    implementation(libGroup + ":" + libName + ":1.0")
+    implementation(names.group.get() + ":lib:" + libVersion)
+    implementation((libGroup) + ":lib:1.0")
+    implementation(module("com.example:lib") + ":1.0")
+    implementation(libGroup + ":lib:" + libs.versions.lib.get())
+    implementation(libGroup + ":lib")
+    implementation("com.example:" + libName + ":1.0")
+}
+println(libGroup + ":lib:1.0")
+---
+libGroup + ":lib:1.0"
+libGroup + ":" + libName + ":1.0"
+names.group.get() + ":lib:" + libVersion
+(libGroup) + ":lib:1.0"
+module("com.example:lib") + ":1.0"
+"com.example:" + libName + ":1.0"
+=== groovy concatenations that start with another value
+dependencies {
+    implementation libGroup + ':lib:1.0'
+    implementation project.ext.libGroup + ':lib:' + libVersion
+    implementation libGroup + ':lib:' + libs.versions.lib.get()
+}
+---
+libGroup + ':lib:1.0'
+project.ext.libGroup + ':lib:' + libVersion
+=== kotlin dependencies declared inside another call
+val tool = files(configurations.detachedConfiguration(dependencies.create("com.example:tool:1.0")))
+println(dependencies.create("com.example:other:1.0"))
+uri(configurations.detachedConfiguration(dependencies.create(mapOf("group" to "com.example", "name" to "lib", "version" to "1.0"))).singleFile)
+files(provider { dependencies.create("com.example:lazy:1.0") })
+files(listOf("com.example:lib:1.0"))
+println(listOf<String>("com.example:lib:1.0"))
+logger.warn("com.example:lib:1.0")
+---
+"com.example:tool:1.0"
+"com.example:other:1.0"
+uri(configurations.detachedConfiguration(dependencies.create(mapOf("group" to "com.example", "name" to "lib", "version" to "1.0"))).singleFile)
+"com.example:lazy:1.0"
+=== kotlin npm dependencies from a directory
+val vendored = projectDir.resolve("vendor/sample")
+val pinned = file("sample-version.txt").readText()
+kotlin { sourceSets { jsMain.dependencies {
+    implementation(npm("sample", file("vendor/sample")))
+    implementation(npm("sample", File(rootDir, "vendor/sample")))
+    implementation(npm("sample", projectDir.resolve("vendor/sample")))
+    implementation(npm("sample", layout.projectDirectory.dir("vendor/sample").asFile))
+    implementation(npm("sample", vendored))
+    implementation(npm("sample", "file:vendor/sample"))
+    implementation(npm("sample", pinned))
+    implementation(npm("sample", if (local) file("vendor/sample") else "1.0"))
+} } }
+---
+implementation(npm("sample", pinned))
+implementation(npm("sample", if (local) file("vendor/sample") else "1.0"))
+=== kotlin variables assigned after they are used
+var libVersion = libs.versions.lib.get()
+configurations.all { resolutionStrategy.eachDependency { useVersion(libVersion) } }
+libVersion = "1.0"
+var other = libs.versions.lib.get()
+tasks.register("report") { doLast { dependencies.add("api", "com.example:lib:$other") } }
+tasks.configureEach { other += "-jre" }
+val kept = libs.versions.lib.get()
+dependencies { implementation("com.example:lib:$kept") }
+exclude(kept = "1.0")
+---
+useVersion(libVersion)
+"com.example:lib:$other"
+=== groovy variables assigned after they are used
+def libVersion = libs.versions.lib.get()
+configurations.all { resolutionStrategy.eachDependency { it.useVersion libVersion } }
+libVersion = '1.0'
+---
+it.useVersion libVersion
+=== kotlin positional arguments with a variable group
+dependencies {
+    implementation(libGroup, "lib", "1.0")
+    "implementation"(libGroup, libName, libVersion)
+    testImplementation(libs.lib.get().group, "lib", "stable")
+    add("api", dependencies.create(libGroup, "lib", "1.0"))
+    implementation(libGroup, "lib", libs.versions.lib.get())
+    implementation(libGroup, "lib")
+    register(first, second, third)
+}
+---
+implementation(libGroup, "lib", "1.0")
+"implementation"(libGroup, libName, libVersion)
+testImplementation(libs.lib.get().group, "lib", "stable")
+add("api", dependencies.create(libGroup, "lib", "1.0"))
+=== groovy several dependencies in one call
+dependencies {
+    implementation(libs.first, libs.second, project(':third'))
+    api(dependencies.create(libGroup, 'lib', '1.0'))
+}
+---
+api(dependencies.create(libGroup, 'lib', '1.0'))
