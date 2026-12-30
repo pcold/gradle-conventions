@@ -220,13 +220,17 @@ class SharedSettingsPluginTest {
     }
 
     @Test
-    fun enforcesNodeFloorWithoutNodePlugin() {
+    fun requiresNodePluginForFrontend() {
         writeSettings()
-        val plugin = "plugins { id(\"conventions.frontend\") }\n"
-        write("build.gradle.kts", plugin)
-        build("help")
-        write("build.gradle.kts", plugin + "frontend { nodeVersion = \"22.9.0\" }\n")
-        buildAndFail("Node 22.9.0 does not meet a security floor.", "help")
+        write("build.gradle.kts", "plugins { id(\"conventions.frontend\") }\n")
+        buildAndFail("Apply the com.github.node-gradle.node plugin next to conventions.frontend", "help")
+    }
+
+    @Test
+    fun rejectsNodeFromPath() {
+        writeSettings()
+        write("build.gradle.kts", frontend("node { download = false }"))
+        buildAndFail("cannot be changed any further", "help")
     }
 
     @Test
