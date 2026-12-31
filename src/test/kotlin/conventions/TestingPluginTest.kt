@@ -65,7 +65,7 @@ class TestingPluginTest : TestingFixture() {
 
     @Test
     fun shippedLibrariesRunOnOldJvms() {
-        listOf(SharedCatalog.kotestConfig, SharedCatalog.result).forEach { library ->
+        listOf(SharedCatalog.kotestConfig, SharedCatalog.result, SharedCatalog.ktor).forEach { library ->
             JarFile(library).use { jar ->
                 val classes = jar.entries().toList().filter { it.name.endsWith(".class") }
                 assertTrue(classes.isNotEmpty(), library)

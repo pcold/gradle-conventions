@@ -28,11 +28,29 @@ class KotlinLintFrameworkRulesTest : KotlinLintFixture() {
     }
 
     @Test
+    fun ktorConventionNeedsNoConfigurationForQueryParameters() {
+        writeModule(plugins = "id(\"conventions.ktor\")")
+        val root = Path.of(System.getProperty("user.dir"))
+        val documentation = root.resolve("docs/conventions/conventions.ktor.md").readText()
+        val documented = documentation.substringAfter("```kotlin\n").substringBefore("```")
+        write("src/main/kotlin/sample/Items.kt", "package sample\n\n$documented")
+        val parser = "src/ktor/kotlin/conventions/ktor/QueryParams.kt"
+        write("src/main/kotlin/conventions/ktor/QueryParams.kt", root.resolve(parser).readText())
+        build("detekt", "ktlintCheck")
+
+        write("src/main/kotlin/sample/Limit.kt", limit("?.toIntOrNull()"))
+        val message = "a malformed query parameter can read as an absent one here; use conventions.ktor.optionalQueryParam"
+        val failed = buildAndFail("[SilentQueryParam]", "detekt")
+        assertEquals(setOf(listOf("Limit", message, "SilentQueryParam")), messages(failed), failed.output)
+    }
+
+    @Test
     fun enforcesFrameworkRulesWithFixtureTypes() {
         writeFrameworkModule()
         write("src/main/kotlin/sample/Api.kt", api("get(\"/items\") { call.respondText(\"\") }", "call.respondText(\"\")", "String"))
         write("src/main/kotlin/sample/Work.kt", work("withContext(dispatcher) { transactor.run { 1 } }", "?.toIntOrNull()"))
-        write("detekt.yml", "conventions:\n  RouteDispatcherShape:\n    active: false\n  SealedResultError:\n    active: false\n")
+        val shared = listOf("RouteDispatcherShape", "SealedResultError", "SilentQueryParam")
+        write("detekt.yml", shared.joinToString("", "conventions:\n") { "  $it:\n    active: false\n" })
         build("detekt")
 
         write("detekt.yml", frameworkRules)
@@ -63,14 +81,8 @@ class KotlinLintFrameworkRulesTest : KotlinLintFixture() {
     @Test
     fun failsWhenAnEnabledFrameworkRuleLacksItsRequiredName() {
         writeFrameworkModule()
-        val required = mapOf(
-            "SilentQueryParam" to "queryParserFunction",
-            "TransactorInWithContext" to "transactionType",
-        )
-        required.forEach { (rule, option) ->
-            write("detekt.yml", "conventions:\n  $rule:\n    active: true\n    ${option}s: ['fixture.Name']\n")
-            buildAndFail("$rule is active, but its required option `$option` is not set.", "check")
-        }
+        write("detekt.yml", "conventions:\n  TransactorInWithContext:\n    transactionType: ''\n    transactionTypes: ['fixture.Name']\n")
+        buildAndFail("TransactorInWithContext is active, but its required option `transactionType` is not set.", "check")
     }
 
     private fun writeViolations(directory: String) {
@@ -186,6 +198,15 @@ class KotlinLintFrameworkRulesTest : KotlinLintFixture() {
         fun limit(call: ApplicationCall): Any? = call.request.queryParameters["limit"]$parse
         """.trimIndent() + "\n"
 
+    private fun limit(parse: String): String =
+        """
+        package sample
+
+        import io.ktor.server.application.ApplicationCall
+
+        fun limit(call: ApplicationCall): Int? = call.request.queryParameters["limit"]$parse
+        """.trimIndent() + "\n"
+
     private companion object {
         val ktorDependencies =
             """
@@ -203,7 +224,6 @@ class KotlinLintFrameworkRulesTest : KotlinLintFixture() {
               SealedResultError:
                 resultTypes: ['fixture.Outcome']
               SilentQueryParam:
-                active: true
                 excludes: ['**/Fixture.kt']
                 queryParserFunction: 'fixture.intParam'
                 queryParserFunctions: ['fixture.longParam']

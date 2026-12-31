@@ -3,15 +3,11 @@ package conventions
 import org.gradle.api.GradleException
 import org.gradle.api.Project
 import org.gradle.api.file.FileSystemOperations
-import java.lang.module.ModuleDescriptor.Version
 import javax.inject.Inject
 
 class FrontendPlugin @Inject constructor(private val fileOperations: FileSystemOperations) : ConventionPlugin() {
     override fun applyConvention(project: Project) {
         val catalog = SharedCatalog.of(project)
-        val floors = catalog.versionAliases
-            .filter { it.startsWith("node.v") && it.endsWith(".floor") }
-            .map { SharedCatalog.version(catalog, it) }
         val frontend = project.extensions.create("frontend", FrontendExtension::class.java)
         frontend.nodeVersion.convention(SharedCatalog.version(catalog, "node-runtime"))
         frontend.directory.convention(project.layout.projectDirectory.dir("ui"))
@@ -39,17 +35,8 @@ class FrontendPlugin @Inject constructor(private val fileOperations: FileSystemO
                 throw GradleException("Apply the $NODE_PLUGIN plugin next to conventions.frontend in $displayName.")
             }
             frontend.nodeVersion.finalizeValue()
-            requireFloor(frontend.nodeVersion.get(), floors)
-        }
-    }
-
-    private fun requireFloor(requested: String, floors: List<String>) {
-        val floor = floors.firstOrNull { it.substringBefore('.') == requested.substringBefore('.') }
-        if (floor == null || Version.parse(requested) < Version.parse(floor)) {
-            throw GradleException(
-                "Node $requested does not meet a security floor. Use a release at or above one of these " +
-                    "in the same major version: ${floors.joinToString()}.",
-            )
+            NodeFloor.require(project, frontend.nodeVersion.get())
+            NpmDirectories.claim(project, frontend)
         }
     }
 
