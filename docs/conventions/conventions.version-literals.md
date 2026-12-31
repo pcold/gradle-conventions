@@ -3,7 +3,7 @@ Apply `conventions.version-literals` to the root project to fail `check` on vers
 - A dependency call with `"group:name:version"`, with a `version` argument or map entry, or, in Kotlin, with the version as the third argument. The version must be a direct argument of the call. The calls are `api`, `implementation`, `classpath`, `kapt`, `ksp`, `platform` and `enforcedPlatform`, names that start with `kapt` or `ksp`, and names that end in `Api`, `Implementation`, `Only`, `Processor` or `Plugins`.
 - `id(...)`, `kotlin(...)` or `alias(...)` followed by `version "1.0"` or `.version("1.0")`.
 
-Every other form passes, including variables, concatenation, interpolated versions, rich versions, `add(...)`, resolution rules, tool versions and catalogs declared in a script. For these conventions only, the pinned version is allowed in both kinds of call. The `versionLiterals` extension configures the check:
+Every other form passes, including variables, concatenation, interpolated versions, lists and maps in brackets, rich versions, `add(...)`, resolution rules, tool versions and catalogs declared in a script. For these conventions only, the pinned version is allowed in both kinds of call. The `versionLiterals` extension configures the check:
 
 - `includePatterns` and `excludePatterns` are git glob patterns relative to the repository root. By default every `.gradle` and `.gradle.kts` file is scanned.
 - `allowlistFile` defaults to `version-literal-allowlist.txt`. Each line is `path:literal` as printed in the failure, once per occurrence. Lines that start with `#` are ignored.

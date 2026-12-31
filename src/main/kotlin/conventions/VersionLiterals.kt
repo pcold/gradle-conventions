@@ -17,7 +17,7 @@ internal class VersionLiterals(private val source: String, private val kotlin: B
     private fun pluginVersion(call: Node, following: List<Node>): IntRange? {
         val statement = statement(following)
         val id = statement.firstOrNull()?.takeIf { it.kind == Kind.STRING || it.isBlock("(") } ?: return null
-        val argument = statement.dropWhile { it.kind != Kind.WORD || it.text != "version" }.getOrNull(1) ?: return null
+        val argument = statement.dropWhile { !it.isVersionWord() }.getOrNull(1) ?: return null
         val version = if (argument.isBlock("(")) arguments(argument.children).singleOrNull()?.singleOrNull() else argument
         val owner = if (id.kind == Kind.STRING) id else id.children.firstOrNull { it.kind == Kind.STRING }
         return (call.range.first..argument.range.last).takeIf { isTyped(version) && !isShared(owner?.text, version?.text) }
@@ -50,7 +50,7 @@ internal class VersionLiterals(private val source: String, private val kotlin: B
     private fun continues(nodes: List<Node>, newline: Int): Boolean {
         val previous = nodes.getOrNull(newline - 1)
         val next = nodes.drop(newline).firstOrNull { !it.isSymbol("\n") }
-        return previous.isSymbol(",.\n") || previous?.text == "version" || next.isSymbol(".")
+        return previous.isSymbol(",.\n") || previous.isVersionWord() || next.isSymbol(".")
     }
 
     private fun arguments(nodes: List<Node>): List<List<Node>> {
@@ -64,6 +64,8 @@ internal class VersionLiterals(private val source: String, private val kotlin: B
     private fun isShared(owner: String?, version: String?): Boolean = owner != null && shared.matches(owner) && version in sharedVersions
 
     private fun Node?.isSymbol(chars: String): Boolean = this?.kind == Kind.SYMBOL && text in chars
+
+    private fun Node?.isVersionWord(): Boolean = this?.kind == Kind.WORD && text == "version"
 
     private fun Node?.isBlock(open: String): Boolean = this?.kind == Kind.BLOCK && text == open
 

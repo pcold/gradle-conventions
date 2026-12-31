@@ -27,10 +27,13 @@ plugins {
     id('com.example.b').version('1.0'); id 'com.example.c' version '2.0'
 }
 version '3.0'
+configure { id 'version'
+    id 'com.example.d' version '1.0' }
 ---
 id 'com.example.a' version '1.0'
 id('com.example.b').version('1.0')
 id 'com.example.c' version '2.0'
+id 'com.example.d' version '1.0'
 === kotlin plugin versions that are not typed
 plugins {
     id("com.example.a")
@@ -187,6 +190,8 @@ configurations.all { resolutionStrategy.force 'com.example:lib:1.0' }
 dependencies {
     implementation lib
     implementation libGroup + ':lib:1.0'
+    implementation(['com.example:lib:1.0', 'com.example:other:1.0'])
+    implementation([group: 'com.example', name: 'lib', version: '1.0'])
     implementation('com.example:lib') { version { strictly '1.0' } }
     add 'implementation', 'com.example:lib:1.0'
 }
