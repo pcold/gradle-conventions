@@ -24,6 +24,7 @@ class KotlinJvmPlugin : ConventionPlugin() {
             project.providers.gradleProperty("daemonHeapCheckEnabled").map { it.toBooleanStrict() }.orElse(true),
         )
         addRepository(project)
+        project.dependencies.add("api", project.files(SharedCatalog.result))
         configureCompiler(project, extension)
         DaemonHeapCheck.require(project, extension)
     }

@@ -28,9 +28,27 @@ conventions:
     active: true
   PositionalBoolean:
     active: true
+  RouteDispatcherShape:
+    active: true
+    excludes: *tests
+    routeFunctionSuffix: 'Routes'
+  SealedResultError:
+    active: true
+    excludes: *tests
+    resultType: 'conventions.result.Result'
+    resultTypes: []
+  SilentQueryParam:
+    active: true
+    excludes: ['**/conventions/ktor/QueryParams.kt']
+    queryParserFunction: 'conventions.ktor.optionalQueryParam'
+    queryParserFunctions: []
   ThrowingCast:
     active: true
     excludes: ['**/src/test/**', '**/src/*Test/**', '**/src/testFixtures/**']
+  TransactorInWithContext:
+    active: true
+    transactionType: 'dev.pmcb.jooq.Transactor'
+    transactionTypes: []
   TypeEncodedName:
     active: true
     additionalPrefixes: []

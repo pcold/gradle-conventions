@@ -3,8 +3,6 @@ package conventions
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
-import kotlin.io.path.listDirectoryEntries
-import kotlin.io.path.name
 
 class ProducerCheckout(private val tempDir: Path) {
     fun tagged(tag: String): Path {
@@ -48,9 +46,9 @@ class ProducerCheckout(private val tempDir: Path) {
     }
 
     private fun copyProducer(from: Path, to: Path) {
-        to.createDirectories()
-        from.listDirectoryEntries().filter { it.name !in setOf(".git", ".gradle", ".kotlin", "build") }.forEach {
-            it.toFile().copyRecursively(to.resolve(it.name).toFile())
+        val skipped = setOf(".git", ".gradle", ".kotlin", "build")
+        from.toFile().walk().onEnter { it == from.toFile() || it.name !in skipped }.filter { it.isFile && it.name !in skipped }.forEach {
+            it.copyTo(to.resolve(from.relativize(it.toPath())).toFile())
         }
     }
 }

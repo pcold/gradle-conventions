@@ -41,7 +41,7 @@ object TestKitHomes {
     }
 
     private fun warmUpInputs(): List<Path> =
-        listOf("build.gradle.kts", "settings.gradle.kts", "gradle", "src/main").map(PinnedCheckout.producer::resolve) +
+        listOf("build.gradle.kts", "settings.gradle.kts", "gradle", "src/main", "jooq-transactor").map(PinnedCheckout.producer::resolve) +
             RunnerUses.compiledClassDirs().flatMap { listOf(it.resolve("conventions/harness"), it.resolve("conventions/matrix")) }
                 .filter { it.isDirectory() }
 
@@ -67,7 +67,7 @@ object TestKitHomes {
     private fun commonTools(): PluginUnderTest {
         val plugins = MatrixEntry.all().associateBy { it.id }
         val lint = plugins.getValue("conventions.kotlin-lint")
-        val applied = listOf("conventions.coverage", "conventions.no-comments", "conventions.build-id").map(plugins::getValue)
+        val applied = listOf("conventions.coverage", "conventions.no-comments", "conventions.build-id", "conventions.frontend").map(plugins::getValue)
         return lint.copy(
             alwaysRuns = applied.fold(lint.alwaysRuns) { all, plugin -> all + plugin.alwaysRuns },
             configuration = applied.fold(listOf(lint.configuration)) { all, plugin -> all + "apply(plugin = \"${plugin.id}\")" + plugin.configuration }

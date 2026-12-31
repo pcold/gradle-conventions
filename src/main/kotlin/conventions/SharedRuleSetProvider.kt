@@ -9,7 +9,11 @@ import conventions.rules.ListIndexing
 import conventions.rules.MoneyAsBinaryFloat
 import conventions.rules.NonLocalReturn
 import conventions.rules.PositionalBoolean
+import conventions.rules.RouteDispatcherShape
+import conventions.rules.SealedResultError
+import conventions.rules.SilentQueryParam
 import conventions.rules.ThrowingCast
+import conventions.rules.TransactorInWithContext
 import conventions.rules.TypeEncodedName
 import conventions.rules.VarInProduction
 import conventions.rules.Waiver
@@ -33,7 +37,11 @@ class SharedRuleSetProvider : RuleSetProvider {
                 ::MoneyAsBinaryFloat,
                 ::NonLocalReturn,
                 ::PositionalBoolean,
+                ::RouteDispatcherShape,
+                ::SealedResultError,
+                ::SilentQueryParam,
                 ::ThrowingCast,
+                ::TransactorInWithContext,
                 ::TypeEncodedName,
                 ::VarInProduction,
                 ::Waiver,
