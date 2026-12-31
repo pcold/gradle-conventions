@@ -10,6 +10,7 @@ git clone --branch 0.1.0 https://github.com/pcold/gradle-conventions.git ../grad
 conventions.version=0.1.0
 daemonHeapFloor=2g
 org.gradle.jvmargs=-Xmx2g
+toolchainResolver.version=1.0.0
 ```
 
 `settings.gradle.kts`:
@@ -17,11 +18,14 @@ org.gradle.jvmargs=-Xmx2g
 ```kotlin
 pluginManagement {
     includeBuild("../gradle-conventions")
+    plugins {
+        id("org.gradle.toolchains.foojay-resolver-convention") version providers.gradleProperty("toolchainResolver.version").get()
+    }
 }
 
 plugins {
     id("conventions.settings")
-    id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
+    id("org.gradle.toolchains.foojay-resolver-convention")
 }
 ```
 
@@ -86,6 +90,7 @@ testConventions {
 <!-- conventions:u -->
 - [`conventions.ui-no-comments`](docs/conventions/conventions.ui-no-comments.md)
 <!-- conventions:v -->
+- [`conventions.version-literals`](docs/conventions/conventions.version-literals.md)
 <!-- conventions:w -->
 <!-- conventions:x -->
 <!-- conventions:y -->

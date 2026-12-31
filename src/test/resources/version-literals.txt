@@ -1,0 +1,300 @@
+=== kotlin plugin versions
+plugins {
+    `java-library`
+    id("com.example.a") version "1.0" apply false
+    id("com.example.b").version("1.0").apply(false)
+    id("com.example.c")
+        .version("1.0")
+    id("com.example.d") version
+        "1.0"
+    id("com.example.e") apply false version "1.0"; id("com.example.f") version ("2.0")
+    kotlin("jvm") version "1.0"
+    alias(libs.plugins.tool) version "1.0"
+}
+---
+id("com.example.a") version "1.0"
+id("com.example.b").version("1.0")
+id("com.example.c") .version("1.0")
+id("com.example.d") version "1.0"
+id("com.example.e") apply false version "1.0"
+id("com.example.f") version ("2.0")
+kotlin("jvm") version "1.0"
+alias(libs.plugins.tool) version "1.0"
+=== groovy plugin versions
+plugins {
+    id 'java'
+    id 'com.example.a' version '1.0' apply false
+    id('com.example.b').version('1.0'); id 'com.example.c' version '2.0'
+}
+version '3.0'
+configure { id 'version'
+    id 'com.example.d' version '1.0' }
+---
+id 'com.example.a' version '1.0'
+id('com.example.b').version('1.0')
+id 'com.example.c' version '2.0'
+id 'com.example.d' version '1.0'
+=== kotlin plugin versions that are not typed
+plugins {
+    id("com.example.a")
+    alias(libs.plugins.tool)
+    id("com.example.b") version libs.versions.tool.get()
+    id("com.example.c") version providers.gradleProperty("tool").get()
+    id("com.example.d") version "$toolVersion"
+    id("com.example.e") version "1.${libs.versions.tool.get()}"
+    id("com.example.f") version toolVersion apply false
+}
+version = "3.0"
+kotlin { jvmToolchain(21) }
+kotlin.version("1.0")
+---
+=== kotlin coordinates
+buildscript { dependencies { classpath("com.example:tool:1.0") } }
+dependencies {
+    implementation("com.example:lib:1.0")
+    api("com.example:lib:1.0:sources@jar") { because("com.example:reason:1.0") }
+    testImplementation("com.example:lib:latest.release")
+    testRuntimeOnly("com.example:lib:[1.0, 2.0)")
+    annotationProcessor("com.example:lib:1.0")
+    kapt("com.example:lib:+")
+    kspTest("com.example:lib:1.0")
+    detektPlugins("com.example:lib:1.0")
+    implementation(
+        "com.example:multiline:1.0",
+    )
+    implementation("$libGroup:lib:1.0")
+    implementation("${project(":core").group}:lib:1.0")
+    implementation("""com.example:raw:1.0""")
+    "customImplementation"("com.example:lib:1.0")
+    constraints { implementation("com.example:constraint:1.0") }
+}
+kotlin { sourceSets { commonMain.dependencies { implementation("com.example:common:1.0") } } }
+---
+"com.example:tool:1.0"
+"com.example:lib:1.0"
+"com.example:lib:1.0:sources@jar"
+"com.example:lib:latest.release"
+"com.example:lib:[1.0, 2.0)"
+"com.example:lib:1.0"
+"com.example:lib:+"
+"com.example:lib:1.0"
+"com.example:lib:1.0"
+"com.example:multiline:1.0"
+"$libGroup:lib:1.0"
+"${project(":core").group}:lib:1.0"
+"""com.example:raw:1.0"""
+"com.example:lib:1.0"
+"com.example:constraint:1.0"
+"com.example:common:1.0"
+=== groovy coordinates
+dependencies {
+    implementation 'com.example:lib:1.0'
+    api "com.example:lib:1.0", 'com.example:other:2.0'
+    implementation('com.example:block:1.0') { transitive = false }
+    testImplementation 'com.example:a:1.0',
+        'com.example:b:1.0'
+    implementation platform('com.example:bom:1.0')
+}
+---
+'com.example:lib:1.0'
+"com.example:lib:1.0"
+'com.example:other:2.0'
+'com.example:block:1.0'
+'com.example:a:1.0'
+'com.example:b:1.0'
+'com.example:bom:1.0'
+=== kotlin platforms
+dependencies {
+    implementation(platform("com.example:bom:1.0"))
+    implementation(enforcedPlatform("com.example:bom:1.0"))
+    implementation(platform(libs.bom))
+    implementation(platform("com.example:bom:$bomVersion"))
+}
+---
+"com.example:bom:1.0"
+"com.example:bom:1.0"
+=== kotlin named and positional arguments
+dependencies {
+    implementation(group = "com.example", name = "lib", version = "1.0")
+    implementation("com.example", "lib", "1.0")
+    implementation(libGroup, "lib", "1.0")
+    implementation(group = "com.example", name = "lib", version = libVersion)
+    implementation("com.example", "lib", libVersion)
+    implementation("com.example", "lib")
+}
+---
+implementation(group = "com.example", name = "lib", version = "1.0")
+implementation("com.example", "lib", "1.0")
+implementation(libGroup, "lib", "1.0")
+=== groovy map notation
+dependencies {
+    implementation group: 'com.example', name: 'lib', version: '1.0'
+    implementation(group: 'com.example', name: 'lib', version: '1.0')
+    implementation group: 'com.example',
+        name: 'lib',
+        version: '1.0'
+    implementation group: 'com.example', name: 'lib', version: libVersion
+    implementation group: 'com.example', name: 'lib'
+}
+---
+implementation group: 'com.example', name: 'lib', version: '1.0'
+implementation(group: 'com.example', name: 'lib', version: '1.0')
+implementation group: 'com.example', name: 'lib', version: '1.0'
+=== kotlin dependency versions that are not typed
+dependencies {
+    implementation(libs.lib)
+    implementation("com.example:lib")
+    implementation("com.example:lib@aar")
+    implementation("com.example:lib::sources")
+    implementation("com.example:lib:$libVersion")
+    implementation("com.example:lib:${libs.versions.lib.get()}")
+    implementation("${project(":core").group}:lib")
+    implementation(project(":a:b:c"))
+    implementation(files("libs/tool.jar"))
+}
+---
+=== kotlin forms out of scope
+val libVersion = "1.0"
+val lib = "com.example:lib:1.0"
+extra["version"] = "1.0"
+fun addLib(version: String = "1.0") = dependencies.create("com.example:lib:$version")
+dependencies {
+    implementation(lib)
+    implementation("com.example:lib:" + "1.0")
+    implementation(libGroup + ":lib:1.0")
+    implementation("com.example:lib") { version { strictly("1.0") } }
+    implementation(npm("sample", file("vendor/sample")))
+    implementation(npm("sample", "1.0"))
+    implementation(kotlin("reflect", "1.0"))
+    add("implementation", "com.example:lib:1.0")
+}
+plugins {
+    id("com.example.a") version "1." + minor
+    id("com.example.b").version("1." + minor)
+    id("com.example.c") version ("1." + minor) apply false
+    id("com.example.d") version "1.0".trim()
+}
+val tool = files(configurations.detachedConfiguration(dependencies.create("com.example:tool:1.0")))
+var lateVersion = libs.versions.lib.get()
+configurations.all {
+    resolutionStrategy {
+        force("com.example:lib:1.0")
+        eachDependency { useVersion(lateVersion) }
+    }
+}
+lateVersion = "1.0"
+tasks.shadowJar { dependencies { exclude(dependency("com.example:lib:1.0")) } }
+dependencyResolutionManagement {
+    versionCatalogs { create("tools") { from("com.example:catalog:1.0"); version("lib", "1.0"); library("lib", "com.example:lib:1.0") } }
+}
+detekt { toolVersion = "1.0" }
+tasks.register<JavaExec>("gen") { classpath("build/classes", "src/main/resources", "config") }
+openApi(title = "sample", version = "1.0")
+fun DependencyHandler.addTool() { implementation("com.example:tool:1.0") }
+testing { suites { named<JvmTestSuite>("test") { useJUnitJupiter("1.0") } } }
+---
+=== groovy forms out of scope
+plugins {
+    id 'com.example.a' version '1.' + minor
+    id('com.example.b').version('1.' + minor)
+    id 'com.example.c' version toolVersion ?: '1.0'
+    id 'com.example.d' version '1.0' - suffix apply false
+}
+ext.libVersion = '1.0'
+ext.lib = [group: 'com.example', name: 'lib', version: '1.0']
+def implementation = 'com.example:lib:1.0'
+openApi title: 'sample', version: '1.0'
+configurations.all { resolutionStrategy.force 'com.example:lib:1.0' }
+dependencies {
+    implementation lib
+    implementation libGroup + ':lib:1.0'
+    implementation(['com.example:lib:1.0', 'com.example:other:1.0'])
+    implementation([group: 'com.example', name: 'lib', version: '1.0'])
+    implementation('com.example:lib') { version { strictly '1.0' } }
+    add 'implementation', 'com.example:lib:1.0'
+}
+---
+=== kotlin the shared pin
+plugins {
+    id("conventions.settings") version "0.1.0"
+    id("conventions.settings") version "0.2.0"
+    id("com.example.tool") version "0.1.0"
+}
+dependencies {
+    implementation("conventions:gradle-conventions:0.1.0")
+    implementation(group = "conventions", name = "gradle-conventions", version = "0.1.0")
+    implementation(version = "0.1.0", group = "conventions", name = "gradle-conventions")
+    implementation("conventions", "gradle-conventions", "0.1.0")
+    implementation("com.example:lib:0.1.0")
+    implementation(name = "conventions", group = "com.example", version = "0.1.0")
+    implementation("com.example", "conventions", "0.1.0")
+}
+---
+id("conventions.settings") version "0.2.0"
+id("com.example.tool") version "0.1.0"
+"com.example:lib:0.1.0"
+implementation(name = "conventions", group = "com.example", version = "0.1.0")
+implementation("com.example", "conventions", "0.1.0")
+=== groovy the shared pin in map notation
+dependencies {
+    implementation version: '0.1.0', group: 'conventions', name: 'gradle-conventions'
+    implementation name: 'conventions', group: 'com.example', version: '0.1.0'
+}
+---
+implementation name: 'conventions', group: 'com.example', version: '0.1.0'
+=== kotlin the shared pin as a checkout tag and a catalog version
+pluginManagement { includeBuild(checkout("https://example.com/conventions.git", tag = "0.1.0")) }
+dependencyResolutionManagement { versionCatalogs { create("shared") { from("conventions:catalog:0.1.0") } } }
+---
+=== kotlin comments and strings
+// implementation("com.example:lib:1.0")
+/* outer /* inner */ implementation("com.example:lib:1.0") */
+val text = "implementation(\"com.example:lib:1.0\")"
+val raw = """
+    implementation("com.example:lib:1.0")
+"""
+val url = "https://example.com/${path("/*")}"
+dependencies { implementation(/* why */ "com.example:real:1.0") }
+---
+"com.example:real:1.0"
+=== groovy comments and slashy strings
+// implementation 'com.example:lib:1.0'
+/* src/*.gradle */
+def pattern = ~/"\/*/
+def sample = /
+implementation 'com.example:lib:1.0'
+"/
+def dollar = $/
+implementation 'com.example:lib:1.0' $/$ $$/ "
+implementation 'com.example:lib:1.0'
+/$
+println $/
+implementation 'com.example:lib:1.0'
+/$
+def patterns = [
+    /implementation 'com.example:lib:1.0'
+    /,
+    /implementation 'com.example:lib:1.0'
+    /
+]
+def text() { return /
+    implementation 'com.example:lib:1.0'
+/ }
+dependencies { implementation 'com.example:real:1.0' }
+---
+'com.example:real:1.0'
+=== groovy division
+def ratio = total / count
+dependencies { implementation 'com.example:a:1.0' }
+def next = index++ / count
+dependencies { implementation 'com.example:b:1.0' }
+def wrapped = (total
+    / count)
+dependencies { implementation 'com.example:c:1.0' }
+def half = sizes[0] / 2
+dependencies { implementation 'com.example:d:1.0' }
+---
+'com.example:a:1.0'
+'com.example:b:1.0'
+'com.example:c:1.0'
+'com.example:d:1.0'
