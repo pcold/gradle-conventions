@@ -1,3 +1,12 @@
+## Why
+
+- Without `useJUnitPlatform()`, Gradle runs none of the Kotest specs. Each module otherwise repeats that call, the dependencies and the logging settings.
+- A fixed test order hides a test that passes only because another one ran first. The shared configuration shuffles the order and logs the seed, so you can replay a failure.
+- Gradle does not pass `-Dkotest.filter.specs` to the test process, so the filter has no effect and the whole suite runs. The plugin passes it on.
+- Container tests in CI fail when Docker Hub limits the image pulls. With `testcontainersEnabled`, the tests pull through a mirror on GitHub Actions.
+
+## Usage
+
 Apply `conventions.testing` in each module with Kotest specs. It adds the `kotest` bundle to `testImplementation`, runs every `Test` task on the JUnit Platform with full exception logging, and passes `-Dkotest.filter.specs` and `-Dkotest.filter.tests` on to the tests. The `testConventions` extension belongs to that module only. Set it before anything creates the tasks, because a value cannot change once a task has read it.
 
 | Setting | Default |

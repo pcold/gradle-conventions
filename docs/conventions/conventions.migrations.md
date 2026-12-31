@@ -1,3 +1,11 @@
+## Why
+
+- When someone edits a migration that a database has already run, Flyway stops the next deployment with a checksum mismatch. The check fails on the branch instead.
+- Two branches can add the same version number, and each passes its own tests. After both merge, Flyway refuses to run. Once the first branch is on the base branch, the check fails on the second.
+- By default, Flyway skips a file with a malformed name, such as `V2_add_users.sql`, without an error, so the schema change is missing. The check rejects a malformed name that starts with `V` or a digit.
+
+## Usage
+
 Apply `conventions.migrations` in each module that owns versioned SQL migrations. Register every migrations directory by name in the `migrations` block, for example `register("main") { directory.set("db/migration") }`. Paths are relative to the root of the Git repository:
 
 | Setting | Default |

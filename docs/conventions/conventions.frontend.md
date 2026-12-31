@@ -1,3 +1,12 @@
+## Why
+
+- Each front end otherwise needs its own tasks for the installation, build, tests, lint and formatting. When such a task does not declare a file that its script reads, Gradle skips the task after that file changes, and `check` passes without a new run.
+- By default, the Node Gradle plugin runs the Node that is installed on the machine, so a front-end build can pass on one machine and fail on another. This plugin downloads one version for all of them.
+- A Node version that a project pins stays in place after a security release until someone notices. Here the default comes with the shared catalog, and the build fails when the version is below the security floor.
+- When a build script starts to write to another directory, the old bundle stays in place and can be packaged again. `uiBuild` clears the output directory first and fails when the script writes nothing there.
+
+## Usage
+
 Apply `conventions.frontend` next to `alias(conventions.plugins.node.gradle)` for a front end in `ui/`. It downloads Node and adds `uiInstall` (`npm ci`), `uiBuild`, `uiTest`, `uiLint` and `uiFormatCheck`; `check` runs the last three. The `frontend` extension has these settings:
 
 | Setting | Default |
@@ -15,7 +24,7 @@ Apply `conventions.frontend` next to `alias(conventions.plugins.node.gradle)` fo
 | `lcovReport` | `coverage/lcov.info` in the front-end directory; `uiTest` fails if the script does not write it. Add its name to `ignoredFiles` if it is directly in the front-end directory and does not end in `.info` |
 | `additionalTestOutputs` | empty; other directories the tests write, such as `ui/test-report` |
 
-Files directly in the front-end directory, `public/` and the root `.editorconfig` are inputs when they exist, except `ignoredFiles` and files that end in `.info` or `.tsbuildinfo`. List other files that a script reads in `extraInputs` or in the `inputs` of that script. Environment variables are not inputs, so declare those a script reads with `inputs.property` on its task.
+Files directly in the front-end directory, `public/`, and the `.editorconfig` files of the module and of the root project are inputs when they exist, except `ignoredFiles` and files that end in `.info` or `.tsbuildinfo`. List other files that a script reads in `extraInputs` or in the `inputs` of that script. Environment variables are not inputs, so declare those a script reads with `inputs.property` on its task.
 
 When the settings file declares repositories or sets a `repositoriesMode` that overrides project repositories, `conventions.settings` adds the Node download repository there and `node.distBaseUrl` is locked. Declare a Node mirror as a repository in the settings file instead, or in the module when the module has repositories of its own, because Gradle then ignores the ones in settings by default.
 

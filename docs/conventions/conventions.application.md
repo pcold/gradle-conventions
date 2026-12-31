@@ -1,3 +1,12 @@
+## Why
+
+- A fat JAR that does not merge `META-INF/services` files keeps one library's file and drops the others. The application then fails at run time because `ServiceLoader` cannot find a provider, such as a JDBC driver.
+- A JAR with more than 65,535 entries fails to build without Zip64, which each module otherwise has to turn on.
+- When only the deployment builds the fat JAR, a packaging error shows up there. Here `check` builds it.
+- A development properties file that Git does not ignore can end up in a commit with its secrets. In a Git repository, the `run` task refuses to load such a file.
+
+## Usage
+
 Apply `conventions.application` next to the Shadow plugin, `alias(conventions.plugins.shadow)`, in each module that runs as an application. It applies Gradle's `application` plugin, and `check` builds the fat JAR. The `applicationConventions` extension belongs to that module only:
 
 | Setting | Default |

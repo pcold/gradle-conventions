@@ -150,9 +150,18 @@ abstract class CheckConventionFiles : DefaultTask() {
             } +
             (declared.keys - documented).map { "$it has no docs/conventions/$it.md." } +
             (documented - declared.keys).map { "docs/conventions/$it.md has no descriptor in src/main/plugins." } +
+            docs.files.filterNot(::explainsWhy).map {
+                "docs/conventions/${it.name} must open with a '## Why' section of only 2 to 4 bullets, each one line that starts with '- ' and contains a letter."
+            } +
             listOf("The index in README.md is stale. Run ./gradlew updateConventionIndex.")
                 .filter { ConventionIndex.update(current, declared.keys) != current }
         if (problems.isNotEmpty()) throw GradleException(problems.joinToString("\n"))
+    }
+
+    private fun explainsWhy(doc: File): Boolean {
+        val lines = doc.readText().removePrefix("\uFEFF").lines().filter { it.isNotBlank() }
+        val section = lines.drop(1).takeWhile { !heading.containsMatchIn(it) }
+        return lines.firstOrNull()?.trimEnd() == "## Why" && section.size in 2..4 && section.all(bullet::containsMatchIn)
     }
 
     private fun pluginClasses(): Set<String> {
@@ -167,6 +176,11 @@ abstract class CheckConventionFiles : DefaultTask() {
                 Plugin::class.java.isAssignableFrom(type) && !Modifier.isAbstract(type.modifiers)
             }.toSet()
         }
+    }
+
+    private companion object {
+        val heading = Regex("^##? ")
+        val bullet = Regex("^- .*\\p{L}")
     }
 }
 

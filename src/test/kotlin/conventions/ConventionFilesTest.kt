@@ -87,8 +87,40 @@ class ConventionFilesTest {
 
     @Test
     fun failsForDocWithoutDescriptor() {
-        doc("removed").writeText("Apply `conventions.removed`.\n")
+        doc("removed").writeText("## Why\n\n- It prevented a failure.\n- It removed a chore.\n")
         failsCheck("docs/conventions/conventions.removed.md has no descriptor in src/main/plugins.")
+    }
+
+    @Test
+    fun failsForEveryDocThatDoesNotOpenWithWhy() {
+        fun why(bullets: Int) = "## Why\n\n" + "- It prevents a failure.\n".repeat(bullets)
+        val broken = mapOf(
+            "application" to why(2) + "* It prevents a failure.\n".repeat(3),
+            "build-id" to "",
+            "claude-setup" to "Apply it.\n",
+            "coverage" to why(1) + "\n- - -\n",
+            "diff-coverage" to why(1) + "\n```\n- It is an example.\n```\n",
+            "diff-size" to "## Usage\n\nApply it.\n\n${why(2)}",
+            "frontend" to "Apply it.\n\n${why(2)}",
+            "jooq" to why(1) + "\n ## Usage\n\n- Apply it in a module.\n",
+            "kotlin-jvm" to "## Why\n",
+            "kotlin-lint" to "## Why\n\n-\n-\n\n## Usage\n\n- Apply it.\n- Configure it.\n",
+            "ktor" to why(2) + "\n### Details\n\n- It removes a chore.\n",
+            "migrations" to why(1),
+            "no-comments" to why(5),
+            "npm-checks" to "## Why\n\n" + "* It prevents a failure.\n".repeat(3),
+        )
+        val markup = "- **Speed.** It is faster.\n- .editorconfig counts.\n- \"Stale\" output goes.\n- (Optional) tasks run.\n"
+        val valid = mapOf(
+            "placeholder" to "\uFEFF" + why(2),
+            "settings" to "## Why\n\n$markup\n## Usage\n\n* Apply it.\n\n```\n- x\n```\n",
+            "testing" to why(3).replace("\n", "\r\n"),
+        )
+        (broken + valid).forEach { (name, text) -> doc(name).writeText(text) }
+        val problem = "must open with a '## Why' section of only 2 to 4 bullets, each one line that starts with '- ' and contains a letter."
+        val output = gradle().failsOnce(problem, "checkConventionFiles").output
+        val reported = Regex("docs/conventions/conventions\\.(\\S+)\\.md " + Regex.escape(problem)).findAll(output)
+        assertEquals(broken.keys, reported.map { it.groupValues[1] }.toSet(), output)
     }
 
     @Test
@@ -128,7 +160,7 @@ class ConventionFilesTest {
 
     private fun addConvention(name: String, type: String) {
         descriptor(name).writeText("implementationClass=conventions.$type\n")
-        doc(name).writeText("Apply `conventions.$name`.\n")
+        doc(name).writeText("## Why\n\n- It prevents a failure.\n- It removes a chore.\n\n## Usage\n\nApply `conventions.$name`.\n")
         producer.resolve("src/main/kotlin/conventions/$type.kt").writeText(
             """
             package conventions
