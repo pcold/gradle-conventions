@@ -7,6 +7,16 @@ on:
 permissions: {}
 
 jobs:
+  review-status-start:
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
+      statuses: write
+    uses: pcold/actions/.github/workflows/review-status.yml@main
+    with:
+      starting: true
+
   review:
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository &&
@@ -25,6 +35,16 @@ jobs:
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 
+  review-status:
+    needs: [review-status-start, review]
+    if: always()
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
+      statuses: write
+    uses: pcold/actions/.github/workflows/review-status.yml@main
+
   head-review:
     needs: review
     if: always()
@@ -41,7 +61,7 @@ jobs:
     uses: pcold/actions/.github/workflows/resolve-stale-threads.yml@main
 
   mark-ready:
-    needs: [review, resolve-threads]
+    needs: [review, review-status, resolve-threads]
     if: ${{ !cancelled() }}
     permissions:
       contents: write
