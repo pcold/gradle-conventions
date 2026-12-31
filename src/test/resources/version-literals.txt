@@ -242,7 +242,40 @@ dependencies { implementation(/* why */ "com.example:real:1.0") }
 // implementation 'com.example:lib:1.0'
 /* src/*.gradle */
 def pattern = ~/"\/*/
-def ratio = total / count
+def sample = /
+implementation 'com.example:lib:1.0'
+"/
+def dollar = $/
+implementation 'com.example:lib:1.0' $/$ $$/ "
+implementation 'com.example:lib:1.0'
+/$
+println $/
+implementation 'com.example:lib:1.0'
+/$
+def patterns = [
+    /implementation 'com.example:lib:1.0'
+    /,
+    /implementation 'com.example:lib:1.0'
+    /
+]
+def text() { return /
+    implementation 'com.example:lib:1.0'
+/ }
 dependencies { implementation 'com.example:real:1.0' }
 ---
 'com.example:real:1.0'
+=== groovy division
+def ratio = total / count
+dependencies { implementation 'com.example:a:1.0' }
+def next = index++ / count
+dependencies { implementation 'com.example:b:1.0' }
+def wrapped = (total
+    / count)
+dependencies { implementation 'com.example:c:1.0' }
+def half = sizes[0] / 2
+dependencies { implementation 'com.example:d:1.0' }
+---
+'com.example:a:1.0'
+'com.example:b:1.0'
+'com.example:c:1.0'
+'com.example:d:1.0'

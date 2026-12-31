@@ -19,7 +19,8 @@ internal class ScriptParser(private val source: String, private val kotlin: Bool
                 at("\\\n") -> position += 2
                 char != '\n' && char.isWhitespace() -> position++
                 char == '"' || char == '\'' -> nodes += string("$char".repeat(if (at("$char$char$char")) 3 else 1))
-                !kotlin && char == '/' && nodes.lastOrNull().let { it == null || it.kind == Kind.SYMBOL } -> nodes += string("/")
+                !kotlin && at("$/") -> nodes += string("$/", "/$")
+                !kotlin && char == '/' && !endsInValue(nodes) -> nodes += string("/")
                 char.isWordPart() -> {
                     skipWhile { it.isWordPart() }
                     nodes += Node(Kind.WORD, source.substring(start, position), start until position)
@@ -35,25 +36,39 @@ internal class ScriptParser(private val source: String, private val kotlin: Bool
         return nodes
     }
 
-    private fun string(open: String): Node {
+    private fun string(open: String, close: String = open): Node {
         val start = position
-        val isRaw = open == "/" || (kotlin && open.length == 3)
+        val isMultiline = open.length == 3 || '/' in open
+        val escapes = when {
+            open == "/" -> listOf("\\/")
+            open == "$/" -> listOf("$/", "$$")
+            kotlin && open.length == 3 -> emptyList()
+            else -> listOf("\\")
+        }
         val text = StringBuilder()
         position += open.length
-        while (position < source.length && !at(open) && (open.length == 3 || source[position] != '\n')) {
+        while (position < source.length && !at(close) && (isMultiline || source[position] != '\n')) {
             if (at("\${") && '\'' !in open) {
                 position += 2
                 nodes('}')
                 text.append('$')
             } else {
-                val isEscape = if (isRaw) open == "/" && at("\\/") else at("\\")
                 text.append(source[position])
-                position = (position + if (isEscape) 2 else 1).coerceAtMost(source.length)
+                position = (position + if (escapes.any(::at)) 2 else 1).coerceAtMost(source.length)
             }
         }
-        if (at(open)) position += open.length
+        if (at(close)) position += close.length
         if (open.length == 3) skipWhile { it == open[0] }
         return Node(Kind.STRING, text.toString(), start until position)
+    }
+
+    private fun endsInValue(nodes: List<Node>): Boolean {
+        val last = nodes.lastOrNull { it.kind != Kind.SYMBOL || it.text != "\n" } ?: return false
+        return when (last.kind) {
+            Kind.SYMBOL -> last.text in "+-" && source.startsWith(last.text.repeat(2), last.range.first - 1)
+            Kind.WORD -> last.text !in setOf("return", "in", "case", "else", "assert")
+            else -> true
+        }
     }
 
     private fun skipComment() {
