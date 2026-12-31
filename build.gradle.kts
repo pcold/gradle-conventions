@@ -151,7 +151,7 @@ abstract class CheckConventionFiles : DefaultTask() {
             (declared.keys - documented).map { "$it has no docs/conventions/$it.md." } +
             (documented - declared.keys).map { "docs/conventions/$it.md has no descriptor in src/main/plugins." } +
             docs.files.filterNot(::explainsWhy).map {
-                "docs/conventions/${it.name} must open with a '## Why' section of 2 to 4 bullets."
+                "docs/conventions/${it.name} must open with a '## Why' section of only 2 to 4 bullets, each one line that starts with '- '."
             } +
             listOf("The index in README.md is stale. Run ./gradlew updateConventionIndex.")
                 .filter { ConventionIndex.update(current, declared.keys) != current }
@@ -159,9 +159,9 @@ abstract class CheckConventionFiles : DefaultTask() {
     }
 
     private fun explainsWhy(doc: File): Boolean {
-        val lines = doc.readLines().dropWhile { it.isBlank() }
+        val lines = doc.readText().removePrefix("\uFEFF").lines().filter { it.isNotBlank() }
         val section = lines.drop(1).takeWhile { !heading.containsMatchIn(it) }
-        return lines.firstOrNull()?.trimEnd() == "## Why" && section.count(bullet::containsMatchIn) in 2..4
+        return lines.firstOrNull()?.trimEnd() == "## Why" && section.size in 2..4 && section.all(bullet::containsMatchIn)
     }
 
     private fun pluginClasses(): Set<String> {
@@ -179,8 +179,8 @@ abstract class CheckConventionFiles : DefaultTask() {
     }
 
     private companion object {
-        val heading = Regex("^#{1,6}(\\s|$)")
-        val bullet = Regex("^- +\\S")
+        val heading = Regex("^##? ")
+        val bullet = Regex("^- [\\p{L}\\p{N}`\\[].*\\p{L}.* \\S")
     }
 }
 

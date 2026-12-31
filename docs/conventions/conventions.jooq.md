@@ -1,7 +1,7 @@
 ## Why
 
 - jOOQ code that is generated from a development database, or checked in, can differ from the migrations, and then a query fails only at run time. The plugin generates the code from the migrations in every build that changes them.
-- Each project otherwise writes its own generator, such as a `src/jooqCodegen` source set of about 190 lines, and the Gradle wiring for its container, migrations, inputs, outputs and coverage exclusion. Its tests can then use another Postgres version than the generator.
+- Each project otherwise writes its own generator, such as a `src/jooqCodegen` source set, and the Gradle wiring for its container, migrations, inputs, outputs and coverage exclusion. Its tests can then use another Postgres version than the generator.
 - By default, the Kotlin generator of jOOQ makes the attributes of `NOT NULL` columns nullable, so callers add `!!` or null checks for values that are never null. Here they are non-null, unless the database can supply the value.
 - JDBC blocks its thread. A transaction on the caller's dispatcher can stall unrelated coroutines, and one on an unbounded dispatcher can start more transactions than the pool has connections. The plugin adds a `Transactor` that limits both.
 

@@ -95,17 +95,28 @@ class ConventionFilesTest {
     fun failsForEveryDocThatDoesNotOpenWithWhy() {
         fun why(bullets: Int) = "## Why\n\n" + "- It prevents a failure.\n".repeat(bullets)
         val broken = mapOf(
+            "application" to why(2) + "* It prevents a failure.\n".repeat(3),
             "build-id" to "",
             "claude-setup" to "Apply it.\n",
+            "coverage" to why(1) + "\n- - -\n",
+            "diff-coverage" to why(1) + "\n```\n- It is an example.\n```\n",
             "diff-size" to "## Usage\n\nApply it.\n\n${why(2)}",
             "frontend" to "Apply it.\n\n${why(2)}",
+            "jooq" to why(1) + "\n ## Usage\n\n- Apply it in a module.\n",
             "kotlin-jvm" to "## Why\n",
             "kotlin-lint" to "## Why\n\n-\n-\n\n## Usage\n\n- Apply it.\n- Configure it.\n",
+            "ktor" to why(2) + "\n### Details\n\n- It removes a chore.\n",
             "migrations" to why(1),
             "no-comments" to why(5),
+            "npm-checks" to "## Why\n\n" + "* It prevents a failure.\n".repeat(3),
         )
-        (broken + mapOf("placeholder" to why(2), "testing" to why(4))).forEach { (name, text) -> doc(name).writeText(text) }
-        val problem = "must open with a '## Why' section of 2 to 4 bullets."
+        val valid = mapOf(
+            "placeholder" to "\uFEFF" + why(2),
+            "settings" to why(3) + "\n## Usage\n\n* Apply it.\n\n```\n- x\n```\n",
+            "testing" to why(4).replace("\n", "\r\n"),
+        )
+        (broken + valid).forEach { (name, text) -> doc(name).writeText(text) }
+        val problem = "must open with a '## Why' section of only 2 to 4 bullets, each one line that starts with '- '."
         val output = gradle().failsOnce(problem, "checkConventionFiles").output
         val reported = Regex("docs/conventions/conventions\\.(\\S+)\\.md " + Regex.escape(problem)).findAll(output)
         assertEquals(broken.keys, reported.map { it.groupValues[1] }.toSet(), output)
