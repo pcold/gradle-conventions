@@ -68,6 +68,7 @@ dependencies {
     "customImplementation"("com.example:lib:1.0")
     constraints { implementation("com.example:constraint:1.0") }
 }
+kotlin { sourceSets { commonMain.dependencies { implementation("com.example:common:1.0") } } }
 ---
 "com.example:tool:1.0"
 "com.example:lib:1.0"
@@ -84,6 +85,7 @@ dependencies {
 """com.example:raw:1.0"""
 "com.example:lib:1.0"
 "com.example:constraint:1.0"
+"com.example:common:1.0"
 === groovy coordinates
 dependencies {
     implementation 'com.example:lib:1.0'
@@ -186,6 +188,9 @@ dependencyResolutionManagement {
     versionCatalogs { create("tools") { from("com.example:catalog:1.0"); version("lib", "1.0"); library("lib", "com.example:lib:1.0") } }
 }
 detekt { toolVersion = "1.0" }
+tasks.register<JavaExec>("gen") { classpath("build/classes", "src/main/resources", "config") }
+openApi(title = "sample", version = "1.0")
+fun DependencyHandler.addTool() { implementation("com.example:tool:1.0") }
 testing { suites { named<JvmTestSuite>("test") { useJUnitJupiter("1.0") } } }
 ---
 === groovy forms out of scope
@@ -198,6 +203,7 @@ plugins {
 ext.libVersion = '1.0'
 ext.lib = [group: 'com.example', name: 'lib', version: '1.0']
 def implementation = 'com.example:lib:1.0'
+openApi title: 'sample', version: '1.0'
 configurations.all { resolutionStrategy.force 'com.example:lib:1.0' }
 dependencies {
     implementation lib

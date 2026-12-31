@@ -4,19 +4,19 @@ internal class VersionLiterals(private val source: String, private val kotlin: B
     fun find(): List<String> =
         find(ScriptParser(source, kotlin).nodes()).map { source.substring(it).replace(Regex("""\s+"""), " ") }
 
-    private fun find(nodes: List<Node>): List<IntRange> = nodes.flatMapIndexed { index, node ->
+    private fun find(nodes: List<Node>, inDependencies: Boolean = false): List<IntRange> = nodes.flatMapIndexed { index, node ->
         val following = nodes.subList(index + 1, nodes.size)
         val own = when {
             node.kind == Kind.WORD && node.text in pluginCalls -> listOfNotNull(pluginVersion(node, statement(following)))
-            node.kind != Kind.BLOCK && dependencyCalls.matches(node.text) -> dependencyVersions(node, following)
+            inDependencies && node.kind != Kind.BLOCK && dependencyCalls.matches(node.text) -> dependencyVersions(node, following)
             else -> emptyList()
         }
-        own + find(node.children)
+        own + find(node.children, inDependencies || nodes.getOrNull(index - 1).isWord("dependencies"))
     }
 
     private fun pluginVersion(call: Node, statement: List<Node>): IntRange? {
         val id = statement.firstOrNull()?.takeIf { it.kind == Kind.STRING || it.isBlock("(") } ?: return null
-        val following = statement.dropWhile { !it.isVersionWord() }.drop(1)
+        val following = statement.dropWhile { !it.isWord("version") }.drop(1)
         val argument = following.firstOrNull() ?: return null
         val next = following.getOrNull(1)
         val isWhole = next == null || next.text == "apply" || next.isSymbol(",") || (argument.isBlock("(") && next.isSymbol("."))
@@ -52,7 +52,7 @@ internal class VersionLiterals(private val source: String, private val kotlin: B
     private fun continues(nodes: List<Node>, newline: Int): Boolean {
         val previous = nodes.getOrNull(newline - 1)
         val next = nodes.drop(newline).firstOrNull { !it.isSymbol("\n") }
-        return previous.isSymbol(",.\n") || previous.isVersionWord() || next.isSymbol(".")
+        return previous.isSymbol(",.\n") || previous.isWord("version") || next.isSymbol(".")
     }
 
     private fun arguments(nodes: List<Node>): List<List<Node>> {
@@ -67,7 +67,7 @@ internal class VersionLiterals(private val source: String, private val kotlin: B
 
     private fun Node?.isSymbol(chars: String): Boolean = this?.kind == Kind.SYMBOL && text in chars
 
-    private fun Node?.isVersionWord(): Boolean = this?.kind == Kind.WORD && text == "version"
+    private fun Node?.isWord(word: String): Boolean = this?.kind == Kind.WORD && text == word
 
     private fun Node?.isBlock(open: String): Boolean = this?.kind == Kind.BLOCK && text == open
 

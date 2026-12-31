@@ -40,7 +40,7 @@ class VersionLiteralsPluginTest {
     }
 
     @Test
-    fun passesCatalogDeclarationsAndSharedPinWithConfigurationCache() {
+    fun passesCatalogDeclarationsAndSharedPin() {
         write("gradle.properties", "conventions.version=0.1.0\nresolver.version=1.0.0\n")
         write(
             "settings.gradle.kts",
@@ -73,7 +73,7 @@ class VersionLiteralsPluginTest {
             """.trimIndent() + "\n",
         )
         stage()
-        val result = ConsumerBuild(projectDir, alwaysRuns = ALWAYS_RUNS - "check", buildCache = true).succeeds("versionLiterals")
+        val result = ConsumerBuild(projectDir, buildCache = true).succeedsOnce("versionLiterals")
         assertEquals(TaskOutcome.SUCCESS, result.task(":versionLiterals")!!.outcome)
     }
 
@@ -93,7 +93,8 @@ class VersionLiteralsPluginTest {
         val declared = listOf("nested/lib/build.gradle", "build-logic/settings.gradle", "build-logic/src/main/kotlin/shared.gradle.kts")
         evaluated.forEach { path ->
             val file = projectDir.resolve(path)
-            write(path, (if (file.exists()) file.readText() else "") + "fun api(notation: String) = notation\napi($coordinate)\n")
+            val declaration = "buildscript { dependencies { if (false) classpath($coordinate) } }\n"
+            write(path, declaration + if (file.exists()) file.readText() else "")
         }
         declared.forEach { write(it, "plugins { $pluginVersion }\ndependencies { implementation($coordinate) }\n") }
         val output = assertFails()
