@@ -1,3 +1,11 @@
+## Why
+
+- A version typed into a build script does not follow the version catalog, so an update of the catalog misses it and modules can build against different releases of one library.
+- A rule that versions belong in the catalog has to be repeated in each review if it is only written down. Here `check` fails on the most common forms.
+- An existing build can rarely replace every typed version at once. With the allowlist it can turn the check on first, and the list may only shrink after that.
+
+## Usage
+
 Apply `conventions.version-literals` to the root project to fail `check` on versions typed into tracked Gradle scripts. It reports a version only when it is a plain string in one of these calls:
 
 - A dependency call inside a `dependencies { }` block with `"group:name:version"`, with a `version` argument or map entry, or, in Kotlin, with the version as the third argument. The version must be a direct argument of the call. The calls are `api`, `implementation`, `classpath`, `kapt`, `ksp`, `platform` and `enforcedPlatform`, names that start with `kapt` or `ksp`, and names that end in `Api`, `Implementation`, `Only`, `Processor` or `Plugins`.
