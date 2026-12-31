@@ -1,3 +1,11 @@
+## Why
+
+- A repository can hold npm projects besides the front end, such as a documentation site. When `check` does not run their scripts, a lint or formatting error there stays unnoticed until someone runs the scripts by hand.
+- Each npm project otherwise needs its own installation task and a task per script. When those tasks do not declare the lockfile as an input, the scripts run with the old dependencies after an update.
+- `npm ci` deletes `node_modules` first, so two tasks that install in the same directory can break each other. Here the build fails when two registrations share a directory.
+
+## Usage
+
 Apply `conventions.npm-checks` next to `alias(conventions.plugins.node.gradle)` to check npm projects other than the front end. Register each one by name in the `npmChecks` block, for example `register("docs") { directory = file("docs"); scripts = listOf("lint", "format:check") }`:
 
 | Setting | Default |
