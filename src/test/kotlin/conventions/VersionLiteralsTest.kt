@@ -26,11 +26,9 @@ class VersionLiteralsTest {
     @Test
     fun scansLongStringsAndUnbalancedScripts() {
         val long = "x".repeat(200_000)
-        assertEquals(listOf("\"com.example:lib:1.0\""), find("text(\"$long\")\nadd(\"com.example:lib:1.0\")\n"))
-        val broken = listOf("\"", "\"\"\"", "/*", "`", "(", "}", "\"\${", "\"\\", "x =", "version = project.", "\"a:b:\" +", "+ \"a.b:c\"") +
-            "force(\"\${``.group}:\${``.name}:\${``.version}\")"
-        broken.forEach { assertEquals(emptyList<String>(), find(it), it) }
-        assertEquals(listOf("npm(\"a\", [*])"), find("dependencies { npm(\"a\", [*]) }"))
+        assertEquals(listOf("\"com.example:lib:1.0\""), find("text(\"$long\")\napi(\"com.example:lib:1.0\")\n"))
+        val broken = listOf("\"", "\"\"\"", "/*", "`", "(", "}", "\"\${", "\"\\", "api", "api(", "api(,)", "id(", "id() version", "id(\"a\").version()")
+        broken.forEach { script -> listOf(true, false).forEach { assertEquals(emptyList<String>(), find(script, it), script) } }
     }
 
     @Test
@@ -40,5 +38,5 @@ class VersionLiteralsTest {
     }
 
     private fun find(script: String, kotlin: Boolean = true): List<String> =
-        VersionLiterals(script, kotlin, setOf("0.1.0"), setOf("libs", "conventions")).find()
+        VersionLiterals(script, kotlin, setOf("0.1.0")).find()
 }

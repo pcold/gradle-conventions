@@ -1,11 +1,9 @@
 package conventions
 
 import org.gradle.api.Project
-import org.gradle.api.artifacts.VersionCatalogsExtension
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.Property
-import org.gradle.api.provider.SetProperty
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.Internal
 
@@ -14,7 +12,6 @@ abstract class VersionLiteralsExtension {
     @get:Input abstract val excludePatterns: ListProperty<String>
     @get:Internal abstract val allowlistFile: RegularFileProperty
     @get:Input abstract val baseRef: Property<String>
-    @get:Input abstract val catalogNames: SetProperty<String>
     @get:Input abstract val sharedVersion: Property<String>
 }
 
@@ -28,7 +25,6 @@ class VersionLiteralsPlugin : ConventionPlugin() {
         project.pluginManager.apply("base")
         val versionLiterals = project.tasks.register("versionLiterals", VersionLiteralsTask::class.java) {
             settings.set(extension)
-            rootCatalogNames.set(project.extensions.findByType(VersionCatalogsExtension::class.java)?.catalogNames.orEmpty())
             projectDirectory.set(project.layout.projectDirectory)
         }
         project.tasks.named("check").configure { dependsOn(versionLiterals) }

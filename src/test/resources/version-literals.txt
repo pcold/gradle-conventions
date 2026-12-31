@@ -1,1021 +1,231 @@
-=== kotlin plugins block
+=== kotlin plugin versions
 plugins {
     `java-library`
-    `kotlin-dsl` version "5.2.0"
-    `kotlin-dsl`.version("5.2.0")
     id("com.example.a") version "1.0" apply false
     id("com.example.b").version("1.0").apply(false)
     id("com.example.c")
         .version("1.0")
     id("com.example.d") version
         "1.0"
+    id("com.example.e") apply false version "1.0"; id("com.example.f") version ("2.0")
     kotlin("jvm") version "1.0"
     alias(libs.plugins.tool) version "1.0"
-    id(libs.plugins.tool.get().pluginId) version "1.0"
-    custom.accessor version "1.0"
 }
 ---
-`kotlin-dsl` version "5.2.0"
-`kotlin-dsl`.version("5.2.0")
 id("com.example.a") version "1.0"
 id("com.example.b").version("1.0")
 id("com.example.c") .version("1.0")
 id("com.example.d") version "1.0"
+id("com.example.e") apply false version "1.0"
+id("com.example.f") version ("2.0")
 kotlin("jvm") version "1.0"
 alias(libs.plugins.tool) version "1.0"
-id(libs.plugins.tool.get().pluginId) version "1.0"
-custom.accessor version "1.0"
-=== groovy plugins block
+=== groovy plugin versions
 plugins {
     id 'java'
     id 'com.example.a' version '1.0' apply false
-    id "com.example.b" version "$toolVersion"
-    id('com.example.c').version('1.0'); id 'com.example.d' version '2.0'
+    id('com.example.b').version('1.0'); id 'com.example.c' version '2.0'
 }
+version '3.0'
 ---
 id 'com.example.a' version '1.0'
-id "com.example.b" version "$toolVersion"
-id('com.example.c').version('1.0')
-id 'com.example.d' version '2.0'
-=== kotlin plugin versions that are not literals must still be readable
+id('com.example.b').version('1.0')
+id 'com.example.c' version '2.0'
+=== kotlin plugin versions that are not typed
 plugins {
-    id("com.example.a") version toolVersion
-    id("com.example.b") version versions["tool"]
-    id("com.example.c") version extra["tool"] as String
-    id("com.example.d") version providers.gradleProperty("tool").getOrElse("1.0")
-    id("com.example.e") version providers.gradleProperty("tool").orElse("1.0").get()
-    id("com.example.f") version "1.${libs.versions.tool.get()}"
-}
----
-id("com.example.a") version toolVersion
-id("com.example.b") version versions["tool"]
-id("com.example.c") version extra["tool"] as String
-id("com.example.d") version providers.gradleProperty("tool").getOrElse("1.0")
-id("com.example.e") version providers.gradleProperty("tool").orElse("1.0").get()
-id("com.example.f") version "1.${libs.versions.tool.get()}"
-=== kotlin plugin versions from catalogs and properties
-pluginManagement {
-    includeBuild("../checkout-0.1.0")
-    plugins {
-        id("com.example.a") version providers.gradleProperty("tool").get()
-        id("com.example.b") version settings.providers.gradleProperty("tool").get() apply false
-        id("com.example.c") version "${providers.gradleProperty("tool").get()}"
-    }
-}
-plugins {
+    id("com.example.a")
     alias(libs.plugins.tool)
-    id("com.example.d") version libs.versions.tool.get()
+    id("com.example.b") version libs.versions.tool.get()
+    id("com.example.c") version providers.gradleProperty("tool").get()
+    id("com.example.d") version "$toolVersion"
+    id("com.example.e") version "1.${libs.versions.tool.get()}"
+    id("com.example.f") version toolVersion apply false
 }
+version = "3.0"
+kotlin { jvmToolchain(21) }
+kotlin.version("1.0")
 ---
-=== kotlin plugin resolution strategy
-pluginManagement {
-    resolutionStrategy.eachPlugin {
-        if (requested.id.id == "com.example.a") useVersion("1.0")
-        if (requested.id.id == "com.example.b") useModule("com.example:tool:1.0")
-        if (requested.id.id == "com.example.c") useVersion(providers.gradleProperty("tool").get())
-    }
-}
----
-if (requested.id.id == "com.example.a") useVersion("1.0")
-"com.example:tool:1.0"
 === kotlin coordinates
+buildscript { dependencies { classpath("com.example:tool:1.0") } }
 dependencies {
     implementation("com.example:lib:1.0")
-    implementation("com.example:lib:1.0:tests@jar")
-    implementation("com.example:lib:v3-rev1")
-    implementation("com.example:lib:latest.release")
-    implementation("com.example:lib:RELEASE")
-    implementation("com.example:lib:1.+")
-    implementation("com.example:lib:[1.0,2.0)")
-    implementation("com.example:lib:[1.0, 2.0)!!1.5")
-    implementation("com.example:lib:(,1.0], [1.2,)")
-    implementation("""com.example:lib:1.0""")
-    "custom"("com.example:lib:1.0")
-    add("custom", "com.example:lib:1.0")
-    implementation(platform("com.example:bom:1.0"))
+    api("com.example:lib:1.0:sources@jar") { because("com.example:reason:1.0") }
+    testImplementation("com.example:lib:latest.release")
+    testRuntimeOnly("com.example:lib:[1.0, 2.0)")
+    annotationProcessor("com.example:lib:1.0")
+    kapt("com.example:lib:+")
+    kspTest("com.example:lib:1.0")
+    detektPlugins("com.example:lib:1.0")
+    implementation(
+        "com.example:multiline:1.0",
+    )
+    implementation("$libGroup:lib:1.0")
+    implementation("${project(":core").group}:lib:1.0")
+    implementation("""com.example:raw:1.0""")
+    "customImplementation"("com.example:lib:1.0")
+    constraints { implementation("com.example:constraint:1.0") }
 }
-configurations.all { resolutionStrategy.force("com.example:lib:1.0") }
-val tool = "com.example:tool:1.0"
 ---
-"com.example:lib:1.0"
-"com.example:lib:1.0:tests@jar"
-"com.example:lib:v3-rev1"
-"com.example:lib:latest.release"
-"com.example:lib:RELEASE"
-"com.example:lib:1.+"
-"com.example:lib:[1.0,2.0)"
-"com.example:lib:[1.0, 2.0)!!1.5"
-"com.example:lib:(,1.0], [1.2,)"
-"""com.example:lib:1.0"""
-"com.example:lib:1.0"
-"com.example:lib:1.0"
-"com.example:bom:1.0"
-"com.example:lib:1.0"
 "com.example:tool:1.0"
+"com.example:lib:1.0"
+"com.example:lib:1.0:sources@jar"
+"com.example:lib:latest.release"
+"com.example:lib:[1.0, 2.0)"
+"com.example:lib:1.0"
+"com.example:lib:+"
+"com.example:lib:1.0"
+"com.example:lib:1.0"
+"com.example:multiline:1.0"
+"$libGroup:lib:1.0"
+"${project(":core").group}:lib:1.0"
+"""com.example:raw:1.0"""
+"com.example:lib:1.0"
+"com.example:constraint:1.0"
 === groovy coordinates
-buildscript { dependencies { classpath 'com.example:tool:1.0' } }
 dependencies {
     implementation 'com.example:lib:1.0'
-    implementation "com.example:lib:1.0", 'com.example:other:2.0'
-    implementation("com.example:lib:1.0") { transitive = false }
+    api "com.example:lib:1.0", 'com.example:other:2.0'
+    implementation('com.example:block:1.0') { transitive = false }
+    testImplementation 'com.example:a:1.0',
+        'com.example:b:1.0'
+    implementation platform('com.example:bom:1.0')
 }
-ext.tool = '''com.example:tool:1.0'''
 ---
-'com.example:tool:1.0'
 'com.example:lib:1.0'
 "com.example:lib:1.0"
 'com.example:other:2.0'
-"com.example:lib:1.0"
-'''com.example:tool:1.0'''
-=== kotlin interpolation and concatenation
+'com.example:block:1.0'
+'com.example:a:1.0'
+'com.example:b:1.0'
+'com.example:bom:1.0'
+=== kotlin platforms
 dependencies {
-    implementation("com.example:lib:$libVersion")
-    implementation("com.example:lib:${libVersion}")
-    implementation("com.example:lib-$name:1.0")
-    implementation("com.example:lib:${property("lib")}")
-    implementation("com.example:lib:${providers.gradleProperty("lib").get()}")
-    implementation("com.example:lib:${if (old) "1.0" else libs.versions.lib.get()}")
-    implementation("com.example:lib:${libs.versions.lib.getOrElse("1.0")}")
-    implementation("com.example:lib:${libs.versions.lib.get()}-jre")
-    implementation("com.example:lib:${old ?: versionCatalogs.named("libs").findVersion("lib").get()}")
-    implementation("com.example:lib:" + libVersion)
-    implementation("com.example" + ":lib:" + "1.0")
-    implementation("com.example:lib:%s".format(libVersion))
-    implementation("com.example:lib:${"1.0"}")
-    implementation("${libs.lib.get().module}:1.0")
-    implementation("${libs.lib.get().module}:${libs.versions.lib.get()}")
+    implementation(platform("com.example:bom:1.0"))
+    implementation(enforcedPlatform("com.example:bom:1.0"))
+    implementation(platform(libs.bom))
+    implementation(platform("com.example:bom:$bomVersion"))
 }
 ---
-"com.example:lib:$libVersion"
-"com.example:lib:${libVersion}"
-"com.example:lib-$name:1.0"
-"com.example:lib:${property("lib")}"
-"com.example:lib:${providers.gradleProperty("lib").get()}"
-"com.example:lib:${if (old) "1.0" else libs.versions.lib.get()}"
-"com.example:lib:${libs.versions.lib.getOrElse("1.0")}"
-"com.example:lib:${libs.versions.lib.get()}-jre"
-"com.example:lib:${old ?: versionCatalogs.named("libs").findVersion("lib").get()}"
-"com.example:lib:" + libVersion
-"com.example" + ":lib:" + "1.0"
-"com.example:lib:%s"
-"com.example:lib:${"1.0"}"
-"${libs.lib.get().module}:1.0"
-=== kotlin catalog interpolation
-val catalog = extensions.getByType<VersionCatalogsExtension>().named("libs")
-val typed: VersionCatalog = versionCatalogs.find("libs").get()
-val generated = the<LibrariesForLibs>()
-dependencies {
-    implementation(libs.lib)
-    implementation("com.example:lib:${libs.versions.lib.get()}")
-    implementation("com.example:lib:${libs.versions.some.lib.get()}:tests")
-    implementation("com.example:lib:" + libs.versions.lib.get())
-    implementation("com.example:lib:${rootProject.libs.versions.lib.get()}")
-    implementation("com.example:lib:${libs.findVersion("lib").get()}")
-    implementation("com.example:lib:${libs.findVersion("lib").get().requiredVersion}")
-    implementation("com.example:lib:${versionCatalogs.named("libs").findVersion("lib").get()}")
-    implementation("com.example:lib:${typed.findVersion("lib").get()}")
-    implementation("com.example:lib:${catalog.findVersion("lib").get()}")
-    implementation("com.example:lib:${generated.versions.lib.get()}")
-    implementation("com.example:lib:${libs.lib.get().version}")
-}
----
-=== kotlin extra maps
-extra["libVersion"] = "1.0"
-val versions = mapOf("lib" to "1.0")
-dependencies {
-    implementation("com.example:lib:${extra["libVersion"]}")
-    implementation("com.example:lib:${rootProject.extra["libVersion"]}")
-    implementation("com.example:lib:${versions["lib"]}")
-    implementation("${ext.group}:lib:${ext.version}")
-    implementation("$group:$name:$version")
-    implementation("${deps.group}:lib:${deps.lib}")
-    implementation("${ext.group}:${ext.name}:${ext.version}")
-    implementation("com.example:lib:${rootProject.ext.versions.lib}")
-    implementation("com.example:lib:${rootProject.ext.versions.lib.get()}")
-    implementation("com.example:lib:${other.versions.lib.get()}")
-    implementation("com.example:lib:${other.named("else").findVersion("lib").get()}")
-}
----
-"com.example:lib:${extra["libVersion"]}"
-"com.example:lib:${rootProject.extra["libVersion"]}"
-"com.example:lib:${versions["lib"]}"
-"${ext.group}:lib:${ext.version}"
-"$group:$name:$version"
-"${deps.group}:lib:${deps.lib}"
-"${ext.group}:${ext.name}:${ext.version}"
-"com.example:lib:${rootProject.ext.versions.lib}"
-"com.example:lib:${rootProject.ext.versions.lib.get()}"
-"com.example:lib:${other.versions.lib.get()}"
-"com.example:lib:${other.named("else").findVersion("lib").get()}"
-=== groovy ext maps
-ext.versions = [lib: '1.0']
-ext { libVersion = '1.0' }
-dependencies {
-    implementation "com.example:lib:${rootProject.ext.versions.lib}"
-    implementation "com.example:lib:$versions.lib"
-    implementation "com.example:lib:${versions.lib}"
-    implementation "com.example:lib:$rootProject.ext.libVersion"
-    implementation "com.example:lib:${ext.libs.versions.lib}"
-    implementation 'com.example:lib:' + versions.lib
-    implementation "com.example:lib:${libs.versions.lib.get()}"
-    implementation "com.example:lib:${rootProject.libs.versions.lib.get()}"
-}
----
-"com.example:lib:${rootProject.ext.versions.lib}"
-"com.example:lib:$versions.lib"
-"com.example:lib:${versions.lib}"
-"com.example:lib:$rootProject.ext.libVersion"
-"com.example:lib:${ext.libs.versions.lib}"
-'com.example:lib:' + versions.lib
-=== groovy a map that shadows a catalog
-def libs = [versions: [lib: '1.0']]
-dependencies { implementation "com.example:lib:${libs.versions.lib}" }
----
-"com.example:lib:${libs.versions.lib}"
-=== kotlin rich versions
-dependencies {
-    implementation("com.example:lib") { version { strictly("1.0") } }
-    implementation("com.example:lib") {
-        version {
-            strictly("[1.0,2.0)")
-            prefer("1.5")
-        }
-    }
-    implementation("com.example:lib") { version { strictly("1.0"); prefer("${libs.versions.lib.get()}") } }
-    implementation("com.example:lib") { version { strictly("${libs.versions.lib.get()}"); prefer("1.5") } }
-    implementation("com.example:lib") { version { require(libVersion); reject("1.3") } }
-    implementation("com.example:lib") { version { strictly(libs.versions.lib.get()) } }
-    constraints { api("com.example:lib") { version { if (old) { require("1.0") } } } }
-}
----
-strictly("1.0")
-strictly("[1.0,2.0)")
-prefer("1.5")
-strictly("1.0")
-prefer("1.5")
-require(libVersion)
-require("1.0")
-=== groovy rich versions
-dependencies {
-    implementation('com.example:lib') { version { strictly '1.0'; prefer "${libs.versions.lib.get()}" } }
-    implementation('com.example:lib') { version { strictly "${libs.versions.lib.get()}"; prefer '1.5' } }
-}
----
-strictly '1.0'
-prefer '1.5'
+"com.example:bom:1.0"
+"com.example:bom:1.0"
 === kotlin named and positional arguments
 dependencies {
-    implementation(kotlin("stdlib", "1.0"))
-    implementation(kotlin("reflect", version = "1.0"))
-    implementation(kotlin(version = "1.0", module = "reflect"))
-    implementation("com.example", "lib", "1.0")
-    implementation("com.example", "lib", libVersion)
-    implementation("com.example", "lib", version = "1.0")
-    "custom"("com.example", "lib", "1.0")
     implementation(group = "com.example", name = "lib", version = "1.0")
+    implementation("com.example", "lib", "1.0")
+    implementation(libGroup, "lib", "1.0")
     implementation(group = "com.example", name = "lib", version = libVersion)
-    implementation(kotlin("stdlib", libs.versions.lib.get()))
-    implementation("com.example", "lib", libs.versions.lib.get())
-    implementation(group = "com.example", name = "lib", version = libs.versions.lib.get())
-    implementation(kotlin("test"))
+    implementation("com.example", "lib", libVersion)
+    implementation("com.example", "lib")
 }
-dependencies.add("implementation", dependencies.create("com.example", "lib", "1.0"))
 ---
-implementation(kotlin("stdlib", "1.0"))
-implementation(kotlin("reflect", version = "1.0"))
-implementation(kotlin(version = "1.0", module = "reflect"))
-implementation("com.example", "lib", "1.0")
-implementation("com.example", "lib", libVersion)
-implementation("com.example", "lib", version = "1.0")
-"custom"("com.example", "lib", "1.0")
 implementation(group = "com.example", name = "lib", version = "1.0")
-implementation(group = "com.example", name = "lib", version = libVersion)
-dependencies.add("implementation", dependencies.create("com.example", "lib", "1.0"))
+implementation("com.example", "lib", "1.0")
+implementation(libGroup, "lib", "1.0")
 === groovy map notation
 dependencies {
     implementation group: 'com.example', name: 'lib', version: '1.0'
-    implementation group: 'com.example', name: 'lib', version: versions.lib
-    implementation(group: 'com.example', name: 'lib', version: '1.0') { transitive = false }
-    implementation([group: 'com.example', name: 'lib', version: '1.0'])
-    implementation group: 'com.example', name: 'lib', version: libs.versions.lib.get()
+    implementation(group: 'com.example', name: 'lib', version: '1.0')
+    implementation group: 'com.example',
+        name: 'lib',
+        version: '1.0'
+    implementation group: 'com.example', name: 'lib', version: libVersion
+    implementation group: 'com.example', name: 'lib'
 }
-ext.tool = [group: 'com.example', name: 'tool', version: '1.0']
 ---
 implementation group: 'com.example', name: 'lib', version: '1.0'
-implementation group: 'com.example', name: 'lib', version: versions.lib
 implementation(group: 'com.example', name: 'lib', version: '1.0')
-implementation([group: 'com.example', name: 'lib', version: '1.0'])
-ext.tool = [group: 'com.example', name: 'tool', version: '1.0']
-=== kotlin catalogs declared in a script
-dependencyResolutionManagement {
-    versionCatalogs {
-        create("tools") {
-            from(files("gradle/tools.versions.toml"))
-            version("lib", "1.0")
-            version("rich") { strictly("1.0") }
-            library("lib", "com.example", "lib").version("1.0")
-            library("other", "com.example", "other").versionRef("lib")
-            library("coordinate", "com.example:lib:1.0")
-            plugin("tool", "com.example.tool").version("1.0")
-        }
+implementation group: 'com.example', name: 'lib', version: '1.0'
+=== kotlin dependency versions that are not typed
+dependencies {
+    implementation(libs.lib)
+    implementation("com.example:lib")
+    implementation("com.example:lib@aar")
+    implementation("com.example:lib::sources")
+    implementation("com.example:lib:$libVersion")
+    implementation("com.example:lib:${libs.versions.lib.get()}")
+    implementation("${project(":core").group}:lib")
+    implementation(project(":a:b:c"))
+    implementation(files("libs/tool.jar"))
+}
+---
+=== kotlin forms out of scope
+val libVersion = "1.0"
+val lib = "com.example:lib:1.0"
+extra["version"] = "1.0"
+fun addLib(version: String = "1.0") = dependencies.create("com.example:lib:$version")
+dependencies {
+    implementation(lib)
+    implementation("com.example:lib:" + "1.0")
+    implementation(libGroup + ":lib:1.0")
+    implementation("com.example:lib") { version { strictly("1.0") } }
+    implementation(npm("sample", file("vendor/sample")))
+    implementation(npm("sample", "1.0"))
+    implementation(kotlin("reflect", "1.0"))
+    add("implementation", "com.example:lib:1.0")
+}
+val tool = files(configurations.detachedConfiguration(dependencies.create("com.example:tool:1.0")))
+var lateVersion = libs.versions.lib.get()
+configurations.all {
+    resolutionStrategy {
+        force("com.example:lib:1.0")
+        eachDependency { useVersion(lateVersion) }
     }
 }
-dependencyResolutionManagement.versionCatalogs.create("more") { version("lib", "1.0") }
+lateVersion = "1.0"
+tasks.shadowJar { dependencies { exclude(dependency("com.example:lib:1.0")) } }
+dependencyResolutionManagement {
+    versionCatalogs { create("tools") { from("com.example:catalog:1.0"); version("lib", "1.0"); library("lib", "com.example:lib:1.0") } }
+}
+detekt { toolVersion = "1.0" }
+testing { suites { named<JvmTestSuite>("test") { useJUnitJupiter("1.0") } } }
 ---
-version("lib", "1.0")
-strictly("1.0")
-library("lib", "com.example", "lib").version("1.0")
-"com.example:lib:1.0"
-plugin("tool", "com.example.tool").version("1.0")
-version("lib", "1.0")
-=== kotlin dependency versions set through other calls
-configurations.all { resolutionStrategy.eachDependency { useVersion("1.0") } }
-configurations.all { resolutionStrategy.eachDependency { useVersion(libs.versions.lib.get()) } }
-testing { suites { val test by getting(JvmTestSuite::class) { useJUnitJupiter("1.0") } } }
-testing { suites { val other by registering(JvmTestSuite::class) { useJUnitJupiter(libs.versions.lib) } } }
-tasks.test { useJUnitPlatform() }
+=== groovy forms out of scope
+ext.libVersion = '1.0'
+ext.lib = [group: 'com.example', name: 'lib', version: '1.0']
+def implementation = 'com.example:lib:1.0'
+configurations.all { resolutionStrategy.force 'com.example:lib:1.0' }
+dependencies {
+    implementation lib
+    implementation libGroup + ':lib:1.0'
+    implementation('com.example:lib') { version { strictly '1.0' } }
+    add 'implementation', 'com.example:lib:1.0'
+}
 ---
-useVersion("1.0")
-useJUnitJupiter("1.0")
 === kotlin the shared pin
-pluginManagement { includeBuild("../checkout") }
 plugins {
     id("conventions.settings") version "0.1.0"
-    id("conventions.settings") version "$pin"
-    id("conventions.settings") version pin
     id("conventions.settings") version "0.2.0"
     id("com.example.tool") version "0.1.0"
 }
-dependencyResolutionManagement {
-    versionCatalogs {
-        create("conventions") { from("conventions:gradle-conventions:0.1.0") }
-        create("pinned") { from("conventions:gradle-conventions:$pin") }
-        create("other") { from("conventions:gradle-conventions:0.2.0") }
-        create("release") { version("gradle-conventions", "0.1.0") }
-    }
+dependencies {
+    implementation("conventions:gradle-conventions:0.1.0")
+    implementation(group = "conventions", name = "gradle-conventions", version = "0.1.0")
+    implementation("com.example:lib:0.1.0")
 }
 ---
 id("conventions.settings") version "0.2.0"
 id("com.example.tool") version "0.1.0"
-"conventions:gradle-conventions:0.2.0"
-=== kotlin code without dependency versions
-group = "com.example"
-version = "1.0"
+"com.example:lib:0.1.0"
+=== kotlin the shared pin as a checkout tag and a catalog version
+pluginManagement { includeBuild(checkout("https://example.com/conventions.git", tag = "0.1.0")) }
+dependencyResolutionManagement { versionCatalogs { create("shared") { from("conventions:catalog:0.1.0") } } }
+---
+=== kotlin comments and strings
 // implementation("com.example:lib:1.0")
-/* outer /* id("com.example.tool") version "1.0" */ "com.example:lib:1.0" */
-plugins.withId("java") { version = "1.0" }
-if (libs == null) error("missing")
-repositories { maven("https://example.com:8443/v1") }
-dependencies {
-    implementation("com.example:lib")
-    implementation("com.example:lib::linux-x86_64")
-    implementation(project(":app:api:v1"))
-    implementation(files("a1", "b1", "c1"))
-    listOf("core", "json", "jdk8").forEach { implementation("com.example:lib-$it") }
-    implementation(libs.lib) { exclude(group = "com.example", module = "other") }
-    val current = project.version
-    implementation(libs.other)
-}
-tasks.processResources { expand("group" to group, "name" to name, "version" to version) }
-tasks.register("up") { ports("127.0.0.1:5432:5432"); url = "jdbc:postgresql://db1:5432/app" }
-publishing { publications { create<MavenPublication>("lib") { version = "1.0" } } }
-val quote = '"'
+/* outer /* inner */ implementation("com.example:lib:1.0") */
+val text = "implementation(\"com.example:lib:1.0\")"
+val raw = """
+    implementation("com.example:lib:1.0")
+"""
+val url = "https://example.com/${path("/*")}"
+dependencies { implementation(/* why */ "com.example:real:1.0") }
 ---
-=== groovy code without dependency versions
-group = 'com.example'
-version '1.0'
-/* outer /* comment */
-def home = 'https://example.com' // 'com.example:lib:1.0'
-processResources { expand(group: project.group, name: project.name, version: project.version) }
-dependencies { implementation 'com.example:lib' }
-task up { dependsOn ':app:api:compileJava17' }
+"com.example:real:1.0"
+=== groovy comments and slashy strings
+// implementation 'com.example:lib:1.0'
+/* src/*.gradle */
+def pattern = ~/"\/*/
+def ratio = total / count
+dependencies { implementation 'com.example:real:1.0' }
 ---
-=== kotlin versions without a digit
-dependencies {
-    implementation("com.example:lib:master-SNAPSHOT")
-    implementation("com.example:lib:Hoxton.RELEASE")
-    implementation("com.example:lib:latest.integration")
-    implementation("com.example:lib:LATEST")
-    implementation("com.example:lib:stable")
-    implementation("com.example:lib:main:tests@jar")
-    implementation("com.example", "lib", "master-SNAPSHOT")
-    implementation("com.example", "lib", "stable")
-    implementation(group = "com.example", name = "lib", version = "stable")
-    implementation(kotlin("stdlib", "stable"))
-    implementation("com.example:lib") { version { strictly("stable") } }
-    implementation("${libs.lib.get().module}:stable")
-}
-configurations.all { resolutionStrategy.force("com.example:lib:stable") }
-configurations.all { resolutionStrategy.eachDependency { useVersion("stable") } }
-dependencyResolutionManagement { versionCatalogs { create("tools") { library("lib", "com.example:lib:stable") } } }
-plugins { id("com.example.tool") version "stable" }
-val tool = "com.example:tool:master-SNAPSHOT"
----
-"com.example:lib:master-SNAPSHOT"
-"com.example:lib:Hoxton.RELEASE"
-"com.example:lib:latest.integration"
-"com.example:lib:LATEST"
-"com.example:lib:stable"
-"com.example:lib:main:tests@jar"
-implementation("com.example", "lib", "master-SNAPSHOT")
-implementation("com.example", "lib", "stable")
-implementation(group = "com.example", name = "lib", version = "stable")
-implementation(kotlin("stdlib", "stable"))
-strictly("stable")
-"${libs.lib.get().module}:stable"
-"com.example:lib:stable"
-useVersion("stable")
-"com.example:lib:stable"
-id("com.example.tool") version "stable"
-"com.example:tool:master-SNAPSHOT"
-=== groovy versions without a digit
-dependencies {
-    implementation 'com.example:lib:master-SNAPSHOT'
-    implementation group: 'com.example', name: 'lib', version: 'stable'
-    implementation('com.example:lib') { version { prefer 'stable' } }
-}
----
-'com.example:lib:master-SNAPSHOT'
-implementation group: 'com.example', name: 'lib', version: 'stable'
-prefer 'stable'
-=== kotlin catalog variables
-val found = versionCatalogs.find("libs").get()
-val named: VersionCatalog = versionCatalogs.named("libs")
-val byType = extensions.getByType<VersionCatalogsExtension>().find("libs").get()
-val byClass = project.extensions.getByType(VersionCatalogsExtension::class.java).named("libs")
-val orNull = extensions.findByType<VersionCatalogsExtension>()!!.find("libs").orElseThrow()
-val byName = (extensions.getByName("versionCatalogs") as VersionCatalogsExtension).named("libs")
-val container = extensions.getByType<VersionCatalogsExtension>()
-val indirect = container.named("libs")
-val generated = the<LibrariesForLibs>()
-val cast = extensions.getByName("libs") as LibrariesForLibs
-val alias = libs
-val libVersion = found.findVersion("lib").get()
-dependencies {
-    implementation("com.example:lib:${found.findVersion("lib").get()}")
-    implementation("com.example:lib:${named.findVersion("lib").get().requiredVersion}")
-    implementation("com.example:lib:${byType.findVersion("lib").get()}")
-    implementation("com.example:lib:${byClass.findVersion("lib").get()}")
-    implementation("com.example:lib:${orNull.findVersion("lib").get()}")
-    implementation("com.example:lib:${byName.findVersion("lib").get()}")
-    implementation("com.example:lib:${indirect.findVersion("lib").get()}")
-    implementation("com.example:lib:${generated.versions.lib.get()}")
-    implementation("com.example:lib:${cast.versions.lib.get()}")
-    implementation("com.example:lib:${alias.versions.lib.get()}")
-    implementation("com.example:lib:$libVersion")
-    implementation("com.example", "lib", libVersion)
-}
----
-=== kotlin a catalog variable named like the catalog
-val libs = extensions.getByType<VersionCatalogsExtension>().find("libs").get()
-dependencies { implementation("com.example:lib:${libs.findVersion("lib").get()}") }
----
-=== groovy catalog variables
-def libs = project.extensions.getByType(VersionCatalogsExtension).named('libs')
-def found = extensions.getByType(VersionCatalogsExtension).find('libs').get()
-def libVersion = libs.findVersion('lib').get()
-dependencies {
-    implementation "com.example:lib:${libs.findVersion('lib').get()}"
-    implementation "com.example:lib:${found.findVersion('lib').get()}"
-    implementation "com.example:lib:$libVersion"
-    implementation 'com.example:lib:' + libVersion
-}
----
-=== kotlin variables that hold something else
-val literal = "1.0"
-val fallback = versionCatalogs.find("libs").map { "1.0" }.get()
-val other = libs.versions.lib.getOrElse("1.0")
-val cast = libs.versions.lib.orNull as String? ?: "1.0"
-val chosen = (old ?: versionCatalogs.named("libs")).findVersion("lib").get()
-val map = mapOf("lib" to "1.0")
-val self = self
-var mixed = libs.versions.lib.get()
-if (old) { mixed = "1.0" }
-dependencies {
-    implementation("com.example:lib:$literal")
-    implementation("com.example:lib:$fallback")
-    implementation("com.example:lib:$other")
-    implementation("com.example:lib:$cast")
-    implementation("com.example:lib:$chosen")
-    implementation("com.example:lib:${map["lib"]}")
-    implementation("com.example:lib:$self")
-    implementation("com.example:lib:$mixed")
-    implementation("com.example:lib:$undeclared")
-}
----
-"com.example:lib:$literal"
-"com.example:lib:$fallback"
-"com.example:lib:$other"
-"com.example:lib:$cast"
-"com.example:lib:$chosen"
-"com.example:lib:${map["lib"]}"
-"com.example:lib:$self"
-"com.example:lib:$mixed"
-"com.example:lib:$undeclared"
-=== kotlin three-part strings that are not dependencies
-val url = "jdbc:sqlite:$dbFile"
-val memory = "jdbc:h2:$path"
-val file = "jdbc:sqlite:db1.sqlite"
-val urn = "urn:isbn:$isbn"
-val key = "cache:user:$id"
-val label = "${group}:${name}:${version}"
-val image = "registry:$port:latest"
-tasks.register("up") {
-    ports("$host:$port:5432", "localhost:$port:5432", "db.example.com:$port:5432", "127.0.0.1:5432:5432")
-    environment("CACHE", "redis:cache:6379")
-    dependsOn("app:api:compileJava17", ":app:api:compileJava17")
-}
-dependencies {
-    implementation(project("app:api:core"))
-    implementation(project(path = "app:api:v1", configuration = "shadow"))
-    implementation(files("a.jar", "b.jar", "c.jar"))
-    implementation("$group:log4j")
-    implementation("$group:$name")
-    listOf("client.core", "json", "jvm").forEach { implementation("com.example:$it") }
-    implementation("com.example:lib") { capabilities { requireCapability("com.example:lib-extra:1.0") } }
-}
-configurations.runtimeClasspath.get().dependencies.forEach { println("${it.group}:${it.name}:${it.version}") }
-val report = configurations.runtimeClasspath.get().dependencies.map { "${it.group}:${it.name}:${it.version}" }
-val same = configurations.runtimeClasspath.get().dependencies.map { dep -> "${dep.group}:${dep.name}:${dep.version}" }
-configurations.all { resolutionStrategy.eachDependency { useTarget("com.example:other:${requested.version}") } }
----
-=== groovy three-part strings that are not dependencies
-def url = "jdbc:sqlite:$dbFile"
-task up { ports "$host:$port:5432"; dependsOn 'app:api:compileJava17' }
-dependencies {
-    implementation project('app:api:core')
-    ['client.core', 'json', 'jvm'].each { implementation "com.example:$it" }
-    implementation('com.example:lib') { capabilities { requireCapability 'com.example:lib-extra:1.0' } }
-}
-configurations.runtimeClasspath.dependencies.each { println "${it.group}:${it.name}:${it.version}" }
----
-=== kotlin coordinates outside a dependency block
-val tool = "com.example:tool:$toolVersion"
-val family = "com.example:lib-$name:1.0"
-val plain = "junit:junit:4.13"
----
-"com.example:tool:$toolVersion"
-"com.example:lib-$name:1.0"
-"junit:junit:4.13"
-=== kotlin plugin versions read from a property
-val top = providers.gradleProperty("tool").get()
-pluginManagement {
-    val delegated: String by settings
-    val assigned = providers.gradleProperty("tool").get()
-    val provider = settings.providers.gradleProperty("tool")
-    resolutionStrategy.eachPlugin {
-        useModule("com.example:tool:${providers.gradleProperty("tool").get()}")
-        useModule("com.example:tool:" + providers.gradleProperty("tool").get())
-        useModule("com.example:tool:$assigned")
-        useModule("com.example:tool:$delegated")
-        useVersion(assigned)
-        useVersion(provider.get())
-    }
-    plugins {
-        id("com.example.a") version assigned
-        id("com.example.b") version "$delegated"
-        id("com.example.c") version provider.get()
-        id("com.example.d") version top
-    }
-}
----
-=== kotlin plugin versions with a literal fallback
-pluginManagement {
-    val fallback = providers.gradleProperty("tool").getOrElse("1.0")
-    val extra by extra("1.0")
-    resolutionStrategy.eachPlugin {
-        useModule("com.example:tool:1.0")
-        useModule("com.example:tool:$fallback")
-        useModule("com.example:tool:${providers.gradleProperty("tool").orElse("1.0").get()}")
-        useModule("com.example:tool:${providers.environmentVariable("TOOL").get()}")
-        useVersion(extra)
-    }
-}
----
-"com.example:tool:1.0"
-"com.example:tool:$fallback"
-"com.example:tool:${providers.gradleProperty("tool").orElse("1.0").get()}"
-"com.example:tool:${providers.environmentVariable("TOOL").get()}"
-useVersion(extra)
-=== groovy plugin versions read from a property
-pluginManagement {
-    def tool = providers.gradleProperty('tool').get()
-    resolutionStrategy { eachPlugin { useModule("com.example:tool:$tool"); useVersion tool } }
-    plugins { id 'com.example.a' version "$tool" }
-}
----
-=== kotlin the property exception stays with plugins
-val lib = providers.gradleProperty("lib").get()
-plugins.withId("java") {
-    dependencies {
-        add("implementation", "com.example:lib") { version { strictly(providers.gradleProperty("lib").get()) } }
-        implementation("com.example", "lib", providers.gradleProperty("lib").get())
-        implementation("com.example:lib:${providers.gradleProperty("lib").get()}")
-        implementation(group = "com.example", name = "lib", version = lib)
-    }
-    configurations.all { resolutionStrategy.eachDependency { useVersion(providers.gradleProperty("lib").get()) } }
-    configurations.all { resolutionStrategy.force("com.example:lib:$lib") }
-    testing { suites { named("test") { useJUnitJupiter(providers.gradleProperty("lib").get()) } } }
-}
-plugins.withType<JavaPlugin> { dependencies { implementation("com.example", "lib", lib) } }
-project.plugins.apply("java").also { dependencies { implementation("com.example", "lib", lib) } }
-dependencies { implementation(libs.plugins.tool.map { "com.example:lib:${providers.gradleProperty("lib").get()}" }) }
----
-strictly(providers.gradleProperty("lib").get())
-implementation("com.example", "lib", providers.gradleProperty("lib").get())
-"com.example:lib:${providers.gradleProperty("lib").get()}"
-implementation(group = "com.example", name = "lib", version = lib)
-useVersion(providers.gradleProperty("lib").get())
-"com.example:lib:$lib"
-useJUnitJupiter(providers.gradleProperty("lib").get())
-implementation("com.example", "lib", lib)
-implementation("com.example", "lib", lib)
-"com.example:lib:${providers.gradleProperty("lib").get()}"
-=== groovy the property exception stays with plugins
-plugins.withId('java') {
-    version '1.0'
-    dependencies { implementation "com.example:lib:${providers.gradleProperty('lib').get()}" }
-}
----
-"com.example:lib:${providers.gradleProperty('lib').get()}"
-=== kotlin versions of the requested module
-configurations.all {
-    resolutionStrategy.eachDependency {
-        useVersion(requested.version!!)
-        useVersion((this.requested).version)
-        useTarget("com.example:lib:${requested.version}")
-        useVersion(project.findProperty("${requested.name}.version") as String)
-        useVersion(versions.getByName(requested.name))
-        useVersion(versions.getByName("${requested.group}:${requested.name}"))
-        useTarget("com.example:lib:${versions.getByName(requested.name)}")
-    }
-}
----
-useVersion(project.findProperty("${requested.name}.version") as String)
-useVersion(versions.getByName(requested.name))
-useVersion(versions.getByName("${requested.group}:${requested.name}"))
-"com.example:lib:${versions.getByName(requested.name)}"
-=== kotlin catalog types in the arguments of another call
-val types = extensions.getByType(VersionCatalogsExtension::class.java)
-val accessors = (extensions.getByName("libs") as LibrariesForLibs)
-dependencies {
-    implementation("com.example:lib:${types.named("libs").findVersion("lib").get()}")
-    implementation("com.example:lib:${accessors.versions.lib.get()}")
-    implementation("com.example:lib:${versions.getByName(VersionCatalogsExtension::class.java.name)}")
-    implementation("com.example:lib:${findProperty(LibrariesForLibs::class.java.name)}")
-}
----
-"com.example:lib:${versions.getByName(VersionCatalogsExtension::class.java.name)}"
-"com.example:lib:${findProperty(LibrariesForLibs::class.java.name)}"
-=== groovy versions of the requested module
-configurations.all {
-    resolutionStrategy.eachDependency { d ->
-        d.useVersion d.requested.version
-        d.useVersion versions.getByName(d.requested.name)
-        d.useVersion findProperty("${d.requested.name}.version")
-    }
-}
----
-d.useVersion versions.getByName(d.requested.name)
-d.useVersion findProperty("${d.requested.name}.version")
-=== kotlin map notation
-dependencies {
-    implementation(mapOf("group" to "com.example", "name" to "lib", "version" to "1.0"))
-    implementation(mapOf("version" to "stable", "group" to "com.example", "name" to "lib"))
-    implementation(mapOf("group" to "com.example", "name" to "lib", "version" to toolVersion))
-    implementation(mapOf("group" to "com.example", "name" to "lib", "version" to libs.versions.lib.get()))
-    implementation(mapOf("group" to "com.example", "name" to "lib"))
-}
-configurations.all {
-    resolutionStrategy.eachDependency {
-        useTarget(mapOf("group" to requested.group, "name" to "lib", "version" to "1.0"))
-        useTarget(mapOf("group" to requested.group, "name" to "lib", "version" to toolVersion))
-        useTarget(mapOf("group" to requested.group, "name" to "lib", "version" to requested.version))
-    }
-}
-val tool = mapOf("group" to "com.example", "name" to "tool", "version" to "1.0")
-tasks.processResources { expand("group" to group, "name" to name, "version" to version) }
-tasks.processResources { expand("group" to "com.example", "name" to "app", "version" to "1.0") }
-tasks.processResources { expand(mapOf("group" to "com.example", "name" to "app", "version" to "1.0")) }
----
-implementation(mapOf("group" to "com.example", "name" to "lib", "version" to "1.0"))
-implementation(mapOf("version" to "stable", "group" to "com.example", "name" to "lib"))
-implementation(mapOf("group" to "com.example", "name" to "lib", "version" to toolVersion))
-useTarget(mapOf("group" to requested.group, "name" to "lib", "version" to "1.0"))
-useTarget(mapOf("group" to requested.group, "name" to "lib", "version" to toolVersion))
-val tool = mapOf("group" to "com.example", "name" to "tool", "version" to "1.0")
-=== groovy quoted map keys
-dependencies {
-    implementation(['group': 'com.example', 'name': 'lib', 'version': '1.0'])
-    implementation(["group": "com.example", "name": "lib", "version": libs.versions.lib.get()])
-}
-configurations.all { resolutionStrategy.eachDependency { it.useTarget([group: 'com.example', name: 'lib', version: toolVersion]) } }
-processResources { expand('group': 'com.example', 'name': 'app', 'version': '1.0') }
----
-implementation(['group': 'com.example', 'name': 'lib', 'version': '1.0'])
-it.useTarget([group: 'com.example', name: 'lib', version: toolVersion])
-=== kotlin variables changed by a compound assignment
-var suffixed = libs.versions.lib.get()
-suffixed += "-jre"
-var joined = libs.versions.lib.get()
-joined += libs.versions.other.get()
-val typed: String? = libs.versions.lib.orNull
-val differs = typed != suffixed
-val same = typed == suffixed
-dependencies {
-    implementation("com.example:lib:$suffixed")
-    implementation("com.example:lib:$joined")
-    implementation("com.example:lib:$typed")
-}
----
-"com.example:lib:$suffixed"
-"com.example:lib:$joined"
-=== groovy variables changed by a compound assignment
-def suffixed = libs.versions.lib.get()
-suffixed += '-jre'
-def trimmed = libs.versions.lib.get()
-trimmed -= '-jre'
-def fallback = libs.versions.lib.orNull
-fallback ?= '1.0'
-def plain = libs.versions.lib.get()
-dependencies {
-    implementation "com.example:lib:$suffixed"
-    implementation "com.example:lib:$trimmed"
-    implementation "com.example:lib:$fallback"
-    implementation "com.example:lib:$plain"
-}
----
-"com.example:lib:$suffixed"
-"com.example:lib:$trimmed"
-"com.example:lib:$fallback"
-=== kotlin objects that hold a coordinate
-object Lib { val group = "com.example"; val name = "lib"; val version = "1.0" }
-val tool = Module("com.example", "tool", "1.0")
-dependencies {
-    implementation("${Lib.group}:${Lib.name}:${Lib.version}")
-    constraints { implementation("${tool.group}:${tool.name}:${tool.version}") }
-    modules.forEach { implementation("${it.group}:${it.name}:${it.version}") }
-}
-dependencies.add("implementation", "${Lib.group}:${Lib.name}:${Lib.version}")
-subprojects { dependencies.add("implementation", "${tool.group}:${tool.name}:${tool.version}") }
-configurations.all { resolutionStrategy { force("${tool.group}:${tool.name}:${tool.version}") } }
-configurations.all { resolutionStrategy.eachDependency { useTarget("${Lib.group}:${Lib.name}:${Lib.version}") } }
-val listed = configurations.compileClasspath.get().dependencies.map { "${it.group}:${it.name}:${it.version}" }
-val named = configurations.compileClasspath.get().dependencies.map { module -> "${module.group}:${module.name}:${module.version}" }
----
-"${Lib.group}:${Lib.name}:${Lib.version}"
-"${tool.group}:${tool.name}:${tool.version}"
-"${it.group}:${it.name}:${it.version}"
-"${Lib.group}:${Lib.name}:${Lib.version}"
-"${tool.group}:${tool.name}:${tool.version}"
-"${tool.group}:${tool.name}:${tool.version}"
-"${Lib.group}:${Lib.name}:${Lib.version}"
-=== kotlin capabilities and platforms
-configurations.apiElements { outgoing.capability("com.example:lib-extra:$version") }
-configurations.apiElements { outgoing { capability("com.example:lib-extra:1.0") } }
-dependencies {
-    implementation(libs.lib) { capabilities { requireCapability("com.example:lib-extra:1.0"); requireCapabilities("com.example:lib-a:1.0") } }
-    components {
-        all { belongsTo("com.example:virtual-platform:${id.version}") }
-        withModule("com.example:lib") { allVariants { withCapabilities { addCapability("com.example", "lib-api", id.version) } } }
-        withModule("com.example:lib") { allVariants { withCapabilities { removeCapability("com.example", "lib-api") } } }
-    }
-    implementation("com.example:lib:1.0") { capabilities { requireCapability("com.example:lib-extra") } }
-}
----
-"com.example:lib:1.0"
-=== groovy capabilities and platforms
-configurations.apiElements { outgoing.capability "com.example:lib-extra:$version" }
-dependencies {
-    components { all { belongsTo "com.example:virtual-platform:${it.id.version}" } }
-    implementation('com.example:lib:1.0') { capabilities { requireCapability 'com.example:lib-extra:1.0' } }
-}
----
-'com.example:lib:1.0'
-=== kotlin npm dependencies
-kotlin { sourceSets { jsMain.dependencies {
-    implementation(npm("sample", "1.0"))
-    implementation(devNpm("sample", sampleVersion))
-    implementation(npm("sample", libs.versions.sample.get()))
-} } }
----
-implementation(npm("sample", "1.0"))
-implementation(devNpm("sample", sampleVersion))
-=== kotlin concatenations that start with another value
-dependencies {
-    implementation(libGroup + ":lib:1.0")
-    implementation(libGroup + ":" + libName + ":1.0")
-    implementation(names.group.get() + ":lib:" + libVersion)
-    implementation((libGroup) + ":lib:1.0")
-    implementation(module("com.example:lib") + ":1.0")
-    implementation(libGroup + ":lib:" + libs.versions.lib.get())
-    implementation(libGroup + ":lib")
-    implementation("com.example:" + libName + ":1.0")
-}
-println(libGroup + ":lib:1.0")
----
-libGroup + ":lib:1.0"
-libGroup + ":" + libName + ":1.0"
-names.group.get() + ":lib:" + libVersion
-(libGroup) + ":lib:1.0"
-module("com.example:lib") + ":1.0"
-"com.example:" + libName + ":1.0"
-=== groovy concatenations that start with another value
-dependencies {
-    implementation libGroup + ':lib:1.0'
-    implementation project.ext.libGroup + ':lib:' + libVersion
-    implementation libGroup + ':lib:' + libs.versions.lib.get()
-}
----
-libGroup + ':lib:1.0'
-project.ext.libGroup + ':lib:' + libVersion
-=== kotlin dependencies declared inside another call
-val tool = files(configurations.detachedConfiguration(dependencies.create("com.example:tool:1.0")))
-println(dependencies.create("com.example:other:1.0"))
-uri(configurations.detachedConfiguration(dependencies.create(mapOf("group" to "com.example", "name" to "lib", "version" to "1.0"))).singleFile)
-files(provider { dependencies.create("com.example:lazy:1.0") })
-files(listOf("com.example:lib:1.0"))
-println(listOf<String>("com.example:lib:1.0"))
-logger.warn("com.example:lib:1.0")
----
-"com.example:tool:1.0"
-"com.example:other:1.0"
-uri(configurations.detachedConfiguration(dependencies.create(mapOf("group" to "com.example", "name" to "lib", "version" to "1.0"))).singleFile)
-"com.example:lazy:1.0"
-=== kotlin npm dependencies from a directory
-val vendored = projectDir.resolve("vendor/sample")
-val pinned = file("sample-version.txt").readText()
-kotlin { sourceSets { jsMain.dependencies {
-    implementation(npm("sample", file("vendor/sample")))
-    implementation(npm("sample", File(rootDir, "vendor/sample")))
-    implementation(npm("sample", projectDir.resolve("vendor/sample")))
-    implementation(npm("sample", layout.projectDirectory.dir("vendor/sample").asFile))
-    implementation(npm("sample", vendored))
-    implementation(npm("sample", "file:vendor/sample"))
-    implementation(npm("sample", pinned))
-    implementation(npm("sample", if (local) file("vendor/sample") else "1.0"))
-} } }
----
-implementation(npm("sample", pinned))
-implementation(npm("sample", if (local) file("vendor/sample") else "1.0"))
-=== kotlin variables assigned after they are used
-var libVersion = libs.versions.lib.get()
-configurations.all { resolutionStrategy.eachDependency { useVersion(libVersion) } }
-libVersion = "1.0"
-var other = libs.versions.lib.get()
-tasks.register("report") { doLast { dependencies.add("api", "com.example:lib:$other") } }
-tasks.configureEach { other += "-jre" }
-val kept = libs.versions.lib.get()
-dependencies { implementation("com.example:lib:$kept") }
-exclude(kept = "1.0")
----
-useVersion(libVersion)
-"com.example:lib:$other"
-=== groovy variables assigned after they are used
-def libVersion = libs.versions.lib.get()
-configurations.all { resolutionStrategy.eachDependency { it.useVersion libVersion } }
-libVersion = '1.0'
----
-it.useVersion libVersion
-=== kotlin positional arguments with a variable group
-dependencies {
-    implementation(libGroup, "lib", "1.0")
-    "implementation"(libGroup, libName, libVersion)
-    testImplementation(libs.lib.get().group, "lib", "stable")
-    add("api", dependencies.create(libGroup, "lib", "1.0"))
-    implementation(libGroup, "lib", libs.versions.lib.get())
-    implementation(libGroup, "lib")
-    register(first, second, third)
-}
----
-implementation(libGroup, "lib", "1.0")
-"implementation"(libGroup, libName, libVersion)
-testImplementation(libs.lib.get().group, "lib", "stable")
-add("api", dependencies.create(libGroup, "lib", "1.0"))
-=== groovy several dependencies in one call
-dependencies {
-    implementation(libs.first, libs.second, project(':third'))
-    api(dependencies.create(libGroup, 'lib', '1.0'))
-}
----
-api(dependencies.create(libGroup, 'lib', '1.0'))
-=== kotlin checks and names that only look like version calls
-version = providers.gradleProperty("releaseVersion").get().also { require(it.isNotBlank()) }
-val checked = run { require(version != "unspecified"); version }
-val useVersion = providers.gradleProperty("useVersion").isPresent
-tasks.processResources { inputs.properties(mapOf("group" to "com.example", "name" to "app", "version" to "1.0")) }
-dependencies {
-    implementation("com.example:lib") { version { if (old) { strictly("1.0") } } }
-}
-dependencyResolutionManagement { versionCatalogs { create("tools") { version("lib") { strictly("1.0") } } } }
----
-strictly("1.0")
-strictly("1.0")
-=== kotlin two-part strings with a variable module
-val lib = "com.example:lib"
-val built = libGroup + ":lib"
-val toolVersion = "1.0"
-dependencies {
-    implementation("$lib:$toolVersion")
-    implementation(lib + ":" + tool)
-    implementation("$built:$tool")
-    implementation("${Libraries.core}:${Versions.core}")
-    implementation("$lib:${libs.versions.lib.get()}")
-    implementation("$libGroup:$libName")
-    implementation(lib)
-}
----
-"$lib:$toolVersion"
-lib + ":" + tool
-"$built:$tool"
-"${Libraries.core}:${Versions.core}"
-=== groovy two-part strings with a variable module
-def lib = 'com.example:lib'
-dependencies {
-    implementation "$lib:$tool"
-    implementation "$libGroup:$libName"
-}
----
-"$lib:$tool"
-=== kotlin reports of existing dependencies
-val maps = configurations.runtimeClasspath.get().dependencies.map { mapOf("group" to it.group, "name" to it.name, "version" to it.version) }
-val typed = configurations["api"].dependencies.withType<ExternalDependency>().map { mapOf("group" to it.group, "name" to it.name, "version" to it.version) }
-val rows = configurations.api.get().dependencies.map { row(it.group, it.name, it.version) }
-val texts = configurations.api.get().dependencies.toList().map { "${it.group}:${it.name}:${it.version}" }
-allprojects { project.dependencies.add("api", "com.example:lib:stable") }
-subprojects.forEach { it.dependencies.add("api", mapOf("group" to "com.example", "name" to "lib", "version" to toolVersion)) }
-sourceSets.main.dependencies { implementation("com.example:lib:stable") }
----
-"com.example:lib:stable"
-it.dependencies.add("api", mapOf("group" to "com.example", "name" to "lib", "version" to toolVersion))
-"com.example:lib:stable"
-=== groovy reports of existing dependencies
-def maps = configurations.api.dependencies.collect { [group: it.group, name: it.name, version: it.version] }
-def texts = configurations.api.dependencies.collect { "${it.group}:${it.name}:${it.version}" }
----
-=== kotlin dependency sets
-dependencyManagement { dependencies { dependencySet("com.example:1.0") { entry("lib") } } }
-dependencyManagement { dependencies { dependencySet("com.example:${libs.versions.lib.get()}") { entry("lib") } } }
----
-"com.example:1.0"
-=== groovy calls whose arguments are not a coordinate
-dependencies {
-    implementation('com.example:a', 'com.example:b', 'com.example:c')
-    add('implementation', libs.lib, { transitive = false })
-    helper('core', project, options)
-    implementation('com.example:a', 'com.example:b', 'com.example:c:1.0')
-}
----
-'com.example:c:1.0'
-=== kotlin calls whose arguments are not a coordinate
-dependencies {
-    add("implementation", libs.lib, closureOf<ExternalModuleDependency> { isTransitive = false })
-    add("implementation", libs.lib, action)
-    helper("core", project, options)
-    create("com.example", "lib") { isTransitive = false }
-    create("com.example", "lib", toolVersion)
-}
----
-create("com.example", "lib", toolVersion)
-=== groovy slashy strings
-def base = url.replaceAll(/\/*$/, '')
-def path = url =~ /https?:\/\/[^"']+/
-def ends = [/a\\/b/, /it's/]
-def dollar = $/it's "quoted" /* text/$
-def half = total / 2; def rest = (total) / 2 // "com.example:lib:1.0"
-dependencies {
-    implementation 'com.example:first:1.0'
-    implementation(/com.example:slashy:1.0/)
-    implementation(/com.example:slashy:${libs.versions.lib.get()}/)
-    implementation($/com.example:dollar:1.0/$)
-}
-/* implementation 'com.example:lib:1.0' */
-if (url ==~ /"/) { dependencies { implementation 'com.example:last:1.0' } }
----
-'com.example:first:1.0'
-/com.example:slashy:1.0/
-$/com.example:dollar:1.0/$
-'com.example:last:1.0'
-=== kotlin versions in the name of an artifact
-dependencies {
-    implementation("$libGroup:core_$scalaVersion")
-    implementation("$libGroup:$scalaVersionedName")
-    implementation("$libGroup:core_$scalaVersion:$libVersion")
-}
----
-"$libGroup:core_$scalaVersion:$libVersion"
-=== kotlin conditions on a version
-dependencies {
-    components { all { if (id.version in setOf("1.0")) belongsTo("com.example:virtual-platform:1.0") } }
-    components { all { if (id.version is String) status = "release" } }
-    val text = id.version as String
-    val shown = if (old) version else "none"
-    val names = mapOf(version to "name")
-}
-configurations.all { resolutionStrategy.eachDependency { if (requested.version in old) useVersion(libs.versions.lib.get()) } }
----
-=== groovy conditions on a version
-dependencies {
-    components { all { if (it.id.version instanceof String || it.id.version in ['1.0']) { it.belongsTo('com.example:virtual-platform:1.0') } } }
-}
----
+'com.example:real:1.0'

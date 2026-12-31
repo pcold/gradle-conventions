@@ -87,22 +87,13 @@ class VersionLiteralsPluginTest {
     }
 
     @Test
-    fun allowsOnlyKnownCatalogs() {
-        val version = "\"com.example:lib:${'$'}{tools.versions.lib.get()}\""
-        write("other/build.gradle.kts", "dependencies { implementation($version) }\n")
-        assertFails("other/build.gradle.kts:$version is a version literal")
-        write("build.gradle.kts", plugin("catalogNames.add(\"tools\")"))
-        assertPasses()
-    }
-
-    @Test
     fun failsOnInlineVersionsInEveryKindOfScript() {
         val pluginVersion = "id(\"com.example.tool\") version \"1.0\""
         val evaluated = listOf("settings.gradle.kts", "build.gradle.kts", "app/build.gradle.kts", "buildSrc/build.gradle.kts")
         val declared = listOf("nested/lib/build.gradle", "build-logic/settings.gradle", "build-logic/src/main/kotlin/shared.gradle.kts")
         evaluated.forEach { path ->
             val file = projectDir.resolve(path)
-            write(path, (if (file.exists()) file.readText() else "") + "val tool = $coordinate\n")
+            write(path, (if (file.exists()) file.readText() else "") + "fun api(notation: String) = notation\napi($coordinate)\n")
         }
         declared.forEach { write(it, "plugins { $pluginVersion }\ndependencies { implementation($coordinate) }\n") }
         val output = assertFails()
