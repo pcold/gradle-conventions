@@ -3,16 +3,19 @@ package conventions.harness
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 import kotlin.io.path.writeText
 
+@ExtendWith(WarmTestKit::class)
 class ConsumerBuildTest {
     @TempDir
     lateinit var projectDir: Path
 
     private val output = "outputs.file(layout.buildDirectory.file(\"out.txt\"))"
     private val work = "tasks.register(\"work\") { $output }"
+    private val failing = "tasks.register(\"work\") { doLast { error(\"expected\") } }"
     private val logger = "org.gradle.internal.deprecation.DeprecationLogger"
     private val nag = ".undocumented().nagUser()"
     private val known = "$logger.deprecate(\"Known\").willBeRemovedInGradle10()$nag"
@@ -98,6 +101,30 @@ class ConsumerBuildTest {
     }
 
     @Test
+    fun toleratesKnownDeprecationInExpectedFailure() {
+        fixturePlugin("$known; $failing")
+        tolerating(KNOWN_MESSAGE).fails("expected", "work")
+    }
+
+    @Test
+    fun rejectsUnknownDeprecationInExpectedFailure() {
+        fixturePlugin("$known; $unknownWording; $failing")
+        val error = assertThrows(AssertionError::class.java) { tolerating(KNOWN_MESSAGE).fails("expected", "work") }
+        val broken = "The build broke a Gradle rule: [Deprecated Gradle features were used, $UNKNOWN_MESSAGE]"
+        assertTrue(error.message!!.contains(broken), error.message)
+    }
+
+    @Test
+    fun rejectsDeprecationsLeftOutOfTheReportInExpectedFailure() {
+        fixturePlugin("repeat(20) { $logger.deprecateBehaviour(\"Many.\").startingWithGradle10(\"\$it\")$nag }; $failing")
+        val reported = (0..14).associate { "Many. This behavior has been deprecated. Starting with Gradle 10, $it." to "ABC-1" }
+        val error = assertThrows(IllegalStateException::class.java) {
+            ConsumerBuild(projectDir, toleratedDeprecations = reported).fails("expected", "work")
+        }
+        assertTrue(error.message!!.contains("Gradle left problems out of its report"), error.message)
+    }
+
+    @Test
     fun rejectsStaleAndUntrackedTolerance() {
         rejects(work, "Tolerated deprecations no longer occur: [$KNOWN_MESSAGE]", tolerating(KNOWN_MESSAGE))
         assertThrows(IllegalArgumentException::class.java) {
@@ -138,6 +165,17 @@ class ConsumerBuildTest {
         "Tasks declared as always running were not in the build: [other]",
         ConsumerBuild(projectDir, alwaysRuns = mapOf("other" to "reason")),
     )
+
+    @Test
+    fun rejectsDependencyThatNoMatrixEntryDeclares() {
+        projectDir.resolve("settings.gradle.kts").writeText("rootProject.name = \"fixture\"\n")
+        projectDir.resolve("build.gradle.kts").writeText(
+            "buildscript {\n    repositories { mavenCentral() }\n    dependencies { classpath(\"org.slf4j:slf4j-api:1.7.0\") }\n}\n",
+        )
+        val error = assertThrows(Throwable::class.java) { ConsumerBuild(projectDir).succeeds("help") }
+        val message = "No cached version of org.slf4j:slf4j-api:1.7.0 available for offline mode."
+        assertTrue(error.message.orEmpty().contains(message), error.message)
+    }
 
     @Test
     fun rejectsDeprecationThatOnlyOccursWithoutTheCache() {

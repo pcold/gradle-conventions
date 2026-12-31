@@ -46,21 +46,9 @@ class ProducerCheckout(private val tempDir: Path) {
     }
 
     private fun copyProducer(from: Path, to: Path) {
-        Files.walk(from).use { paths ->
-            paths.forEach { path ->
-                val relative = from.relativize(path)
-                val first = relative.firstOrNull()?.toString().orEmpty()
-                if (first == ".git" || first == ".gradle" || first == ".kotlin" || first == "build") {
-                    return@forEach
-                }
-                val target = to.resolve(relative)
-                if (Files.isDirectory(path)) {
-                    target.createDirectories()
-                } else {
-                    target.parent.createDirectories()
-                    Files.copy(path, target)
-                }
-            }
+        val skipped = setOf(".git", ".gradle", ".kotlin", "build")
+        from.toFile().walk().onEnter { it == from.toFile() || it.name !in skipped }.filter { it.isFile && it.name !in skipped }.forEach {
+            it.copyTo(to.resolve(from.relativize(it.toPath())).toFile())
         }
     }
 }
