@@ -166,6 +166,12 @@ dependencies {
     implementation(kotlin("reflect", "1.0"))
     add("implementation", "com.example:lib:1.0")
 }
+plugins {
+    id("com.example.a") version "1." + minor
+    id("com.example.b").version("1." + minor)
+    id("com.example.c") version ("1." + minor) apply false
+    id("com.example.d") version "1.0".trim()
+}
 val tool = files(configurations.detachedConfiguration(dependencies.create("com.example:tool:1.0")))
 var lateVersion = libs.versions.lib.get()
 configurations.all {
@@ -183,6 +189,12 @@ detekt { toolVersion = "1.0" }
 testing { suites { named<JvmTestSuite>("test") { useJUnitJupiter("1.0") } } }
 ---
 === groovy forms out of scope
+plugins {
+    id 'com.example.a' version '1.' + minor
+    id('com.example.b').version('1.' + minor)
+    id 'com.example.c' version toolVersion ?: '1.0'
+    id 'com.example.d' version '1.0' - suffix apply false
+}
 ext.libVersion = '1.0'
 ext.lib = [group: 'com.example', name: 'lib', version: '1.0']
 def implementation = 'com.example:lib:1.0'

@@ -7,20 +7,22 @@ internal class VersionLiterals(private val source: String, private val kotlin: B
     private fun find(nodes: List<Node>): List<IntRange> = nodes.flatMapIndexed { index, node ->
         val following = nodes.subList(index + 1, nodes.size)
         val own = when {
-            node.kind == Kind.WORD && node.text in pluginCalls -> listOfNotNull(pluginVersion(node, following))
+            node.kind == Kind.WORD && node.text in pluginCalls -> listOfNotNull(pluginVersion(node, statement(following)))
             node.kind != Kind.BLOCK && dependencyCalls.matches(node.text) -> dependencyVersions(node, following)
             else -> emptyList()
         }
         own + find(node.children)
     }
 
-    private fun pluginVersion(call: Node, following: List<Node>): IntRange? {
-        val statement = statement(following)
+    private fun pluginVersion(call: Node, statement: List<Node>): IntRange? {
         val id = statement.firstOrNull()?.takeIf { it.kind == Kind.STRING || it.isBlock("(") } ?: return null
-        val argument = statement.dropWhile { !it.isVersionWord() }.getOrNull(1) ?: return null
+        val following = statement.dropWhile { !it.isVersionWord() }.drop(1)
+        val argument = following.firstOrNull() ?: return null
+        val next = following.getOrNull(1)
+        val isWhole = next == null || next.text == "apply" || next.isSymbol(",") || (argument.isBlock("(") && next.isSymbol("."))
         val version = if (argument.isBlock("(")) arguments(argument.children).singleOrNull()?.singleOrNull() else argument
         val owner = if (id.kind == Kind.STRING) id else id.children.firstOrNull { it.kind == Kind.STRING }
-        return (call.range.first..argument.range.last).takeIf { isTyped(version) && !isShared(owner?.text, version?.text) }
+        return (call.range.first..argument.range.last).takeIf { isWhole && isTyped(version) && !isShared(owner?.text, version?.text) }
     }
 
     private fun dependencyVersions(call: Node, following: List<Node>): List<IntRange> {
@@ -72,7 +74,7 @@ internal class VersionLiterals(private val source: String, private val kotlin: B
     private companion object {
         val pluginCalls = setOf("id", "kotlin", "alias")
         val dependencyCalls =
-            Regex("""api|implementation|classpath|(kapt|ksp)([A-Z]\w*)?|platform|enforcedPlatform|\w+(Api|Implementation|Only|Processor|Plugins)""")
+            Regex("""api|implementation|classpath|(kapt|ksp)\w*|platform|enforcedPlatform|\w+(Api|Implementation|Only|Processor|Plugins)""")
         val coordinate = Regex("""([^:/\s]+):[^:/\s]+:([^:@$]+)([:@].*)?""")
         val shared = Regex("""(gradle-)?conventions|conventions\..*""")
     }
