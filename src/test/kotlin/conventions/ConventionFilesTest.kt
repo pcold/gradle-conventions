@@ -110,13 +110,14 @@ class ConventionFilesTest {
             "no-comments" to why(5),
             "npm-checks" to "## Why\n\n" + "* It prevents a failure.\n".repeat(3),
         )
+        val markup = "- **Speed.** It is faster.\n- .editorconfig counts.\n- \"Stale\" output goes.\n- (Optional) tasks run.\n"
         val valid = mapOf(
             "placeholder" to "\uFEFF" + why(2),
-            "settings" to why(3) + "\n## Usage\n\n* Apply it.\n\n```\n- x\n```\n",
-            "testing" to why(4).replace("\n", "\r\n"),
+            "settings" to "## Why\n\n$markup\n## Usage\n\n* Apply it.\n\n```\n- x\n```\n",
+            "testing" to why(3).replace("\n", "\r\n"),
         )
         (broken + valid).forEach { (name, text) -> doc(name).writeText(text) }
-        val problem = "must open with a '## Why' section of only 2 to 4 bullets, each one line that starts with '- '."
+        val problem = "must open with a '## Why' section of only 2 to 4 bullets, each one line that starts with '- ' and contains a letter."
         val output = gradle().failsOnce(problem, "checkConventionFiles").output
         val reported = Regex("docs/conventions/conventions\\.(\\S+)\\.md " + Regex.escape(problem)).findAll(output)
         assertEquals(broken.keys, reported.map { it.groupValues[1] }.toSet(), output)

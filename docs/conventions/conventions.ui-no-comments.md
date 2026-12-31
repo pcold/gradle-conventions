@@ -1,7 +1,7 @@
 ## Why
 
 - Neither the compiler nor the tests check what a comment says, so it stays wrong after the code below it changes, and the next reader trusts it.
-- ESLint has no built-in rule that rejects every comment, so a project otherwise writes its own rule or repeats the request in each review. An `eslint-disable` comment also turns off a rule in the project's own configuration, but not this check.
+- ESLint has no built-in rule that rejects every comment, so a project otherwise writes its own rule or repeats the request in each review. An `eslint-disable` comment can turn such a rule off, but not this check.
 - In a project that already has comments, such a rule fails until someone deletes all of them. The baseline records the existing comments, so a project can turn on the check first and delete them later.
 
 ## Usage

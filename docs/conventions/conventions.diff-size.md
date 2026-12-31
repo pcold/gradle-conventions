@@ -2,7 +2,7 @@
 
 - Without a limit in the build, an author learns that a change is too large to review after opening the pull request, when splitting it means redoing finished work.
 - A size script in CI has to leave out tests, follow renames and find the merge base. If it compares with the tip of the base branch instead, it also counts the changes of other people.
-- Git does not install hooks from a clone, so each contributor has to set `core.hooksPath` by hand. Those who forget find a failed `check` in CI instead of before the push. Here the first `check` in a clone installs the hook, unless the clone has its own hooks.
+- Git does not install hooks from a clone, so each contributor has to set `core.hooksPath` by hand. Those who forget find a failed `check` in CI instead of before the push. Here `check` runs `installGitHooks`, which installs the hook unless the clone has its own hooks.
 
 ## Usage
 

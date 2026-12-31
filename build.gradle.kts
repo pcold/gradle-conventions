@@ -151,7 +151,7 @@ abstract class CheckConventionFiles : DefaultTask() {
             (declared.keys - documented).map { "$it has no docs/conventions/$it.md." } +
             (documented - declared.keys).map { "docs/conventions/$it.md has no descriptor in src/main/plugins." } +
             docs.files.filterNot(::explainsWhy).map {
-                "docs/conventions/${it.name} must open with a '## Why' section of only 2 to 4 bullets, each one line that starts with '- '."
+                "docs/conventions/${it.name} must open with a '## Why' section of only 2 to 4 bullets, each one line that starts with '- ' and contains a letter."
             } +
             listOf("The index in README.md is stale. Run ./gradlew updateConventionIndex.")
                 .filter { ConventionIndex.update(current, declared.keys) != current }
@@ -180,7 +180,7 @@ abstract class CheckConventionFiles : DefaultTask() {
 
     private companion object {
         val heading = Regex("^##? ")
-        val bullet = Regex("^- [\\p{L}\\p{N}`\\[].*\\p{L}.* \\S")
+        val bullet = Regex("^- .*\\p{L}")
     }
 }
 
