@@ -30,14 +30,14 @@ internal class VersionLiterals(private val source: String, private val kotlin: B
         val isCommand = !kotlin && call.kind == Kind.WORD && (first.kind == Kind.STRING || first.kind == Kind.WORD)
         val arguments = if (first.isBlock("(")) arguments(first.children) else if (isCommand) arguments(statement(following)) else emptyList()
         val last = if (first.isBlock("(")) first else arguments.lastOrNull()?.last() ?: return emptyList()
+        val owner = arguments.firstOrNull { it.isNamed("group") } ?: arguments.firstOrNull()?.takeIf { it.size == 1 }
         return arguments.mapIndexedNotNull { index, argument ->
             val value = argument.last()
-            val isNamed = argument.size == 3 && argument[0].text == "version" && argument[1].isSymbol("=:")
             val isPositional = kotlin && index == 2 && argument.size == 1 && ':' !in value.text
             val match = coordinate.matchEntire(value.text)?.takeIf { argument.size == 1 && value.kind == Kind.STRING }
             when {
                 match != null -> value.range.takeUnless { isShared(match.groupValues[1], match.groupValues[2]) }
-                (isNamed || isPositional) && isTyped(value) && !isShared(arguments[0].last().text, value.text) ->
+                (argument.isNamed("version") || isPositional) && isTyped(value) && !isShared(owner?.last()?.text, value.text) ->
                     call.range.first..last.range.last
                 else -> null
             }
@@ -64,6 +64,8 @@ internal class VersionLiterals(private val source: String, private val kotlin: B
     private fun isTyped(version: Node?): Boolean = version?.kind == Kind.STRING && version.text.isNotBlank() && '$' !in version.text
 
     private fun isShared(owner: String?, version: String?): Boolean = owner != null && shared.matches(owner) && version in sharedVersions
+
+    private fun List<Node>.isNamed(name: String): Boolean = size == 3 && first().text == name && this[1].isSymbol("=:")
 
     private fun Node?.isSymbol(chars: String): Boolean = this?.kind == Kind.SYMBOL && text in chars
 

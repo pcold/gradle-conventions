@@ -1,6 +1,7 @@
 package conventions
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.DynamicTest.dynamicTest
 import org.junit.jupiter.api.Test
@@ -33,8 +34,9 @@ class VersionLiteralsTest {
 
     @Test
     fun readmeSetupPasses() {
-        val snippets = Regex("```kotlin\\n(.*?)```", RegexOption.DOT_MATCHES_ALL).findAll(Path.of("README.md").readText())
-        assertEquals(listOf(emptyList<String>(), emptyList()), snippets.map { find(it.groupValues[1]) }.toList())
+        val snippets = Regex("```kotlin\\n(.*?)```", RegexOption.DOT_MATCHES_ALL).findAll(Path.of("README.md").readText()).toList()
+        assertTrue(snippets.isNotEmpty())
+        assertEquals(emptyList<String>(), snippets.flatMap { find(it.groupValues[1]) })
     }
 
     private fun find(script: String, kotlin: Boolean = true): List<String> =

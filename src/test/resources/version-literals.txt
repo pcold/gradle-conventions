@@ -223,12 +223,25 @@ plugins {
 dependencies {
     implementation("conventions:gradle-conventions:0.1.0")
     implementation(group = "conventions", name = "gradle-conventions", version = "0.1.0")
+    implementation(version = "0.1.0", group = "conventions", name = "gradle-conventions")
+    implementation("conventions", "gradle-conventions", "0.1.0")
     implementation("com.example:lib:0.1.0")
+    implementation(name = "conventions", group = "com.example", version = "0.1.0")
+    implementation("com.example", "conventions", "0.1.0")
 }
 ---
 id("conventions.settings") version "0.2.0"
 id("com.example.tool") version "0.1.0"
 "com.example:lib:0.1.0"
+implementation(name = "conventions", group = "com.example", version = "0.1.0")
+implementation("com.example", "conventions", "0.1.0")
+=== groovy the shared pin in map notation
+dependencies {
+    implementation version: '0.1.0', group: 'conventions', name: 'gradle-conventions'
+    implementation name: 'conventions', group: 'com.example', version: '0.1.0'
+}
+---
+implementation name: 'conventions', group: 'com.example', version: '0.1.0'
 === kotlin the shared pin as a checkout tag and a catalog version
 pluginManagement { includeBuild(checkout("https://example.com/conventions.git", tag = "0.1.0")) }
 dependencyResolutionManagement { versionCatalogs { create("shared") { from("conventions:catalog:0.1.0") } } }
