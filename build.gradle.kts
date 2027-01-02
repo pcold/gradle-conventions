@@ -206,6 +206,40 @@ val checkConventionFiles = tasks.register<CheckConventionFiles>("checkConvention
 
 tasks.check { dependsOn(checkConventionFiles) }
 
+abstract class CheckNamespace : DefaultTask() {
+    @get:Input abstract val pluginIds: SetProperty<String>
+    @get:Classpath abstract val classes: ConfigurableFileCollection
+
+    @TaskAction
+    fun check() {
+        val packages = sortedSetOf<String>()
+        classes.asFileTree.visit {
+            if (name.endsWith(".class")) packages += path.substringBeforeLast('/', "").replace('/', '.')
+        }
+        val problems = packages.filterNot(::isInside).map { "The package '$it' is outside $ROOT." } +
+            pluginIds.get().filterNot(::isInside).map { "The plugin id '$it' is outside $ROOT." }
+        if (problems.isNotEmpty()) throw GradleException(problems.joinToString("\n"))
+    }
+
+    private fun isInside(name: String): Boolean = name == ROOT || name.startsWith("$ROOT.")
+
+    private companion object {
+        const val ROOT = "dev.pmcb"
+    }
+}
+
+val checkNamespace = tasks.register<CheckNamespace>("checkNamespace") {
+    group = "verification"
+    pluginIds = provider { gradlePlugin.plugins.map { it.id } }
+    classes.from(sourceSets.named { it != "test" }.map { it.output.classesDirs })
+    classes.from(
+        files("jooq-transactor/build/classes/kotlin/main", "jooq-transactor/build/classes/java/main").builtBy(":jooq-transactor:classes"),
+    )
+    outputs.upToDateWhen { true }
+}
+
+tasks.check { dependsOn(checkNamespace) }
+
 abstract class CheckTestTime : DefaultTask() {
     @get:InputFiles @get:SkipWhenEmpty @get:PathSensitive(PathSensitivity.NONE) abstract val results: ConfigurableFileCollection
     @get:Input abstract val capMinutes: Property<Long>
