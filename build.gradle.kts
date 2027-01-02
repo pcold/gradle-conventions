@@ -255,6 +255,7 @@ dependencies {
     "jooqGeneratorCompileOnly"(conventions.testcontainers.postgres)
     "ktorCompileOnly"(result.output)
     "ktorCompileOnly"(conventions.ktor.server.core)
+    compileOnly(conventions.jib.core)
     compileOnly("dev.detekt:detekt-api:2.0.0-alpha.7")
     compileOnly("dev.detekt:detekt-kotlin-analysis-api:2.0.0-alpha.7")
     testImplementation(result.output)
