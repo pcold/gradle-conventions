@@ -14,7 +14,7 @@ plugins {
     `version-catalog`
 }
 
-group = "conventions"
+group = "dev.pmcb"
 version = "0.1.0"
 
 java {
@@ -123,7 +123,7 @@ object ConventionIndex {
     }
 
     private fun render(ids: Set<String>): String {
-        val byLetter = ids.groupBy { it.removePrefix("conventions.").first() }
+        val byLetter = ids.groupBy { it.removePrefix("dev.pmcb.conventions.").first() }
         return (('a'..'z') + byLetter.keys).distinct().sorted().joinToString("") { letter ->
             "<!-- conventions:$letter -->\n" +
                 byLetter[letter].orEmpty().sorted().joinToString("") { "- [`$it`](docs/conventions/$it.md)\n" }
@@ -205,6 +205,40 @@ val checkConventionFiles = tasks.register<CheckConventionFiles>("checkConvention
 }
 
 tasks.check { dependsOn(checkConventionFiles) }
+
+abstract class CheckNamespace : DefaultTask() {
+    @get:Input abstract val pluginIds: SetProperty<String>
+    @get:Classpath abstract val classes: ConfigurableFileCollection
+
+    @TaskAction
+    fun check() {
+        val packages = sortedSetOf<String>()
+        classes.asFileTree.visit {
+            if (name.endsWith(".class")) packages += path.substringBeforeLast('/', "").replace('/', '.')
+        }
+        val problems = packages.filterNot(::isInside).map { "The package '$it' is outside $ROOT." } +
+            pluginIds.get().filterNot(::isInside).map { "The plugin id '$it' is outside $ROOT." }
+        if (problems.isNotEmpty()) throw GradleException(problems.joinToString("\n"))
+    }
+
+    private fun isInside(name: String): Boolean = name == ROOT || name.startsWith("$ROOT.")
+
+    private companion object {
+        const val ROOT = "dev.pmcb"
+    }
+}
+
+val checkNamespace = tasks.register<CheckNamespace>("checkNamespace") {
+    group = "verification"
+    pluginIds = provider { gradlePlugin.plugins.map { it.id } }
+    classes.from(sourceSets.named { it != "test" }.map { it.output.classesDirs })
+    classes.from(
+        files("jooq-transactor/build/classes/kotlin/main", "jooq-transactor/build/classes/java/main").builtBy(":jooq-transactor:classes"),
+    )
+    outputs.upToDateWhen { true }
+}
+
+tasks.check { dependsOn(checkNamespace) }
 
 abstract class CheckTestTime : DefaultTask() {
     @get:InputFiles @get:SkipWhenEmpty @get:PathSensitive(PathSensitivity.NONE) abstract val results: ConfigurableFileCollection

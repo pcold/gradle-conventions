@@ -35,12 +35,12 @@ conventions:
   SealedResultError:
     active: true
     excludes: *tests
-    resultType: 'conventions.result.Result'
+    resultType: 'dev.pmcb.conventions.result.Result'
     resultTypes: []
   SilentQueryParam:
     active: true
-    excludes: ['**/conventions/ktor/QueryParams.kt']
-    queryParserFunction: 'conventions.ktor.optionalQueryParam'
+    excludes: ['**/dev/pmcb/conventions/ktor/QueryParams.kt']
+    queryParserFunction: 'dev.pmcb.conventions.ktor.optionalQueryParam'
     queryParserFunctions: []
   ThrowingCast:
     active: true
