@@ -15,6 +15,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.util.jar.JarFile
 import kotlin.io.path.createDirectories
+import kotlin.io.path.deleteExisting
 import kotlin.io.path.readBytes
 import kotlin.io.path.readText
 
@@ -116,6 +117,17 @@ class ContainerImagePluginTest : ApplicationFixture() {
     }
 
     @Test
+    fun requiresBaseImageForJavaNewerThanDefault() {
+        val target = "java { targetCompatibility = JavaVersion.VERSION_26 }"
+        listOf("java { toolchain { languageVersion = JavaLanguageVersion.of(26) } }", target).forEach {
+            writeImageProject(baseImage = "", extra = it)
+            assertFails("Set baseImage in the containerImage block, because its default runs Java 25 and the module targets Java 26.", "help")
+        }
+        writeImageProject(extra = target)
+        build("help")
+    }
+
+    @Test
     fun raisesJibDependenciesToSecurityFloors() {
         writeImageProject(
             extra = "tasks.named(\"describe\") { val jib: FileCollection = configurations[\"containerImageJib\"]; doLast { println(jib.map { it.name }) } }",
@@ -143,7 +155,7 @@ class ContainerImagePluginTest : ApplicationFixture() {
 
     @Test
     fun failsForBaseImageWithoutDigest() {
-        listOf("", "eclipse-temurin:25-jre", "eclipse-temurin@sha256:abc", "Jre@sha256:${"0".repeat(64)}").forEach {
+        listOf("", "eclipse-temurin:25-jre", "eclipse-temurin@sha256:abc", "Jre@$ZEROS", "Team/jre@$ZEROS", "registry.example/Jre@$ZEROS").forEach {
             writeImageProject(baseImage = it, image = "$MAIN_CLASS\nbaseImage = \"$it\"")
             assertFails("baseImage must be <name>@sha256:<64 hex digits>, but it is '$it'", "help")
         }
@@ -165,7 +177,7 @@ class ContainerImagePluginTest : ApplicationFixture() {
 
     @Test
     fun failsForImageNameThatIsNotRegistryPath() {
-        listOf("", "app", "team/app", "registry.example/app:1", "registry.example/app@sha256:${"0".repeat(64)}", "registry.example/App", "registry.example/app/").forEach {
+        listOf("", "app", "team/app", "registry.example/app:1", "registry.example/app@$ZEROS", "registry.example/App", "registry.example/app/").forEach {
             writeImageProject(image = "$MAIN_CLASS\nimageName = \"$it\"")
             assertFails("imageName must be <registry>/<path> without a tag or digest, but it is '$it'", "help")
         }
@@ -179,7 +191,7 @@ class ContainerImagePluginTest : ApplicationFixture() {
 
     @Test
     fun failsOfflineWithoutCachedBaseImage() {
-        val base = "registry.example/jre@sha256:${"0".repeat(64)}"
+        val base = "registry.example/jre@$ZEROS"
         writeImageProject(baseImage = base)
         assertFails("Cannot run Jib in offline mode; $base not found in local Jib cache", "buildContainerImage")
     }
@@ -188,7 +200,7 @@ class ContainerImagePluginTest : ApplicationFixture() {
     fun pushesCommitAndLatestTags() {
         val name = "${TestRegistry.address}/sample-project/apps/web"
         writeImageProject(image = "$MAIN_CLASS\nimageName = \"$name\"")
-        ProducerCheckout(tempDir.resolve("git").createDirectories()).commitAndTag(projectDir, "consumer")
+        commitProject()
         consumer(alwaysRuns = mapOf("pushContainerImage" to "It changes a registry, not a file."))
             .succeeds("buildContainerImage", "pushContainerImage")
         val commit = Git.require(projectDir.toFile(), "rev-parse", "HEAD").trim()
@@ -200,7 +212,7 @@ class ContainerImagePluginTest : ApplicationFixture() {
     @Test
     fun acceptsNestedRegistryPathButDoesNotPushOffline() {
         writeImageProject(image = "$MAIN_CLASS\nimageName = \"eu-1.registry.example/sample-project/apps/my_web-app\"")
-        ProducerCheckout(tempDir.resolve("git").createDirectories()).commitAndTag(projectDir, "consumer")
+        commitProject()
         build("buildContainerImage")
         assertFails("Cannot build to a container registry in offline mode", "pushContainerImage")
     }
@@ -211,6 +223,49 @@ class ContainerImagePluginTest : ApplicationFixture() {
         assertFails("property 'imageName' doesn't have a configured value", "pushContainerImage")
         writeImageProject(image = "$MAIN_CLASS\nimageName = \"${TestRegistry.address}/sample/uncommitted\"")
         assertFails("not a git repository", "pushContainerImage")
+    }
+
+    @Test
+    fun failsToPushUncommittedChanges() {
+        val name = "${TestRegistry.address}/sample/changed"
+        writeImageProject(image = "$MAIN_CLASS\nimageName = \"$name\"")
+        commitProject()
+        write("app/src/main/resources/untracked.txt", "untracked")
+        assertFails("?? app/src/main/resources/untracked.txt", "pushContainerImage")
+        projectDir.resolve("app/src/main/resources/untracked.txt").deleteExisting()
+        write("app/src/main/resources/META-INF/services/sample.Greeter", "sample.Main\n\n")
+        assertFails(" M app/src/main/resources/META-INF/services/sample.Greeter", "pushContainerImage")
+        assertEquals(null, TestRegistry.manifest(name, "latest"))
+    }
+
+    @Test
+    fun reachesLocalRegistriesOffline() {
+        val base = TestRegistry.publishBase("sample/offline")
+        writeImageProject(baseImage = base)
+        ConsumerBuild(projectDir, injectPlugins = true, offline = true).succeedsOnce("buildContainerImage")
+        assertEquals(listOf("PATH=/opt/java/bin"), Image(tar).config.getAsJsonArray("Env").strings())
+    }
+
+    @Test
+    fun buildsImagesOfSeveralModulesInParallel() {
+        val base = TestRegistry.publishBase("sample/parallel")
+        writeImageProject(baseImage = base)
+        listOf("Alpha", "Beta").forEach { name ->
+            write(
+                "${name.lowercase()}/build.gradle.kts",
+                "plugins {\n`java-library`\n$PLUGINS\n}\ndependencies { api(project(\":api\")) }\n" +
+                    "containerImage {\nmainClass = \"sample.$name\"\nbaseImage = \"$base\"\n}",
+            )
+        }
+        build("buildContainerImage", "--parallel")
+        listOf("app" to "Main", "alpha" to "Alpha", "beta" to "Beta").forEach { (module, name) ->
+            assertEquals("sample.$name", Image(projectDir.resolve("$module/build/container-image/image.tar")).entrypoint.last())
+        }
+    }
+
+    private fun commitProject() {
+        write(".gitignore", "build/\n.gradle/\n.kotlin/")
+        ProducerCheckout(tempDir.resolve("git").createDirectories()).commitAndTag(projectDir, "consumer")
     }
 
     private fun writeImageProject(
@@ -246,6 +301,7 @@ class ContainerImagePluginTest : ApplicationFixture() {
 
     private companion object {
         const val PLUGINS = "alias(conventions.plugins.shadow)\nid(\"conventions.container-image\")"
+        val ZEROS = "sha256:" + "0".repeat(64)
         const val MAIN_CLASS = "mainClass = \"sample.Main\""
     }
 }

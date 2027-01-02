@@ -12,17 +12,19 @@ Apply `conventions.container-image` next to the Shadow plugin, `alias(convention
 | Setting | Default |
 | --- | --- |
 | `mainClass` | required; also the default `mainClass` of `applicationConventions`, and not needed if that is set |
-| `baseImage` | `eclipse-temurin:25-jre-alpine` with a digest; any image with `java` on its path, which must end with `@sha256:<digest>`. Set it when the Java toolchain is newer than 25 |
+| `baseImage` | `eclipse-temurin:25-jre-alpine` with a digest; any image with `java` on its path, which must end with `@sha256:<digest>`. The build fails when the module targets Java 26 or newer and this is not set |
 | `imageName` | not set; the registry path without a tag, such as `registry.example/team/service`, in lowercase after the host. Only the push needs it |
 | `port` | `8080`; the port that the image exposes. It does not configure the server |
 | `jvmFlags` | `-XX:MaxRAMPercentage=50.0`; `jvmFlags.add(...)` keeps it, and `jvmFlags = listOf(...)` replaces it |
 
 `buildContainerImage` writes `build/container-image/image.tar`, which `docker load` reads. `check` runs it. The first build pulls the base image into the Gradle user home; after that the task also works with `--offline`. The build cache can restore the tar.
 
-`pushContainerImage` pushes the image with two tags: the full SHA of the `HEAD` commit, and `latest`. It does not check for uncommitted changes, so push from a clean checkout:
+`pushContainerImage` pushes the image with two tags: the full SHA of the `HEAD` commit, and `latest`. It fails when the checkout has uncommitted or untracked changes:
 
 ```shell
 ./gradlew pushContainerImage
 ```
 
-Credentials come from `~/.docker/config.json` and the credential helpers that it names, or from the default credentials of the cloud provider, if Jib supports them. A registry on `localhost` can use plain HTTP only if the base image comes from `localhost` too. The image is for `linux/amd64`.
+Credentials come from `~/.docker/config.json` and the credential helpers that it names, or from the default credentials of the cloud provider, if Jib supports them. If every registry that a task uses is on `localhost` or `127.0.0.1`, plain HTTP is allowed, and the task reaches it with `--offline` too, because no network is needed.
+
+The image is for `linux/amd64`. The service runs as the user of the base image, which is root for the default one.

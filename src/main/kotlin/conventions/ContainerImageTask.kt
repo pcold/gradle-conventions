@@ -1,6 +1,7 @@
 package conventions
 
 import org.gradle.api.DefaultTask
+import org.gradle.api.GradleException
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
@@ -89,7 +90,12 @@ abstract class PushContainerImage : ContainerImageTask() {
 
     @TaskAction
     fun push() {
-        val commit = Git.require(repository.get().asFile, "rev-parse", "HEAD").trim()
+        val directory = repository.get().asFile
+        val commit = Git.require(directory, "rev-parse", "HEAD").trim()
+        val changes = Git.require(directory, "status", "--porcelain", "--untracked-files=normal").trimEnd()
+        if (changes.isNotEmpty()) {
+            throw GradleException("Commit or ignore these changes, because the image gets the tag of commit $commit:\n$changes")
+        }
         containerize { tags.set(listOf(commit, "latest")) }
     }
 }

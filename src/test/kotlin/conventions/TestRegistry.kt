@@ -24,15 +24,15 @@ object TestRegistry {
     }
 
     val address = "localhost:${server.address.port}"
-    val baseImage = "$address/sample/jre@${publishBase()}"
+    val baseImage = publishBase("sample/jre")
 
     fun manifest(image: String, tag: String): String? = content["${image.removePrefix("$address/")}/$tag"]?.decodeToString()
 
     fun digest(bytes: ByteArray): String =
         "sha256:" + HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes))
 
-    private fun publishBase(): String {
-        val files = ByteArray(1024)
+    fun publishBase(image: String): String {
+        val files = image.toByteArray().copyOf(1024)
         val layer = ByteArrayOutputStream().also { bytes -> GZIPOutputStream(bytes).use { it.write(files) } }.toByteArray()
         val config = """
             {"architecture":"amd64","os":"linux",
@@ -45,8 +45,8 @@ object TestRegistry {
              "layers":[{"mediaType":"application/vnd.docker.image.rootfs.diff.tar.gzip","size":${layer.size},"digest":"${digest(layer)}"}]}
         """.trimIndent().toByteArray()
         listOf(layer, config).forEach { content[digest(it)] = it }
-        content["sample/jre/${digest(manifest)}"] = manifest
-        return digest(manifest)
+        content["$image/${digest(manifest)}"] = manifest
+        return "$address/$image@${digest(manifest)}"
     }
 
     private fun handle(exchange: HttpExchange) {
