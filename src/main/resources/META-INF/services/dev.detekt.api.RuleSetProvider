@@ -1,2 +1,2 @@
-conventions.nocomments.NoCommentsRuleSetProvider
-conventions.SharedRuleSetProvider
+dev.pmcb.conventions.nocomments.NoCommentsRuleSetProvider
+dev.pmcb.conventions.SharedRuleSetProvider

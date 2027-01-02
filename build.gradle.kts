@@ -14,7 +14,7 @@ plugins {
     `version-catalog`
 }
 
-group = "conventions"
+group = "dev.pmcb"
 version = "0.1.0"
 
 java {
@@ -123,7 +123,7 @@ object ConventionIndex {
     }
 
     private fun render(ids: Set<String>): String {
-        val byLetter = ids.groupBy { it.removePrefix("conventions.").first() }
+        val byLetter = ids.groupBy { it.removePrefix("dev.pmcb.conventions.").first() }
         return (('a'..'z') + byLetter.keys).distinct().sorted().joinToString("") { letter ->
             "<!-- conventions:$letter -->\n" +
                 byLetter[letter].orEmpty().sorted().joinToString("") { "- [`$it`](docs/conventions/$it.md)\n" }

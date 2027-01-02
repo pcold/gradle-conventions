@@ -20,7 +20,7 @@ pluginManagement {
 }
 
 plugins {
-    id("conventions.settings")
+    id("dev.pmcb.conventions.settings")
     id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
 }
 ```
@@ -30,8 +30,8 @@ plugins {
 ```kotlin
 plugins {
     alias(conventions.plugins.kotlin.jvm)
-    id("conventions.kotlin-jvm")
-    id("conventions.testing")
+    id("dev.pmcb.conventions.kotlin-jvm")
+    id("dev.pmcb.conventions.testing")
 }
 
 kotlinJvm {
@@ -47,45 +47,45 @@ testConventions {
 
 <!-- conventions:begin -->
 <!-- conventions:a -->
-- [`conventions.application`](docs/conventions/conventions.application.md)
+- [`dev.pmcb.conventions.application`](docs/conventions/dev.pmcb.conventions.application.md)
 <!-- conventions:b -->
-- [`conventions.build-id`](docs/conventions/conventions.build-id.md)
+- [`dev.pmcb.conventions.build-id`](docs/conventions/dev.pmcb.conventions.build-id.md)
 <!-- conventions:c -->
-- [`conventions.claude-setup`](docs/conventions/conventions.claude-setup.md)
-- [`conventions.container-image`](docs/conventions/conventions.container-image.md)
-- [`conventions.coverage`](docs/conventions/conventions.coverage.md)
+- [`dev.pmcb.conventions.claude-setup`](docs/conventions/dev.pmcb.conventions.claude-setup.md)
+- [`dev.pmcb.conventions.container-image`](docs/conventions/dev.pmcb.conventions.container-image.md)
+- [`dev.pmcb.conventions.coverage`](docs/conventions/dev.pmcb.conventions.coverage.md)
 <!-- conventions:d -->
-- [`conventions.diff-coverage`](docs/conventions/conventions.diff-coverage.md)
-- [`conventions.diff-size`](docs/conventions/conventions.diff-size.md)
+- [`dev.pmcb.conventions.diff-coverage`](docs/conventions/dev.pmcb.conventions.diff-coverage.md)
+- [`dev.pmcb.conventions.diff-size`](docs/conventions/dev.pmcb.conventions.diff-size.md)
 <!-- conventions:e -->
 <!-- conventions:f -->
-- [`conventions.frontend`](docs/conventions/conventions.frontend.md)
+- [`dev.pmcb.conventions.frontend`](docs/conventions/dev.pmcb.conventions.frontend.md)
 <!-- conventions:g -->
 <!-- conventions:h -->
 <!-- conventions:i -->
 <!-- conventions:j -->
-- [`conventions.jooq`](docs/conventions/conventions.jooq.md)
+- [`dev.pmcb.conventions.jooq`](docs/conventions/dev.pmcb.conventions.jooq.md)
 <!-- conventions:k -->
-- [`conventions.kotlin-jvm`](docs/conventions/conventions.kotlin-jvm.md)
-- [`conventions.kotlin-lint`](docs/conventions/conventions.kotlin-lint.md)
-- [`conventions.ktor`](docs/conventions/conventions.ktor.md)
+- [`dev.pmcb.conventions.kotlin-jvm`](docs/conventions/dev.pmcb.conventions.kotlin-jvm.md)
+- [`dev.pmcb.conventions.kotlin-lint`](docs/conventions/dev.pmcb.conventions.kotlin-lint.md)
+- [`dev.pmcb.conventions.ktor`](docs/conventions/dev.pmcb.conventions.ktor.md)
 <!-- conventions:l -->
 <!-- conventions:m -->
-- [`conventions.migrations`](docs/conventions/conventions.migrations.md)
+- [`dev.pmcb.conventions.migrations`](docs/conventions/dev.pmcb.conventions.migrations.md)
 <!-- conventions:n -->
-- [`conventions.no-comments`](docs/conventions/conventions.no-comments.md)
-- [`conventions.npm-checks`](docs/conventions/conventions.npm-checks.md)
+- [`dev.pmcb.conventions.no-comments`](docs/conventions/dev.pmcb.conventions.no-comments.md)
+- [`dev.pmcb.conventions.npm-checks`](docs/conventions/dev.pmcb.conventions.npm-checks.md)
 <!-- conventions:o -->
 <!-- conventions:p -->
-- [`conventions.placeholder`](docs/conventions/conventions.placeholder.md)
+- [`dev.pmcb.conventions.placeholder`](docs/conventions/dev.pmcb.conventions.placeholder.md)
 <!-- conventions:q -->
 <!-- conventions:r -->
 <!-- conventions:s -->
-- [`conventions.settings`](docs/conventions/conventions.settings.md)
+- [`dev.pmcb.conventions.settings`](docs/conventions/dev.pmcb.conventions.settings.md)
 <!-- conventions:t -->
-- [`conventions.testing`](docs/conventions/conventions.testing.md)
+- [`dev.pmcb.conventions.testing`](docs/conventions/dev.pmcb.conventions.testing.md)
 <!-- conventions:u -->
-- [`conventions.ui-no-comments`](docs/conventions/conventions.ui-no-comments.md)
+- [`dev.pmcb.conventions.ui-no-comments`](docs/conventions/dev.pmcb.conventions.ui-no-comments.md)
 <!-- conventions:v -->
 <!-- conventions:w -->
 <!-- conventions:x -->
