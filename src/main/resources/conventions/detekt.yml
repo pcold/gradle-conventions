@@ -53,6 +53,11 @@ conventions:
     active: true
     additionalPrefixes: []
     additionalSuffixes: []
+  UnsafeMessageInterpolation:
+    active: true
+    excludes: *tests
+    additionalMessageCalls: []
+    additionalSafeTypes: []
   VarInProduction:
     active: true
     excludes: *tests

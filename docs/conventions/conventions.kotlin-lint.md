@@ -71,6 +71,7 @@ The shared detekt configuration also turns on these rules in the `conventions` r
 | `ThrowingCast` | `as` instead of `as?`, except in test sources | |
 | `TransactorInWithContext` | a call to a member of the transaction type, declared or inherited, in the lambda of `kotlinx.coroutines.withContext`, unless its context is a single element that is not a dispatcher, such as `NonCancellable` | `transactionType`: `dev.pmcb.jooq.Transactor`, which [`conventions.jooq`](conventions.jooq.md#transactor) adds; `transactionTypes`: more transaction types |
 | `TypeEncodedName` | a property, parameter or variable whose name starts with `m_`, or has another word next to one that names its type: `lst` or `str` at the start, or `list`, `map`, `set`, `array`, `str`, `string` or `opt` (nullable or `Optional`) at the end | `additionalPrefixes`, `additionalSuffixes`: more words, as `date=java.time.LocalDate` for values of that type or as `tmp` for any value; a type alias stands for the class it expands to, and a type that the module cannot resolve matches nothing |
+| `UnsafeMessageInterpolation` | a log or failure message that is neither a constant nor a single string literal, or that interpolates a value that is neither a constant nor of a safe type, except in test sources | `additionalMessageCalls`: more functions to check, as `name=index`; `additionalSafeTypes`: more types to accept; a subtype or a type alias does not count |
 | `VarInProduction` | `var`, except in test sources | |
 
 Each rule also takes detekt's `active` and `excludes` options. An `excludes` list replaces the shared one. Test sources are `src/test`, `src/*Test`, `src/testFixtures` and every source set in `testSourceSets`. `@Suppress` cannot silence `ForbiddenSuppress/Waiver`:
@@ -83,9 +84,19 @@ conventions:
     additionalMoneyTokens: ['payout']
   TypeEncodedName:
     additionalSuffixes: ['date=java.time.LocalDate']
+  UnsafeMessageInterpolation:
+    additionalMessageCalls: ['sample.reject=1', 'io.temporal.failure.ApplicationFailure.new*=0']
+    additionalSafeTypes: ['sample.Version']
   VarInProduction:
     excludes: []
 ```
+
+`UnsafeMessageInterpolation` checks the messages of `error`, `require`, `check`, `requireNotNull` and `checkNotNull`, and of the level and event builder functions of kotlin-logging. It does not check constructors, such as those of exceptions, and no option adds them. In `additionalMessageCalls`, the index is the position of the message parameter in the declaration, from 0, and a `*` at the end of the name matches every function that starts with it. Names must be fully qualified, such as `sample.Failure.Companion.of` for a companion function. detekt fails on a malformed entry, and a name that a module cannot resolve matches nothing there. These types are safe:
+
+- `Byte`, `Short`, `Int`, `Long`, `Float`, `Double`, `Boolean`, `java.util.UUID`, `KClass` and its `simpleName`, enums
+- `kotlin.time.Duration`, and the dates, times, durations and zones of `java.time`
+- a value class over a `String` or a safe type
+- a `Collection`, `Iterable`, `List`, `Set`, `Map`, `Array` or `Sequence` of safe types, also when mutable
 
 To read the default money words in tests, add `testRuntimeOnly(kotlinLint.moneyTokenResources)` to `dependencies` and load `/conventions/money-tokens.txt` from the classpath.
 

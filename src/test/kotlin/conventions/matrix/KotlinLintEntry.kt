@@ -23,6 +23,13 @@ class KotlinLintEntry : MatrixEntry {
             """
             plugins { alias(conventions.plugins.kotlin.jvm) }
             dependencies {
+                implementation("io.github.oshai:kotlin-logging-jvm:8.0.7")
+                implementation("io.temporal:temporal-sdk:1.42.0")
+            }
+            """.trimIndent(),
+            """
+            plugins { alias(conventions.plugins.kotlin.jvm) }
+            dependencies {
                 compileOnly(conventions.detekt.api)
                 compileOnly("org.junit.jupiter:junit-jupiter-api:5.13.4")
             }

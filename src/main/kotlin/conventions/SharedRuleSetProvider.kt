@@ -15,6 +15,7 @@ import conventions.rules.SilentQueryParam
 import conventions.rules.ThrowingCast
 import conventions.rules.TransactorInWithContext
 import conventions.rules.TypeEncodedName
+import conventions.rules.UnsafeMessageInterpolation
 import conventions.rules.VarInProduction
 import conventions.rules.Waiver
 import dev.detekt.api.RuleSet
@@ -43,6 +44,7 @@ class SharedRuleSetProvider : RuleSetProvider {
                 ::ThrowingCast,
                 ::TransactorInWithContext,
                 ::TypeEncodedName,
+                ::UnsafeMessageInterpolation,
                 ::VarInProduction,
                 ::Waiver,
             ),

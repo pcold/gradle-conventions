@@ -9,6 +9,8 @@ conventions:
     excludes: ['**']
   ThrowingCast:
     excludes: ['**']
+  UnsafeMessageInterpolation:
+    excludes: ['**']
   VarInProduction:
     excludes: ['**']
 
