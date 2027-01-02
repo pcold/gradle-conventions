@@ -4,6 +4,7 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import conventions.harness.ConsumerBuild
+import conventions.harness.catalogVersion
 import conventions.matrix.SERVICE_DEPENDENCIES
 import org.gradle.testkit.runner.TaskOutcome
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -115,6 +116,18 @@ class ContainerImagePluginTest : ApplicationFixture() {
     }
 
     @Test
+    fun raisesJibDependenciesToSecurityFloors() {
+        writeImageProject(
+            extra = "tasks.named(\"describe\") { val jib: FileCollection = configurations[\"containerImageJib\"]; doLast { println(jib.map { it.name }) } }",
+        )
+        val output = build("describe").output
+        val jackson = catalogVersion("jackson")
+        listOf("guava-${catalogVersion("guava")}.jar", "jackson-core-$jackson.jar", "jackson-databind-$jackson.jar").forEach {
+            assertTrue(it in output, output)
+        }
+    }
+
+    @Test
     fun failsWithoutMainClass() {
         listOf("", "mainClass = \" \"").forEach {
             writeImageProject(image = it)
@@ -130,9 +143,9 @@ class ContainerImagePluginTest : ApplicationFixture() {
 
     @Test
     fun failsForBaseImageWithoutDigest() {
-        listOf("", "eclipse-temurin:25-jre", "eclipse-temurin@sha256:abc").forEach {
+        listOf("", "eclipse-temurin:25-jre", "eclipse-temurin@sha256:abc", "Jre@sha256:${"0".repeat(64)}").forEach {
             writeImageProject(baseImage = it, image = "$MAIN_CLASS\nbaseImage = \"$it\"")
-            assertFails("baseImage must end with a digest, @sha256:<64 hex digits>, but it is '$it'", "help")
+            assertFails("baseImage must be <name>@sha256:<64 hex digits>, but it is '$it'", "help")
         }
     }
 
@@ -152,7 +165,7 @@ class ContainerImagePluginTest : ApplicationFixture() {
 
     @Test
     fun failsForImageNameThatIsNotRegistryPath() {
-        listOf("", "app", "team/app", "registry.example/app:1", "registry.example/app@sha256:${"0".repeat(64)}").forEach {
+        listOf("", "app", "team/app", "registry.example/app:1", "registry.example/app@sha256:${"0".repeat(64)}", "registry.example/App", "registry.example/app/").forEach {
             writeImageProject(image = "$MAIN_CLASS\nimageName = \"$it\"")
             assertFails("imageName must be <registry>/<path> without a tag or digest, but it is '$it'", "help")
         }
@@ -185,8 +198,8 @@ class ContainerImagePluginTest : ApplicationFixture() {
     }
 
     @Test
-    fun acceptsArtifactRegistryPathButDoesNotPushOffline() {
-        writeImageProject(image = "$MAIN_CLASS\nimageName = \"europe-west1-docker.pkg.dev/sample-project/apps/web\"")
+    fun acceptsNestedRegistryPathButDoesNotPushOffline() {
+        writeImageProject(image = "$MAIN_CLASS\nimageName = \"eu-1.registry.example/sample-project/apps/my_web-app\"")
         ProducerCheckout(tempDir.resolve("git").createDirectories()).commitAndTag(projectDir, "consumer")
         build("buildContainerImage")
         assertFails("Cannot build to a container registry in offline mode", "pushContainerImage")

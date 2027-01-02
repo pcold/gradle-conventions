@@ -63,7 +63,7 @@ class ContainerImagePlugin : ConventionPlugin() {
         project.tasks.named("check").configure { dependsOn(build) }
     }
 
-    private fun createJibClasspath(project: Project) = project.configurations.create("containerImageJib") {
+    private fun createJibClasspath(project: Project) = project.configurations.create(JIB) {
         isCanBeConsumed = false
         val catalog = SharedCatalog.of(project)
         project.dependencies.addProvider(name, catalog.findLibrary("jib-core").get())
@@ -77,7 +77,7 @@ class ContainerImagePlugin : ConventionPlugin() {
         return listOfNotNull(
             "Set mainClass in the containerImage block."
                 .takeIf { settings.mainClass.orElse(application.mainClass).orNull.isNullOrBlank() },
-            "baseImage must end with a digest, @sha256:<64 hex digits>, but it is '$base'.".takeUnless { pinned.matches(base) },
+            "baseImage must be <name>@sha256:<64 hex digits>, but it is '$base'.".takeUnless { pinned.matches(base) },
             "imageName must be <registry>/<path> without a tag or digest, but it is '$name'."
                 .takeUnless { name == null || registryPath.matches(name) },
             "port must be between 1 and 65535, but it is $port.".takeUnless { port in 1..65535 },
@@ -87,10 +87,15 @@ class ContainerImagePlugin : ConventionPlugin() {
         )
     }
 
-    private companion object {
-        const val TEMURIN =
+    internal companion object {
+        const val JIB = "containerImageJib"
+        private const val TEMURIN =
             "eclipse-temurin:25-jre-alpine@sha256:69c2a26e9894016e274c880fa542956d005b3755f84db765145185e87405bd89"
-        val pinned = Regex("""[^@\s]+@sha256:[0-9a-f]{64}""")
-        val registryPath = Regex("""(localhost|[^/@\s]+[.:][^/@\s]+)/[^:@\s]+""")
+        private const val HOST = """[a-zA-Z\d]+(-+[a-zA-Z\d]+)*"""
+        private const val REGISTRY = """$HOST(\.$HOST)*(:\d+)?"""
+        private const val SEGMENT = """[a-z\d]+(([_.]|__|-+)[a-z\d]+)*"""
+        private const val PATH = "$SEGMENT(/$SEGMENT)*"
+        private val pinned = Regex("""($REGISTRY/)?$PATH(:\w[\w.-]{0,127})?@sha256:[0-9a-f]{64}""")
+        private val registryPath = Regex("""(?=localhost/|[^/]*[.:])$REGISTRY/$PATH""")
     }
 }

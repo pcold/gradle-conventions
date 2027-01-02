@@ -80,7 +80,11 @@ abstract class ContainerImageWork : WorkAction<ContainerImageParameters> {
     }
 
     private fun log(event: LogEvent) {
-        if (event.level == LogEvent.Level.WARN) logger.warn(event.message) else logger.info(event.message)
+        when (event.level) {
+            LogEvent.Level.ERROR -> logger.error(event.message)
+            LogEvent.Level.WARN -> logger.warn(event.message)
+            else -> logger.info(event.message)
+        }
     }
 
     private companion object {

@@ -25,6 +25,9 @@ object SecurityFloors {
         project.configurations.named { it.startsWith("ktlint") }.configureEach {
             constrain(project, this, project.dependencies, listOf("logback-classic", "logback-core"))
         }
+        project.configurations.named { it == ContainerImagePlugin.JIB }.configureEach {
+            constrain(project, this, project.dependencies, listOf("jackson-bom", "guava"))
+        }
         project.pluginManager.withPlugin("org.jlleitschuh.gradle.ktlint") {
             val version = SharedCatalog.version(SharedCatalog.of(project), "ktlint-cli")
             toolProperty(project, "ktlint", "version") { "set"(version) }

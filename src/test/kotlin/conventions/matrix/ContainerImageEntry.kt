@@ -12,7 +12,8 @@ class ContainerImageEntry : MatrixEntry {
         requiredPlugins = mapOf("com.gradleup.shadow" to "shadow"),
         dependencyScripts = listOf(
             "plugins {\n    alias(conventions.plugins.kotlin.jvm)\n    alias(conventions.plugins.ktor)\n}\n$SERVICE_DEPENDENCIES",
-            "plugins { `java-library` }\ndependencies { implementation(conventions.jib.core) }",
+            "plugins { `java-library` }\ndependencies {\n    implementation(conventions.jib.core)\n" +
+                "    implementation(platform(conventions.jackson.bom))\n    implementation(conventions.guava)\n}",
         ),
     )
 }

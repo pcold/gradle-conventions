@@ -1,6 +1,6 @@
 ## Why
 
-- A Dockerfile that starts the JVM through a shell makes the shell PID 1. The SIGTERM that Cloud Run sends then does not reach the JVM, and requests are cut off. Here `java` is PID 1.
+- A Dockerfile that starts the JVM through a shell makes the shell PID 1. The SIGTERM that the container platform sends then does not reach the JVM, and requests are cut off. Here `java` is PID 1.
 - A fixed `-Xmx` must be changed together with the memory limit of the service. Here the heap is a share of that limit.
 - When only the deployment builds the image, a packaging error shows up there. Here `check` builds the image, without a Docker daemon.
 - A base image tag can move to another image between two builds. Here the base image is pinned by digest, so the same inputs give the same image.
@@ -13,7 +13,7 @@ Apply `conventions.container-image` next to the Shadow plugin, `alias(convention
 | --- | --- |
 | `mainClass` | required; also the default `mainClass` of `applicationConventions`, and not needed if that is set |
 | `baseImage` | `eclipse-temurin:25-jre-alpine` with a digest; any image with `java` on its path, which must end with `@sha256:<digest>`. Set it when the Java toolchain is newer than 25 |
-| `imageName` | not set; the registry path without a tag, such as `<region>-docker.pkg.dev/<project>/<repository>/<image>`. Only the push needs it |
+| `imageName` | not set; the registry path without a tag, such as `registry.example/team/service`, in lowercase after the host. Only the push needs it |
 | `port` | `8080`; the port that the image exposes. It does not configure the server |
 | `jvmFlags` | `-XX:MaxRAMPercentage=50.0`; `jvmFlags.add(...)` keeps it, and `jvmFlags = listOf(...)` replaces it |
 
@@ -25,4 +25,4 @@ Apply `conventions.container-image` next to the Shadow plugin, `alias(convention
 ./gradlew pushContainerImage
 ```
 
-Credentials come from `~/.docker/config.json`, which `gcloud auth configure-docker <region>-docker.pkg.dev` sets up, or from the Google application default credentials. The image is for `linux/amd64`, which Cloud Run requires.
+Credentials come from `~/.docker/config.json` and the credential helpers that it names, or from the default credentials of the cloud provider, if Jib supports them. A registry on `localhost` can use plain HTTP only if the base image comes from `localhost` too. The image is for `linux/amd64`.
