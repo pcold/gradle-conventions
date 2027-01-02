@@ -15,7 +15,7 @@ class WaiverTest {
             "VarInProduction",
             "conventions",
             "conventions:VarInProduction",
-            "dev.pmcb.conventions.MoneyAsBinaryFloat",
+            "conventions.MoneyAsBinaryFloat",
             "detekt:CaughtExceptionLogging",
             "detekt.conventions:VarInProduction",
             "Detekt:VarInProduction/strict",
